@@ -27,7 +27,7 @@ function app(seed=[],motives){
   const context=vm.createContext({document,window,Option,Event:class{},db:{},all:async()=>clone(records),uuid:()=>`new-${++sequence}`,setTimeout:fn=>timers.push(fn),put:async(store,row)=>{
     assert.equal(store,'actas');const saved=clone(row),index=records.findIndex(x=>x.id===saved.id);if(index===-1)records.push(saved);else records[index]=saved;writes.push(saved);
   }});
-  vm.runInContext(source.replace('window.SKActasAdmin={render,reset,edit};','window.SKActasAdmin={render,reset,save,edit,selectMode,updateMode,nextNumber};'),context);
+  vm.runInContext(source.replace('window.SKActasAdmin={render,reset,edit,yearOf,compareActas};','window.SKActasAdmin={render,reset,save,edit,selectMode,updateMode,nextNumber};'),context);
   const api=window.SKActasAdmin;
   return{api,elements,fields,nodes,writes,records:()=>clone(records),async previous(number){await api.reset();elements.modoRegistro.value='anterior';elements.numeroAnterior.value=String(number);elements.fecha.value='13/08/2025';elements.area.value='ADMINISTRATIVA';elements.motivo.value='DE COMPROMISO';api.updateMode()},save:()=>api.save({preventDefault(){},currentTarget:form}),async flush(){for(const fn of timers.splice(0))await fn()}};
 }

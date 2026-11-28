@@ -26,7 +26,18 @@ function updateActaField(form){
  mountActaField();const active=requiresActa(form.elements.descripcion.value),select=form.elements.actaId,label=document.querySelector('#novActaField'),preview=document.querySelector('#novActaPreview');if(!select)return;
  label.hidden=!active;label.style.display=active?'':'none';preview.hidden=!active;select.disabled=!active;select.required=active;
  if(!active){select.value='';preview.replaceChildren();return;}
- const current=select.value;select.replaceChildren(new Option('Seleccionar acta registrada…',''),...actaRows.map(row=>new Option('Acta N.º '+row.consecutivo+' · '+(row.fecha||'Sin fecha')+' · '+(row.motivo||row.area||''),row.id)));select.value=current;
+ const current=select.value,groups=new Map();
+ for(const row of actaRows){
+  const year=window.SKActasAdmin.yearOf(row.fecha);
+  if(!groups.has(year)){
+   const group=document.createElement('optgroup');
+   group.label=year||'Sin año';
+   groups.set(year,group);
+  }
+  groups.get(year).append(new Option('Acta N.º '+row.consecutivo+' · '+(row.fecha||'Sin fecha')+' · '+(row.motivo||row.area||''),row.id));
+ }
+ select.replaceChildren(new Option('Seleccionar acta registrada…',''),...groups.values());
+ select.value=current;
  select.dispatchEvent(new Event('change'));
 
 }
@@ -75,7 +86,7 @@ function defaultEventTime(form){
 async function update(){
   const form=document.querySelector('#noveltyForm');if(!form||typeof db==='undefined'||!db)return;
   defaultEventTime(form);
-  const ticket=++generation,assetId=form.elements.assetId.value,[assets,historyData]=await Promise.all([all('assets'),window.SKAssetHistoryUI.read()]);actaRows=(await all('actas')).filter(validActa).sort((a,b)=>Number(b.consecutivo)-Number(a.consecutivo));
+  const ticket=++generation,assetId=form.elements.assetId.value,[assets,historyData]=await Promise.all([all('assets'),window.SKAssetHistoryUI.read()]);actaRows=(await all('actas')).filter(validActa).sort(window.SKActasAdmin.compareActas);
   if(ticket!==generation||assetId!==form.elements.assetId.value)return;
   const asset=assets.find(row=>row.id===assetId&&!row.deleted),changed=selectedAsset?.id!==asset?.id;
   const visible=asset&&window.SKAssetHistory.project(asset,historyData).asset;
