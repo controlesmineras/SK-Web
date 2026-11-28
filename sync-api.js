@@ -148,22 +148,35 @@
     if(!Array.isArray(rows))throw new Error('La base central no devolvió la lista de actas.');
     return {rows,capabilities:result.capabilities};
   }
-  async function deletionCandidate(id){
+  function sameActaRevision(a,b){
+    return a.updatedAt===b.updatedAt&&a.fecha===b.fecha&&Number(a.consecutivo)===Number(b.consecutivo)&&
+      a.motivo===b.motivo&&a.area===b.area;
+  }
+  async function deletionCandidate(id,reviewed){
     if(window.SKAdminAuth?.isAdmin?.()!==true)throw new Error('Solo el administrador puede eliminar actas.');
-    const local=(await all('actas')).find(row=>row.id===id&&!row.deleted);
+    const localRows=await all('actas'),local=localRows.find(row=>row.id===id&&!row.deleted);
     if(!local||local.syncState==='pending')throw new Error('Sincroniza los cambios de esta acta antes de eliminarla.');
     const {rows,capabilities}=await readCentralActas();
     const active=rows.filter(row=>!row.deleted&&row.tipo!=='OFICIO');
     const selected=active.find(row=>row.id===id);
     if(!selected)throw new Error('El acta ya no está disponible en la base central. Sincroniza para actualizar la lista.');
-    const year=window.SKActasAdmin.yearOf(selected.fecha);
-    const byYear=capabilities?.actaYearDeletionV1===true;
-    const last=active.filter(row=>!byYear||window.SKActasAdmin.yearOf(row.fecha)===year)
-      .sort((a,b)=>Number(b.consecutivo)-Number(a.consecutivo))[0];
-    if(last.id!==id)throw new Error(byYear
-      ? 'Solo se puede eliminar la última acta de '+year+' (N.º '+last.consecutivo+').'
-      : 'La base central solo permite eliminar la última acta del registro (N.º '+last.consecutivo+').');
-    if(selected.updatedAt!==local.updatedAt||selected.fecha!==local.fecha||Number(selected.consecutivo)!==Number(local.consecutivo))
+    const {yearOf,compareActas}=window.SKActasAdmin,year=yearOf(selected.fecha);
+    if(!year)throw new Error('Corrige la fecha del acta antes de eliminarla.');
+    const annual=active.filter(row=>yearOf(row.fecha)===year);
+    const last=annual.slice().sort(compareActas)[0];
+    if(last.id!==id){
+      const date=String(last.fecha).split('T')[0].replace(/^(\d{4})-(\d{2})-(\d{2})$/,'$3/$2/$1');
+      throw new Error(`Solo se puede eliminar la última acta de ${year} (N.º ${last.consecutivo} del ${date}).`);
+    }
+    if(localRows.some(row=>row.syncState==='pending'&&!row.deleted&&row.tipo!=='OFICIO'&&yearOf(row.fecha)===year&&compareActas(row,selected)<0))
+      throw new Error('Sincroniza las actas pendientes de '+year+' antes de eliminar esta acta.');
+    if(capabilities?.actaYearDateDeletionV2!==true){
+      const byYear=capabilities?.actaYearDeletionV1===true;
+      const legacyLast=(byYear?annual:active).slice().sort((a,b)=>Number(b.consecutivo)-Number(a.consecutivo))[0];
+      if(legacyLast.id!==id)
+        throw new Error('Actualiza la implementación de Apps Script para eliminar la última acta de cada año por número y fecha.');
+    }
+    if(!sameActaRevision(selected,local)||reviewed&&!sameActaRevision(selected,reviewed))
       throw new Error('El acta cambió en la base central. Sincroniza y vuelve a seleccionarla.');
     return selected;
   }
@@ -186,11 +199,11 @@
       window.dispatchEvent(new Event('skweb-documents-changed'));
     }finally{changingActa=false;schedule(300)}
   }
-  function deleteActa(id){
+  function deleteActa(id,reviewed){
     return applyConfirmedActaChange(async()=>{
-      const row=await deletionCandidate(id);
+      const row=await deletionCandidate(id,reviewed);
       const stamp=new Date(Math.max(Date.now(),(Date.parse(row.updatedAt||row.createdAt)||0)+1)).toISOString();
-      return {...row,enlace:'',deleted:true,deletedAt:stamp,updatedAt:stamp,syncState:'pending'};
+      return {...row,deletionBaseRevision:row.updatedAt||'',enlace:'',deleted:true,deletedAt:stamp,updatedAt:stamp,syncState:'pending'};
     },remote=>remote.deleted===true);
   }
   function saveArchiveDate(row,original){
