@@ -6,6 +6,9 @@ let documentType='ACTA',originalMotive='';
 const typeOf=row=>row.tipo==='OFICIO'?'OFICIO':'ACTA';
 const isPreviousActa=form=>documentType==='ACTA'&&!form.elements.id.value&&['anterior','archivoDuplicado'].includes(form.elements.modoRegistro.value);
 const actaDay=value=>displayDate(String(value||'').split('T')[0]);
+const dateKey=row=>actaDay(row.fecha).split('/').reverse().join('-');
+const compareActas=(a,b)=>yearOf(b.fecha).localeCompare(yearOf(a.fecha))||
+  Number(b.consecutivo)-Number(a.consecutivo)||dateKey(b).localeCompare(dateKey(a));
 const esc=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 function documentUrl(value){try{const url=new URL(String(value||'').trim());return ['http:','https:'].includes(url.protocol)?url.href:''}catch{return ''}}
 const today=()=>{const d=new Date(),offset=d.getTimezoneOffset();return new Date(d.getTime()-offset*60000).toISOString().slice(0,10)};
@@ -181,9 +184,7 @@ async function render(){
   if(typeof db==='undefined'||!db)return setTimeout(render,120);
   const list=(await rows()).filter(x=>typeOf(x)===documentType),host=document.getElementById('actaList');
   const isActa=documentType==='ACTA';
-  const dateKey=row=>actaDay(row.fecha).split('/').reverse().join('-');
-  if(isActa)list.sort((a,b)=>yearOf(b.fecha).localeCompare(yearOf(a.fecha))||
-    Number(b.consecutivo)-Number(a.consecutivo)||dateKey(b).localeCompare(dateKey(a)));
+  if(isActa)list.sort(compareActas);
   if(host)host.innerHTML=list.map((x,index)=>{
     const year=yearOf(x.fecha);
     const heading=isActa&&(index===0||year!==yearOf(list[index-1].fecha))
@@ -294,7 +295,7 @@ function mount(){
   section.querySelector('#actaList').addEventListener('click',event=>{const row=event.target.closest('[data-acta-id]');if(row)edit(row.dataset.actaId)});
   reset();render();
 }
-window.SKActasAdmin={render,reset,edit};
+window.SKActasAdmin={render,reset,edit,yearOf,compareActas};
 window.addEventListener('skweb-options-applied',()=>{
   const form=document.getElementById('actaForm');
   if(form)refreshMotives(form);
