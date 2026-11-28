@@ -9,12 +9,12 @@ function clock(){
  return{tasks,setTimeout:(fn,ms)=>{tasks.set(++next,{fn,ms});return next},clearTimeout:id=>tasks.delete(id),
   fire(){const [id,task]=[...tasks].sort((a,b)=>a[1].ms-b[1].ms)[0]||[];assert.ok(task,'a request must have a deadline');tasks.delete(id);task.fn();return task.ms}};
 }
-function syncClient(fetcher){
+function syncClient(fetcher,initialRows){
  const timers=clock(),states=[],requests=[],status={textContent:''},storage=new Map();
  const button={disabled:false,dataset:{},classList:{add(){},remove(){}},setAttribute(){}};
- let rows={assets:[],actas:[{id:'acta-test',syncState:'pending',updatedAt:'2026-10-22T19:00:00Z'}]},writes=0;
- const window={SK_SYNC_CONFIG:{apiUrl:'https://script.google.com/macros/s/test/exec'},SKAdminAuth:{ready:()=>true,token:()=> 'test'},
-  SKAdminSyncUI:{setState:value=>states.push(value)},addEventListener(){},dispatchEvent(){},writeSyncedSnapshot:async data=>{writes++;rows=data}};
+ let rows=initialRows||{assets:[],actas:[{id:'acta-test',syncState:'pending',updatedAt:'2026-10-22T19:00:00Z'}]},writes=0;
+ const window={SK_SYNC_CONFIG:{apiUrl:'https://script.google.com/macros/s/test/exec'},SKAdminAuth:{ready:()=>true,token:()=> 'test',isAdmin:()=>true},
+  SKActasAdmin:{yearOf:fecha=>fecha.slice(0,4)},SKAdminSyncUI:{setState:value=>states.push(value)},addEventListener(){},dispatchEvent(){},writeSyncedSnapshot:async data=>{writes++;rows={...rows,...data}}};
  const ctx={window,document:{querySelector:q=>q==='#syncStatus'?status:q==='#updateAppBtn'?button:null},navigator:{onLine:true},
   localStorage:{getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,value),removeItem:key=>storage.delete(key)},
   stores:['assets','actas'],all:async store=>rows[store]||[],refresh:async()=>{},seedParts:async()=>{},AbortController,
@@ -76,4 +76,44 @@ for(const stalledPart of ['fetch','body'])test('access renewal bounds '+stalledP
 test('HTTP errors retain their status and release the access request timer',async()=>{
  const c=authClient(()=>({ok:false,status:503,text:async()=>'<html>Unavailable</html>'}));
  await assert.rejects(c.request(),/503/);assert.equal(c.timers.tasks.size,0);
+});
+
+test('una eliminación rechazada recupera el acta y sincroniza los otros pendientes',async()=>{
+ const central={id:'historical',fecha:'2025-05-03',consecutivo:1,enlace:'https://example.com/acta',syncState:'synced'};
+ const pending={id:'other',fecha:'2026-11-28',consecutivo:20,syncState:'pending'};
+ const client=syncClient((request,n)=>{
+  const {data}=JSON.parse(request.body);
+  if(n===1){
+   assert.equal(data.actas[0].deleted,true);
+   return {ok:true,json:async()=>({ok:false,error:'Solo puedes eliminar la última acta. Sincroniza para conocer el consecutivo más reciente.'})};
+  }
+  assert.deepEqual(data.actas,[pending]);
+  return {ok:true,json:async()=>({ok:true,data:{actas:[central,{...pending,syncState:'synced'}]}})};
+ },{assets:[],actas:[{...central,deleted:true,enlace:'',syncState:'pending'},pending]});
+ assert.equal(await client.sync(),true);
+ assert.deepEqual(client.rows.actas[0],central);
+ assert.equal(client.rows.actas[1].syncState,'synced');
+ assert.match(client.status.textContent,/Acta recuperada/);
+});
+
+test('la consulta central bloquea la eliminación y un rechazo concurrente conserva el acta local',async()=>{
+ const selected={id:'historical',fecha:'2025-05-03',consecutivo:1,syncState:'synced'};
+ const newer={id:'latest',fecha:'2026-01-02',consecutivo:2,syncState:'synced'};
+ let byYear=false;
+ const client=syncClient(request=>{
+  const {data}=JSON.parse(request.body);
+  if(data.actas?.length){
+   assert.equal(data.actas[0].deleted,true);
+   return {ok:true,json:async()=>({ok:false,error:'Solo puedes eliminar la última acta.'})};
+  }
+  return {ok:true,json:async()=>({ok:true,capabilities:{actaYearDeletionV1:byYear},data:{actas:[selected,newer]}})};
+ },{assets:[],actas:[selected]});
+ const api=client.window.skSyncApi;
+ assert.match(await api.actaDeletionBlock(selected.id),/última acta del registro/);
+ await assert.rejects(api.deleteActa(selected.id),/última acta del registro/);
+ byYear=true;
+ assert.equal(await api.actaDeletionBlock(selected.id),'');
+ await assert.rejects(api.deleteActa(selected.id),/Solo puedes eliminar/);
+ assert.equal(client.writes,0);
+ assert.deepEqual(client.rows.actas,[selected]);
 });
