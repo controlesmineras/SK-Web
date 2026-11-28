@@ -4,7 +4,8 @@
 const yearOf=value=>String(value||'').match(/^(\d{4})-\d{2}-\d{2}(?:T|$)/)?.[1]||String(value||'').match(/^\d{2}\/\d{2}\/(\d{4})$/)?.[1]||'';
 let documentType='ACTA',originalMotive='';
 const typeOf=row=>row.tipo==='OFICIO'?'OFICIO':'ACTA';
-const isPreviousActa=form=>documentType==='ACTA'&&!form.elements.id.value&&form.elements.modoRegistro.value==='anterior';
+const isPreviousActa=form=>documentType==='ACTA'&&!form.elements.id.value&&['anterior','archivoDuplicado'].includes(form.elements.modoRegistro.value);
+const actaDay=value=>displayDate(String(value||'').split('T')[0]);
 const esc=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 function documentUrl(value){try{const url=new URL(String(value||'').trim());return ['http:','https:'].includes(url.protocol)?url.href:''}catch{return ''}}
 const today=()=>{const d=new Date(),offset=d.getTimezoneOffset();return new Date(d.getTime()-offset*60000).toISOString().slice(0,10)};
@@ -182,7 +183,13 @@ async function save(event){
     if(id&&!existing)throw new Error('El documento ya no está disponible. Actualiza los datos e intenta nuevamente.');
     if(existing&&typeOf(existing)!==documentType)throw new Error('El tipo de documento no coincide.');
     if(!Number.isSafeInteger(consecutivo)||consecutivo<1)throw new Error('Ingresa un número de acta entero mayor que cero.');
-    if(list.some(x=>!x.deleted&&x.id!==id&&typeOf(x)===documentType&&Number(x.consecutivo)===consecutivo&&(documentType!=='ACTA'||yearOf(x.fecha)===year)))throw new Error(`${documentType==='ACTA'?'El acta':'El oficio'} N.º ${consecutivo} ya está ${documentType==='ACTA'?'registrada':'registrado'}. Revisa la lista antes de guardar.`);
+    const conflicts=list.filter(row=>row.id!==id&&typeOf(row)===documentType&&Number(row.consecutivo)===consecutivo&&(documentType!=='ACTA'||yearOf(row.fecha)===year));
+    const sameActa=Boolean(existing&&documentType==='ACTA'&&Number(existing.consecutivo)===consecutivo&&actaDay(existing.fecha)===actaDay(fecha));
+    const archiveDuplicate=isPreviousActa(form)&&form.elements.modoRegistro.value==='archivoDuplicado';
+    if(conflicts.length&&!sameActa){
+      if(!archiveDuplicate)throw new Error(`${documentType==='ACTA'?'El acta':'El oficio'} N.º ${consecutivo} ya está ${documentType==='ACTA'?'registrada':'registrado'}. ${isPreviousActa(form)?'Si el archivo original tiene otra fecha, selecciona ACTA DE ARCHIVO · NÚMERO REPETIDO.':'Revisa la lista antes de guardar.'}`);
+      if(conflicts.some(row=>actaDay(row.fecha)===actaDay(fecha)))throw new Error('Ya hay un acta de archivo con ese número y esa fecha.');
+    }
     const requested=form.elements.noElaborada.checked;
     const wasNotCreated=existing?.documentStatus==='not_created';
     const reason=String(form.elements.justificacionNoElaborada.value||'').trim()||(requested?'Acta registrada, pero no elaborada.':'');
@@ -199,6 +206,8 @@ async function save(event){
       acta.notCreatedAt=acta.notCreatedAt||stamp;
     }
     Object.assign(acta,{tipo:documentType,consecutivo,fecha,area:documentType==='ACTA'?(requested?'NO APLICA':form.elements.area.value):'',motivo:documentType==='ACTA'?(requested?(window.SKAdminAuth?.isAdmin?.()===true?'NO SE REGISTRÓ':existing?.motivo||''):form.elements.motivo.value):'',asunto:documentType==='OFICIO'?form.elements.asunto.value.trim():'',dirigidoA:documentType==='OFICIO'?form.elements.dirigidoA.value.trim():'',enlace:requested?'':form.elements.enlace.value.trim(),updatedAt:stamp,syncState:'pending'});
+    if(archiveDuplicate)acta.archiveDuplicate=true;
+    else if(!sameActa)delete acta.archiveDuplicate;
     await put('actas',acta);window.skSyncApi?.schedule?.(300);window.dispatchEvent(new Event('skweb-documents-changed'));await reset({keepRegistrationMode:true});status.hidden=false;status.textContent=existing?'Cambios guardados.':`${documentType==='ACTA'?'Acta':'Oficio'} N.º ${consecutivo} ${documentType==='ACTA'?'registrada':'registrado'} y pendiente de sincronización.`;await render();
   }catch(error){status.hidden=false;status.textContent=error?.message||String(error)}
   finally{form.inert=false;button.disabled=false}
@@ -212,7 +221,7 @@ function mount(){
   <div id="actaNotCreatedFields" hidden style="max-width:760px;margin:0 auto 12px;border:1px solid #dca528;background:#fff8dc;padding:8px 12px;border-radius:8px"><div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:center"><label style="display:flex!important;flex-direction:row!important;align-items:center;justify-content:flex-start;gap:10px;margin:0;font-size:.9rem"><input type="checkbox" name="noElaborada" form="actaForm" style="width:18px!important;height:18px!important;min-height:0!important;flex:0 0 18px;margin:0!important;padding:0!important">ACTA NO ELABORADA</label><button type="button" id="actaDeleteLast" class="dangerBtn" hidden style="width:100%;min-height:44px">ELIMINAR REGISTRO</button></div><small id="actaDeleteHint" hidden style="display:block;margin-top:6px;color:#713f12"></small><label id="actaNotCreatedReason" hidden>JUSTIFICACIÓN<textarea name="justificacionNoElaborada" form="actaForm" rows="2" disabled></textarea></label></div>
   <div id="actaNumber" class="actaNumber">CALCULANDO CONSECUTIVO…</div>
   <form id="actaForm" class="actaForm"><input type="hidden" name="id"><input type="hidden" name="consecutivo">
-  <label class="actaRegistrationMode" style="grid-column:1/-1">TIPO DE REGISTRO<select name="modoRegistro"><option value="nuevo">ACTA NUEVA · NÚMERO AUTOMÁTICO</option><option value="anterior">ACTA ANTERIOR · YA TIENE NÚMERO</option></select></label>
+  <label class="actaRegistrationMode" style="grid-column:1/-1">TIPO DE REGISTRO<select name="modoRegistro"><option value="nuevo">ACTA NUEVA · NÚMERO AUTOMÁTICO</option><option value="anterior">ACTA ANTERIOR · YA TIENE NÚMERO</option><option value="archivoDuplicado">ACTA DE ARCHIVO · NÚMERO REPETIDO</option></select></label>
   <label class="actaPreviousNumber" hidden>NÚMERO ORIGINAL DEL ACTA<input name="numeroAnterior" type="number" min="1" step="1" inputmode="numeric" disabled placeholder="Ejemplo: 8"></label>
   <label>FECHA (DD/MM/AAAA)<input name="fecha" type="text" inputmode="numeric" placeholder="DD/MM/AAAA" maxlength="10" autocomplete="off" required></label>
   <label class="actaArea">ÁREA<select name="area"><option value="NO APLICA" data-not-created-area hidden disabled>No aplica</option><option value="">SELECCIONAR…</option><option>ADMINISTRATIVA</option><option>BODEGA DE SUPERFICIE</option><option>DESMIN</option><option>DESMIN - OBRAS CIVILES</option><option>PRODUCCIÓN</option><option>SEGURIDAD FÍSICA</option></select></label>

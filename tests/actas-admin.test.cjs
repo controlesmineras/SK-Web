@@ -150,3 +150,43 @@ test('la sincronización permite el mismo número en años distintos y rechaza r
  assert.doesNotThrow(()=>context.validateActaNumbers_({actas:[row]},cloud));
  assert.throws(()=>context.validateActaNumbers_({actas:[{...row,fecha:'2025-11-28'}]},cloud),/N.º 1 de 2025 ya está registrada/);
 });
+
+test('registra un duplicado de archivo con fecha distinta y conserva ambos enlaces',async()=>{
+  const original={id:'original',consecutivo:8,fecha:'2025-08-12',enlace:'https://example.com/original'};
+  const s=app([original]);
+  await s.previous(8);
+  s.elements.modoRegistro.value='archivoDuplicado';
+  s.elements.enlace.value='https://example.com/archivo';
+  await s.save();
+  const archived=s.records().at(-1);
+  assert.deepEqual(s.records()[0],original);
+  assert.notEqual(archived.id,original.id);
+  assert.equal(archived.consecutivo,8);
+  assert.equal(archived.fecha,'2025-08-13');
+  assert.equal(archived.enlace,'https://example.com/archivo');
+  assert.equal(archived.archiveDuplicate,true);
+
+  await s.flush();
+  await s.previous(8);
+  s.elements.modoRegistro.value='archivoDuplicado';
+  await s.save();
+  assert.equal(s.records().length,2);
+  assert.match(s.nodes.actaStatus.textContent,/ese número y esa fecha/);
+  await s.api.edit(archived.id);
+  await s.save();
+  assert.equal(s.records().at(-1).archiveDuplicate,true);
+});
+
+test('la sincronización acepta la excepción de archivo, incluso en un lote con el acta original',()=>{
+  const source=fs.readFileSync(path.join(__dirname,'../backend/apps-script/Code.gs'),'utf8');
+  const begin=source.indexOf('function actaYear_('),end=source.indexOf('function validateLastActaDeletion_(',begin);
+  const context=vm.createContext({});
+  vm.runInContext(source.slice(begin,end),context);
+  const original={id:'original',consecutivo:8,fecha:'12/08/2025'};
+  const archived={id:'archive',consecutivo:8,fecha:'2025-08-13',archiveDuplicate:true,syncState:'pending'};
+  const cloud={actas:[original]};
+  assert.doesNotThrow(()=>context.validateActaNumbers_({actas:[archived]},cloud));
+  assert.doesNotThrow(()=>context.validateActaNumbers_({actas:[archived,{...original,syncState:'pending'}]},{actas:[]}));
+  assert.throws(()=>context.validateActaNumbers_({actas:[{...archived,fecha:'2025-08-12'}]},cloud),/esa fecha/);
+  assert.doesNotThrow(()=>context.validateActaNumbers_({actas:[{...original,enlace:'https://example.com/original',syncState:'pending'}]},{actas:[original,archived]}));
+});
