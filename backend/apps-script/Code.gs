@@ -437,7 +437,7 @@ function adminSyncAuthorized_(incoming,since,auth,productionVersions){if(!isAdmi
 function repairIncomeClass_(value){return /^(yt(?:\b|\d)|columnas?\b)/i.test(String(value||'').trim())}
 function sandraKMine_(value){return cargoNorm_(value).replace(/[.\s-]/g,'')==='sandrak'}
 function externalMinePrefix_(mine){const prefixes={'providencia':'P','el silencio':'S','carla':'C','alianza':'L'};return prefixes[cargoNorm_(mine)]||''}
-function collaboratorSyncCapabilities_(){return{collaboratorRevisionsV1:true,actaYearDeletionV1:true,archiveDateCorrectionV1:true}}
+function collaboratorSyncCapabilities_(){return{collaboratorRevisionsV1:true,actaYearDeletionV1:true,actaYearDateDeletionV2:true,archiveDateCorrectionV1:true}}
 function nextRevision_(previous){return new Date(Math.max(Date.now(),(Date.parse(previous)||0)+1)).toISOString()}
 function plazaIncomeCapabilities_(){return{collaboratorRevisionsV1:true,movementReceiptsV1:true,independentMovementGroupsV1:true,inventoryLoansV1:true,loanReturnsV1:true,externalIncomeV1:true,mineExitsV1:true,mineReturnOwnerV2:true,mineSegoviaV1:true,mineSegoviaRepairOnly:true,mineRepairDestinationV1:true,externalMarkSeparator:'-',minePrefixes:{'Providencia':'P','El Silencio':'S','Carla':'C','Alianza':'L'}}}
 function validatePlazaIncomeContext_(row,asset){
@@ -969,13 +969,17 @@ function validateAssetSerials_(cloudAssets,changes,criteria=[]){
  }
 }
 function actaYear_(value){return String(value||'').match(/^(\d{4})-\d{2}-\d{2}(?:T|$)/)?.[1]||String(value||'').match(/^\d{2}\/\d{2}\/(\d{4})$/)?.[1]||'';}
+function actaDay_(row){return String(row.fecha||'').split('T')[0].replace(/^(\d{2})\/(\d{2})\/(\d{4})$/,'$3-$2-$1')}
+function compareAnnualActas_(a,b){
+ return Number(b.consecutivo)-Number(a.consecutivo)||actaDay_(b).localeCompare(actaDay_(a))||
+  String(a.id).localeCompare(String(b.id),'en');
+}
 function validateActaNumbers_(incoming,cloud){
  const pending=(incoming.actas||[]).filter(row=>row?.id&&row.syncState==='pending');
  const previous=new Map((cloud.actas||[]).filter(row=>row?.id).map(row=>[row.id,row]));
  const records=new Map(previous);
- for(const row of pending)records.set(row.id,row);
+ for(const row of pending)if(!previous.get(row.id)?.deleted)records.set(row.id,row);
  const key=row=>actaYear_(row.fecha)+'/'+Number(row.consecutivo);
- const day=row=>String(row.fecha||'').split('T')[0].replace(/^(\d{2})\/(\d{2})\/(\d{4})$/,'$3-$2-$1');
  const groups=new Map();
  for(const row of records.values()){
   if(row.deleted||row.tipo==='OFICIO')continue;
@@ -984,16 +988,16 @@ function validateActaNumbers_(incoming,cloud){
   groups.get(id).push(row);
  }
  for(const row of pending){
-  if(row.deleted||row.tipo==='OFICIO')continue;
+  if(row.deleted||row.tipo==='OFICIO'||previous.get(row.id)?.deleted)continue;
   const number=Number(row.consecutivo),year=actaYear_(row.fecha);
   if(!year||!Number.isSafeInteger(number)||number<1)throw new Error('Indica una fecha y un número válidos para el acta.');
   const original=previous.get(row.id);
-  if(original&&!original.deleted&&original.tipo!=='OFICIO'&&key(original)===key(row)&&day(original)===day(row))continue;
+  if(original&&!original.deleted&&original.tipo!=='OFICIO'&&key(original)===key(row)&&actaDay_(original)===actaDay_(row))continue;
   const currentYear=new Intl.DateTimeFormat('en',{timeZone:'America/Bogota',year:'numeric'}).format(new Date());
   if(!original&&row.archiveDuplicate===true&&year>=currentYear)throw new Error('El número repetido solo se permite para actas de años anteriores.');
   const conflicts=(groups.get(key(row))||[]).filter(other=>other.id!==row.id);
   if(!conflicts.length)continue;
-  if(conflicts.some(other=>day(other)===day(row)))throw new Error('El acta N.º '+number+' de '+year+' ya está registrada con esa fecha.');
+  if(conflicts.some(other=>actaDay_(other)===actaDay_(row)))throw new Error('El acta N.º '+number+' de '+year+' ya está registrada con esa fecha.');
   if(!original&&row.archiveDuplicate===true)continue;
   if(original&&!original.deleted&&original.tipo!=='OFICIO'&&key(original)===key(row)&&year<currentYear)continue;
   // The original and its archived duplicate may arrive in the same sync.
@@ -1003,17 +1007,20 @@ function validateActaNumbers_(incoming,cloud){
 }
 function validateLastActaDeletion_(incoming,cloud,auth){
  const pending=(incoming.actas||[]).filter(row=>row&&row.syncState==='pending');
- const deletions=pending.filter(row=>row.deleted).sort((a,b)=>Number(b.consecutivo)-Number(a.consecutivo));
+ const deletions=pending.filter(row=>row.deleted).sort(compareAnnualActas_);
  if(!deletions.length)return;
  if(!isAdmin_(auth))throw new Error('Solo el administrador puede eliminar la última acta.');
  const finalRows=new Map((cloud.actas||[]).filter(row=>row&&row.id).map(row=>[row.id,row]));
- pending.filter(row=>!row.deleted).forEach(row=>finalRows.set(row.id,row));
+ pending.filter(row=>!row.deleted&&!finalRows.get(row.id)?.deleted).forEach(row=>finalRows.set(row.id,row));
  for(const row of deletions){
   const previous=finalRows.get(row.id);
   if(previous&&previous.deleted)continue;
   const active=Array.from(finalRows.values()).filter(x=>!x.deleted&&x.tipo!=='OFICIO'&&actaYear_(x.fecha)===actaYear_(previous?.fecha));
-  const last=active.sort((a,b)=>Number(b.consecutivo)-Number(a.consecutivo))[0];
-  if(row.tipo==='OFICIO'||!previous||!last||last.id!==row.id)throw new Error('Solo puedes eliminar la última acta. Sincroniza para conocer el consecutivo más reciente.');
+  const last=active.sort(compareAnnualActas_)[0];
+  if(row.tipo==='OFICIO'||!previous||!actaYear_(previous.fecha)||!last||last.id!==row.id)throw new Error('Solo puedes eliminar la última acta. Sincroniza para conocer el consecutivo más reciente.');
+  if(Object.prototype.hasOwnProperty.call(row,'deletionBaseRevision')&&row.deletionBaseRevision!==(previous.updatedAt||''))
+   throw new Error('El acta cambió en la base central. Sincroniza y vuelve a seleccionarla.');
+  delete row.deletionBaseRevision;
   finalRows.set(row.id,Object.assign({},previous,{deleted:true}));
  }
 }
@@ -1023,6 +1030,7 @@ function validateActaStatus_(incoming,cloud,auth){
  for(const row of incoming.actas||[]){
   if(!row||row.syncState!=='pending'||row.deleted)continue;
   const old=(cloud.actas||[]).find(x=>x&&x.id===row.id);
+  if(old?.deleted)continue;
   const specialMotive=String(row.motivo||'')==='NO SE REGISTRÓ';
   if(specialMotive&&(row.documentStatus!=='not_created'||row.tipo==='OFICIO'))throw new Error('El motivo «No se registró» solo corresponde a un acta no elaborada.');
   if(specialMotive&&String(old&&old.motivo||'')!=='NO SE REGISTRÓ'&&(!isAdmin_(auth)))throw new Error('Solo el administrador puede elegir el motivo «No se registró».');
@@ -1575,7 +1583,7 @@ function withFirstSync_(name,chosen,central){
  if(central?.createdAt)saved.createdAt=central.createdAt;
  return saved;
 }
-function merge_(cloud,local){const out={schema:6,updatedAt:nextRevision_(cloud.updatedAt)},names=new Set(Object.keys(cloud||{}).concat(Object.keys(local||{})));names.delete('schema');names.delete('updatedAt');names.forEach(name=>{const map=new Map(),remote=Array.isArray(cloud[name])?cloud[name]:[],device=Array.isArray(local[name])?local[name]:[];remote.forEach(x=>{if(x&&x.id)map.set(x.id,x)});device.forEach(x=>{if(!x||!x.id)return;const central=map.get(x.id),chosen=(['assets','personal'].includes(name)&&central?.deleted||name==='novelties'&&central&&(central.deleted||(central.reversed||central.reversedAt)&&x.noveltyAction?.status!=='applied')||['blendingIncomes','blendingDeliveries'].includes(name)&&central&&(central.reversed===true||central.reversado===true||central.movementType==='REVERSIÓN'))?central:choose_(x,central);if(name==='personal'&&central){const merged=Object.assign({},central,chosen);for(const field of ['pinHash','plazaEnabled','plazaRole']){if(Object.prototype.hasOwnProperty.call(central,field))merged[field]=central[field];else delete merged[field]}map.set(x.id,merged)}else map.set(x.id,withFirstSync_(name,chosen,central))});out[name]=Array.from(map.values())});if(Array.isArray(out.personal)){out.personal=dedupePersonal_(out.personal);const centralByDocument=new Map();(Array.isArray(cloud.personal)?cloud.personal:[]).filter(x=>x&&!x.deleted&&String(x.documento||'').trim()).forEach(x=>{const key=String(x.documento).trim(),old=centralByDocument.get(key);centralByDocument.set(key,choose_(x,old))});out.personal.forEach(x=>{const central=centralByDocument.get(String(x.documento||'').trim());if(!x.deleted&&central&&central.plazaEnabled===true&&central.pinHash){x.plazaEnabled=true;x.pinHash=central.pinHash;x.plazaRole=central.plazaRole||'operator'}else{delete x.pinHash;delete x.plazaEnabled;delete x.plazaRole}})}return out}
+function merge_(cloud,local){const out={schema:6,updatedAt:nextRevision_(cloud.updatedAt)},names=new Set(Object.keys(cloud||{}).concat(Object.keys(local||{})));names.delete('schema');names.delete('updatedAt');names.forEach(name=>{const map=new Map(),remote=Array.isArray(cloud[name])?cloud[name]:[],device=Array.isArray(local[name])?local[name]:[];remote.forEach(x=>{if(x&&x.id)map.set(x.id,x)});device.forEach(x=>{if(!x||!x.id)return;const central=map.get(x.id),chosen=(['assets','personal','actas'].includes(name)&&central?.deleted||name==='novelties'&&central&&(central.deleted||(central.reversed||central.reversedAt)&&x.noveltyAction?.status!=='applied')||['blendingIncomes','blendingDeliveries'].includes(name)&&central&&(central.reversed===true||central.reversado===true||central.movementType==='REVERSIÓN'))?central:choose_(x,central);if(name==='personal'&&central){const merged=Object.assign({},central,chosen);for(const field of ['pinHash','plazaEnabled','plazaRole']){if(Object.prototype.hasOwnProperty.call(central,field))merged[field]=central[field];else delete merged[field]}map.set(x.id,merged)}else map.set(x.id,withFirstSync_(name,chosen,central))});out[name]=Array.from(map.values())});if(Array.isArray(out.personal)){out.personal=dedupePersonal_(out.personal);const centralByDocument=new Map();(Array.isArray(cloud.personal)?cloud.personal:[]).filter(x=>x&&!x.deleted&&String(x.documento||'').trim()).forEach(x=>{const key=String(x.documento).trim(),old=centralByDocument.get(key);centralByDocument.set(key,choose_(x,old))});out.personal.forEach(x=>{const central=centralByDocument.get(String(x.documento||'').trim());if(!x.deleted&&central&&central.plazaEnabled===true&&central.pinHash){x.plazaEnabled=true;x.pinHash=central.pinHash;x.plazaRole=central.plazaRole||'operator'}else{delete x.pinHash;delete x.plazaEnabled;delete x.plazaRole}})}return out}
 function dedupePersonal_(rows){const map=new Map();rows.forEach(x=>{if(!x||!x.id)return;const document=String(x.documento||'').trim(),key=document&&!x.deleted?'doc:'+document:'id:'+x.id,old=map.get(key);if(!old){map.set(key,x);return}const chosen=choose_(x,old);map.set(key,Object.assign({},old,chosen,{id:old.id||chosen.id}))});return Array.from(map.values())}
 function choose_(local,remote){if(!remote)return local;if(!local)return remote;const ls=local.syncState==='seed',rs=remote.syncState==='seed';if(ls!==rs)return ls?remote:local;return stamp_(local)>=stamp_(remote)?local:remote}
 function stamp_(x){const n=Date.parse(x.updatedAt||x.createdAt||'');return isNaN(n)?0:n}

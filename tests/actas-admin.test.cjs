@@ -247,3 +247,52 @@ test('el registro y el selector conservan las actas homónimas vigentes después
   assert.deepEqual(options,['mayo-03','febrero']);
   assert.deepEqual([...s.nodes.actaList.innerHTML.matchAll(/data-acta-id="([^"]+)"/g)].map(match=>match[1]),options);
 });
+
+test('la central aplica la regla anual al guardar y conserva la baja ante una edición atrasada',()=>{
+  const early={id:'3may',consecutivo:1,fecha:'03/05/2025'};
+  const late={id:'28may',consecutivo:1,fecha:'2025-05-28T00:00:00Z',updatedAt:'2026-11-20'};
+  const nextYear={id:'2026',consecutivo:7,fecha:'2026-05-01'};
+  const oficio={id:'oficio',tipo:'OFICIO',fecha:'2025-12-31',consecutivo:19};
+  let cloud={actas:[early,nextYear,late,oficio]};
+  const backend=fs.readFileSync(path.join(__dirname,'../backend/apps-script/Code.gs'),'utf8');
+  const ctx=vm.createContext({LockService:{getScriptLock:()=>({waitLock(){},releaseLock(){}})}});
+  vm.runInContext(backend,ctx);
+  Object.assign(ctx,{findFile_:()=>1,readFile_:()=>clone(cloud),writeFile_:(_,data)=>{cloud=clone(data)},json_:clone});
+  const send=(row,role='owner')=>ctx.adminSyncAuthorized_({actas:[{...row,syncState:'pending'}]},'',{role,username:'test'});
+  const del=row=>({...row,deleted:true,enlace:'',updatedAt:'2026-11-28',deletionBaseRevision:row.updatedAt||''});
+  assert.throws(()=>send(del(early)),/última acta/);
+  assert.throws(()=>send(del(oficio)),/última acta/);
+  assert.throws(()=>send(del(late),'assistant'),/administrador/);
+  assert.throws(()=>send({...del(late),deletionBaseRevision:'2026-11-19'}),/cambió/);
+  const higher={id:'higher',consecutivo:2,fecha:'2025-01-01'};
+  send(higher);
+  assert.throws(()=>send(del(late)),/última acta/);
+  send(del(higher));
+  const result=send(del(late));
+  assert.equal(result.capabilities.actaYearDateDeletionV2,true);
+  send(del(late));
+  send({...late,updatedAt:'2026-11-29'});
+  assert.equal(cloud.actas.find(row=>row.id===late.id).deleted,true);
+  assert.equal(cloud.actas.find(row=>row.id===early.id).deleted,undefined);
+  send(del(early));
+  assert.equal(cloud.actas.find(row=>row.id===nextYear.id).deleted,undefined);
+});
+
+test('confirmación identifica el acta guardada y solo acepta el botón después de tres segundos',async()=>{
+  const button={},identity={},row={id:'late',consecutivo:1,fecha:'2025-05-28',area:'MINA',motivo:'DAR DE BAJA HERRAMIENTAS'};
+  let close,unlock;
+  const dialog={querySelector:()=>button,showModal(){},addEventListener:(name,callback)=>{close=callback}};
+  const window={addEventListener(){}};
+  const document={readyState:'loading',addEventListener(){},getElementById:id=>id==='actaDeleteDialog'?dialog:identity};
+  vm.runInNewContext(source.replace('window.SKActasAdmin={','window.confirmActaDeletion=confirmActaDeletion;window.SKActasAdmin={'),{
+    window,document,setTimeout:(fn,ms)=>{assert.equal(ms,3000);unlock=fn;return 1},clearTimeout(){}
+  });
+  for(const [value,wait,expected] of [['delete',false,false],['cancel',true,false],['',true,false],['delete',true,true]]){
+    const confirmation=window.confirmActaDeletion(row);
+    assert.equal(identity.textContent,'Acta N.º 1 del 28/05/2025 · DAR DE BAJA HERRAMIENTAS · MINA');
+    assert.equal(button.disabled,true);
+    if(wait)unlock();
+    dialog.returnValue=value;close();
+    assert.equal(await confirmation,expected);
+  }
+});

@@ -109,6 +109,7 @@ function countStore(s){return new Promise((ok,no)=>{const r=db.transaction(s).ob
    for(const local of read.result){
     if(local.syncState!=='pending')continue;
     const original=sent.get(local.id),remote=merged.get(local.id);
+    if(s==='actas'&&remote?.deleted)continue;
     // Una respuesta anterior no confirma altas ni ediciones hechas durante el envío.
     if(!original||JSON.stringify(original)!==JSON.stringify(local)||!remote){
      if(s==='novelties'&&remote&&local.noveltyAction?.status==='pending'){

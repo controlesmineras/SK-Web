@@ -8,7 +8,8 @@ const isPreviousActa=form=>documentType==='ACTA'&&!form.elements.id.value&&['ant
 const actaDay=value=>displayDate(String(value||'').split('T')[0]);
 const dateKey=row=>actaDay(row.fecha).split('/').reverse().join('-');
 const compareActas=(a,b)=>yearOf(b.fecha).localeCompare(yearOf(a.fecha))||
-  Number(b.consecutivo)-Number(a.consecutivo)||dateKey(b).localeCompare(dateKey(a));
+  Number(b.consecutivo)-Number(a.consecutivo)||dateKey(b).localeCompare(dateKey(a))||
+  String(a.id).localeCompare(String(b.id),'en');
 const esc=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 function documentUrl(value){try{const url=new URL(String(value||'').trim());return ['http:','https:'].includes(url.protocol)?url.href:''}catch{return ''}}
 const today=()=>{const d=new Date(),offset=d.getTimezoneOffset();return new Date(d.getTime()-offset*60000).toISOString().slice(0,10)};
@@ -167,16 +168,33 @@ async function updateDeleteLast(){
  if(hint){hint.hidden=!reason;hint.textContent=reason;}
 }
 
+function confirmActaDeletion(row){
+ const dialog=document.getElementById('actaDeleteDialog'),accept=dialog.querySelector('[value="delete"]');
+ document.getElementById('actaDeleteIdentity').textContent=
+  [`Acta N.º ${row.consecutivo} del ${actaDay(row.fecha)}`,row.motivo,row.area].filter(Boolean).join(' · ');
+ accept.disabled=true;
+ dialog.returnValue='';
+ dialog.showModal();
+ return new Promise(resolve=>{
+  const timer=setTimeout(()=>{accept.disabled=false},3000);
+  dialog.addEventListener('close',()=>{
+   clearTimeout(timer);
+   resolve(dialog.returnValue==='delete'&&!accept.disabled);
+  },{once:true});
+ });
+}
 async function deleteLastActa(){
  const form=document.getElementById('actaForm'),button=document.getElementById('actaDeleteLast');
  if(window.SKAdminAuth?.isAdmin?.()!==true||documentType!=='ACTA'||deleting||button.disabled||button.hidden)return;
  const id=form.elements.id.value;
- if(!confirm('¿Eliminar el acta seleccionada? El registro y su enlace se quitarán de SK Web. El archivo de Drive se conserva.'))return;
  deleting=true;
  form.inert=true;
  button.disabled=true;
  try{
-  await window.skSyncApi.deleteActa(id);
+  const row=(await rows()).find(item=>item.id===id);
+  if(!row||id!==form.elements.id.value||documentType!=='ACTA')return;
+  if(!await confirmActaDeletion(row)||id!==form.elements.id.value||documentType!=='ACTA')return;
+  await window.skSyncApi.deleteActa(id,row);
   if(form.elements.id.value===id)await reset();
   await render();
   const status=document.getElementById('actaStatus');status.hidden=false;status.textContent='Eliminación confirmada por la base central.';
