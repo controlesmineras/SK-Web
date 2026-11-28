@@ -198,12 +198,22 @@ function installAssetPicker(){
  #noveltyForm #novClassOptions button{width:100%;text-align:left;background:#fff;color:#173d59;border:1px solid #ccd8e0;padding:.45rem .7rem;font-weight:400!important;text-transform:none!important}
  #noveltyForm :is([name="estado"],[name="ubicacion"],#novOperationStatus):disabled{background:#eef2f5;color:#536879;opacity:1;-webkit-text-fill-color:#536879}
  #noveltyForm .novSelectedAsset{padding:.65rem .8rem;border-radius:8px;background:#e3eff7;color:#173d59}
- #noveltyForm #novAssetSearchResults{grid-column:1/-1;min-width:0;display:grid;gap:5px;max-height:280px;overflow:auto;margin-top:6px}#noveltyForm #novAssetSearchResults[hidden]{display:none}#noveltyForm #novAssetSearchResults button{width:100%;text-align:left;white-space:normal;background:#fff;color:#173d59;border:1px solid #ccd8e0;padding:.45rem .7rem;font-family:system-ui,sans-serif!important;font-weight:400!important;text-transform:none!important;letter-spacing:normal!important}#novAssetSearchResults button:focus-visible{outline:3px solid #e7b45a}
- #noveltyForm #novAssetSearchResults button.novRetired{background:#e2e5e8;border-color:#9faab3;color:#263744}
- #novAssetSearchResults .novRetiredLabel{display:block;font-size:.8rem;font-weight:400}`;document.head.append(style);
+ #noveltyForm #novAssetSearchResults{grid-column:1/-1;min-width:0;display:grid;max-height:280px;overflow:auto;margin-top:6px}
+ #noveltyForm #novAssetSearchResults[hidden]{display:none}
+ #noveltyForm #novAssetSearchResults button{
+  width:100%;min-height:42px;text-align:left;white-space:normal;overflow-wrap:anywhere;
+  background:#fff;color:#173d59;border:0;border-bottom:1px solid #e1e7ec;border-radius:0;
+  padding:.35rem .55rem;font-family:system-ui,sans-serif!important;font-size:.91rem;
+  font-weight:400!important;line-height:1.18;text-transform:none!important;letter-spacing:normal!important
+ }
+ #noveltyForm #novAssetSearchResults button:hover{background:#f1f6fa}
+ #noveltyForm #novAssetSearchResults button:focus-visible{outline:2px solid #397696;outline-offset:-2px}
+ #novAssetSearchResults b,#novAssetSearchResults .externalBadge{font-weight:500}
+ #novAssetSearchResults small{display:block;margin-top:.12rem;font-size:.8rem;font-weight:400;line-height:1.15;color:#526977}
+ #noveltyForm #novAssetSearchResults button.novRetired{background:#f2f4f6;color:#263744}`;document.head.append(style);
  let rows=[],version=0;
  const label=asset=>window.SKAssetRules?.isColumn(asset)?window.SKAssetRules.columnLabel(asset):[asset.clase,asset.modelo,asset.fabricante,window.SKAssetRules.searchSerial(asset.serial)&&'Serial: '+asset.serial,asset.marcaPrevia&&'Marca: '+asset.marcaPrevia,asset.marcaActual||asset.marcaInterna,asset.nuevaMarca,(asset.numeroClase||asset.numeroYT)&&'N.º '+(asset.numeroClase||asset.numeroYT),asset.mina].filter(Boolean).join(' · ');
- const filtered=query=>query.rows(rows.filter(asset=>!classes.value||norm(asset.clase)===norm(classes.value)),asset=>[label(asset)]);
+ const filtered=value=>window.SKAssetOwnership.results(rows.filter(asset=>!classes.value||norm(asset.clase)===norm(classes.value)),value);
  const close=()=>{results.hidden=true;input.setAttribute('aria-expanded','false')};
  const showSelected=asset=>{
   form.toggleAttribute('data-asset-selected',Boolean(asset));
@@ -213,16 +223,12 @@ function installAssetPicker(){
  };
  const choose=asset=>{if(![...select.options].some(option=>option.value===asset.id))select.add(new Option(label(asset),asset.id));select.value=asset.id;classes.value=asset.clase;input.value=label(asset);input.setCustomValidity('');status.textContent='Activo seleccionado.';close();showSelected(asset);select.dispatchEvent(new Event('change',{bubbles:true}))};
  const draw=()=>{
-  const query=window.SKAssetSearch.query(input.value),matches=filtered(query);
+  const matches=filtered(input.value);
   results.replaceChildren();
-  for(const {asset,lines,detail} of matches.slice(0,30)){
+  for(const {asset,content} of matches.slice(0,30)){
    const button=document.createElement('button');button.type='button';
-   button.textContent=[...lines,detail].filter(Boolean).join(' · ');
-   if(isRetiredState(asset.estado)){
-    button.classList.add('novRetired');
-    const state=document.createElement('small');state.className='novRetiredLabel';state.textContent='Dado de baja';
-    button.append(state);
-   }
+   button.innerHTML=content;
+   button.classList.toggle('novRetired',isRetiredState(asset.estado));
    button.addEventListener('click',()=>choose(asset));results.append(button);
   }
   status.textContent=matches.length?matches.length+' activos encontrados. Selecciona uno.':'No hay coincidencias. Revisa la clase, el serial o la marca.';
@@ -264,7 +270,7 @@ function installAssetPicker(){
  classField.addEventListener('focusout',event=>{if(!classField.contains(event.relatedTarget))closeClasses()});
  input.addEventListener('input',()=>{select.value='';input.setCustomValidity('Selecciona un activo de la lista.');update();draw()});
  input.addEventListener('focus',()=>{load().then(draw).catch(console.error)});input.addEventListener('click',draw);
- input.addEventListener('keydown',event=>{if(event.key==='Escape')close();if(event.key==='ArrowDown'){event.preventDefault();draw();results.querySelector('button')?.focus()}if(event.key==='Enter'&&!select.value){event.preventDefault();const matches=filtered(window.SKAssetSearch.query(input.value));if(matches.length===1)choose(matches[0].asset)}});
+ input.addEventListener('keydown',event=>{if(event.key==='Escape')close();if(event.key==='ArrowDown'){event.preventDefault();draw();results.querySelector('button')?.focus()}if(event.key==='Enter'&&!select.value){event.preventDefault();const matches=filtered(input.value);if(matches.length===1)choose(matches[0].asset)}});
  results.addEventListener('pointerdown',event=>event.preventDefault());document.addEventListener('pointerdown',event=>{if(!assetField.contains(event.target)&&!results.contains(event.target))close()});
  form.addEventListener('reset',()=>{showSelected(null);setTimeout(()=>{select.value='';classes.value='';closeClasses();input.value='';input.setCustomValidity('');status.textContent='';close();load().catch(console.error)},0)});
  new MutationObserver(()=>load().catch(console.error)).observe(select,{childList:true});
