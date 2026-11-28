@@ -86,6 +86,22 @@ body>main .homeAccessRegister{background:#214b63}
 
 #personDeleteBtn{margin-top:16px}#personDeleteBtn,#assetDeleteBtn{background:#fff1f0;color:#a52323;border:1px solid #e8b2b2}#personDeleteBtn[hidden],#assetDeleteBtn[hidden]{display:none!important}#personDeleteBtn:disabled,#assetDeleteBtn:disabled{opacity:.6;cursor:wait}
 
+#assetForm .assetFormActions:has(#assetDeleteBtn:not([hidden])) {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+}
+#assetForm #assetDeleteBtn {
+  background: #a52323;
+  color: #fff;
+}
+@media (max-width: 720px) {
+  #assetForm .assetFormActions { gap: 6px !important; }
+  #assetForm .assetFormActions > button {
+    padding: 8px 4px !important;
+    font-size: .75rem !important;
+    overflow-wrap: anywhere;
+  }
+}
+
 /* Novedades: misma paleta clara del listado de activos fijos. */
 #noveltyList{padding:12px;background:#fff;color:#465568;border:1px solid #dde3e8;border-radius:13px;box-shadow:0 2px 10px #18324b0b}
 #noveltyList .assetHistoryResult{background:#fff;border-color:#e3e7eb}
