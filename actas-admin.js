@@ -47,7 +47,7 @@ function injectStyles(){
     #actas #actaNotCreatedReason textarea {font-weight:400}
     #actas .actaEdit b, #actas .actaEdit strong,
     #actas .documentTabs button[aria-pressed="true"] {font-weight:600}
-    #actas .actaEdit small {font-weight:400}
+    #actas .actaEdit small {font-size:.9em;font-weight:400}
 
     @media(min-width:1050px){
       #actas .actaWorkspace{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);align-items:start;gap:1.25rem}
