@@ -226,11 +226,8 @@ function installAssetPicker(){
  const summary=document.createElement('div');
  summary.className='novSelectedAsset wideField';summary.hidden=true;
  const selectedLabel=document.createElement('strong');
- const reset=document.createElement('button');
- reset.type='reset';reset.className='adminFormCancel';reset.textContent='Cancelar';
  summary.append(selectedLabel);
  form.prepend(classField,assetField,results,summary);
- form.append(reset);
  form.setAttribute('data-asset-picker','');
  const style=document.createElement('style');style.textContent=`
  #noveltyForm[data-asset-picker] > :not(.novPickerField){display:none!important}

@@ -94,6 +94,7 @@ body>main .homeAccessRegister{background:#214b63}
   color: #fff;
 }
 @media (max-width: 720px) {
+  #noveltyForm .adminFormActions { grid-template-columns: 1fr !important; }
   #assetForm .assetFormActions { gap: 6px !important; }
   #assetForm .assetFormActions > button {
     padding: 8px 4px !important;
