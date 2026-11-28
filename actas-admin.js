@@ -8,7 +8,7 @@ const isPreviousActa=form=>documentType==='ACTA'&&!form.elements.id.value&&['ant
 const actaDay=value=>displayDate(String(value||'').split('T')[0]);
 const dateKey=row=>actaDay(row.fecha).split('/').reverse().join('-');
 const compareActas=(a,b)=>yearOf(b.fecha).localeCompare(yearOf(a.fecha))||
-  Number(b.consecutivo)-Number(a.consecutivo)||dateKey(b).localeCompare(dateKey(a));
+  Number(b.consecutivo)-Number(a.consecutivo)||dateKey(b).localeCompare(dateKey(a))||String(a.id||'').localeCompare(String(b.id||''));
 const esc=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 function documentUrl(value){try{const url=new URL(String(value||'').trim());return ['http:','https:'].includes(url.protocol)?url.href:''}catch{return ''}}
 const today=()=>{const d=new Date(),offset=d.getTimezoneOffset();return new Date(d.getTime()-offset*60000).toISOString().slice(0,10)};
@@ -154,14 +154,20 @@ async function updateDeleteLast(){
  const revision=++deleteCheck,form=document.getElementById('actaForm');
  const id=form?.elements.id.value||'',allowed=window.SKAdminAuth?.isAdmin?.()===true&&documentType==='ACTA'&&Boolean(id);
  const hint=document.getElementById('actaDeleteHint');
+ button.textContent='ELIMINAR ÚLTIMA DEL AÑO';
  button.hidden=true;
  button.disabled=true;
  if(hint){hint.hidden=!allowed;hint.textContent='Verificando si esta acta se puede eliminar…';}
  if(!allowed||deleting)return;
- let reason;
- try{reason=await window.skSyncApi?.actaDeletionBlock?.(id)??'Actualiza la app para verificar la eliminación.'}
+ let reason,year='';
+ try{
+  const selected=(await rows('ACTA')).find(row=>row.id===id);
+  year=yearOf(selected?.fecha);
+  reason=await window.skSyncApi?.actaDeletionBlock?.(id)??'Actualiza la app para verificar la eliminación.';
+ }
  catch(error){reason=error.message||'No se pudo consultar la base central.'}
  if(revision!==deleteCheck||id!==form.elements.id.value)return;
+ button.textContent=year?'ELIMINAR ÚLTIMA DE '+year:'ELIMINAR ÚLTIMA DEL AÑO';
  button.hidden=Boolean(reason);
  button.disabled=Boolean(reason);
  if(hint){hint.hidden=!reason;hint.textContent=reason;}
@@ -171,11 +177,16 @@ async function deleteLastActa(){
  const form=document.getElementById('actaForm'),button=document.getElementById('actaDeleteLast');
  if(window.SKAdminAuth?.isAdmin?.()!==true||documentType!=='ACTA'||deleting||button.disabled||button.hidden)return;
  const id=form.elements.id.value;
- if(!confirm('¿Eliminar el acta seleccionada? El registro y su enlace se quitarán de SK Web. El archivo de Drive se conserva.'))return;
  deleting=true;
  form.inert=true;
  button.disabled=true;
  try{
+  const acta=(await rows('ACTA')).find(row=>row.id===id);
+  if(!acta)throw new Error('El acta ya no está disponible. Actualiza el listado.');
+  const year=yearOf(acta.fecha),date=actaDay(acta.fecha);
+  const reason=await window.skSyncApi.actaDeletionBlock(id);
+  if(reason)throw new Error(reason);
+  if(!confirm('¿Eliminar el acta N.º '+acta.consecutivo+' de '+year+' con fecha '+date+'?\n\nEs la última acta de '+year+'. Se quitará del registro y de las opciones para nuevas novedades.'))return;
   await window.skSyncApi.deleteActa(id);
   if(form.elements.id.value===id)await reset();
   await render();

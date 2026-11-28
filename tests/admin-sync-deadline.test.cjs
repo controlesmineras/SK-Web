@@ -14,7 +14,7 @@ function syncClient(fetcher,initialRows){
  const button={disabled:false,dataset:{},classList:{add(){},remove(){}},setAttribute(){}};
  let rows=initialRows||{assets:[],actas:[{id:'acta-test',syncState:'pending',updatedAt:'2026-10-22T19:00:00Z'}]},writes=0;
  const window={SK_SYNC_CONFIG:{apiUrl:'https://script.google.com/macros/s/test/exec'},SKAdminAuth:{ready:()=>true,token:()=> 'test',isAdmin:()=>true},
-  SKActasAdmin:{yearOf:fecha=>fecha.slice(0,4)},SKAdminSyncUI:{setState:value=>states.push(value)},addEventListener(){},dispatchEvent(){},writeSyncedSnapshot:async data=>{writes++;rows={...rows,...data}}};
+  SKActasAdmin:{yearOf:fecha=>fecha.slice(0,4),compareActas:(a,b)=>Number(b.consecutivo)-Number(a.consecutivo)||b.fecha.localeCompare(a.fecha)||a.id.localeCompare(b.id)},SKAdminSyncUI:{setState:value=>states.push(value)},addEventListener(){},dispatchEvent(){},writeSyncedSnapshot:async data=>{writes++;rows={...rows,...data}}};
  const ctx={window,document:{querySelector:q=>q==='#syncStatus'?status:q==='#updateAppBtn'?button:null},navigator:{onLine:true},
   localStorage:{getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,value),removeItem:key=>storage.delete(key)},
   stores:['assets','actas'],all:async store=>rows[store]||[],refresh:async()=>{},seedParts:async()=>{},AbortController,
@@ -109,11 +109,38 @@ test('la consulta central bloquea la eliminación y un rechazo concurrente conse
   return {ok:true,json:async()=>({ok:true,capabilities:{actaYearDeletionV1:byYear},data:{actas:[selected,newer]}})};
  },{assets:[],actas:[selected]});
  const api=client.window.skSyncApi;
- assert.match(await api.actaDeletionBlock(selected.id),/última acta del registro/);
- await assert.rejects(api.deleteActa(selected.id),/última acta del registro/);
+ assert.match(await api.actaDeletionBlock(selected.id),/Actualiza el servicio central/);
+ await assert.rejects(api.deleteActa(selected.id),/Actualiza el servicio central/);
  byYear=true;
  assert.equal(await api.actaDeletionBlock(selected.id),'');
  await assert.rejects(api.deleteActa(selected.id),/Solo puedes eliminar/);
  assert.equal(client.writes,0);
  assert.deepEqual(client.rows.actas,[selected]);
+});
+
+test('elimina la última de 2025 con números repetidos y confirma antes de quitarla localmente',async()=>{
+ const old={id:'may3',fecha:'2025-05-03',consecutivo:1,syncState:'synced'};
+ const selected={id:'may28',fecha:'2025-05-28',consecutivo:1,syncState:'synced'};
+ const current={id:'current',fecha:'2026-01-01',consecutivo:12,syncState:'synced'};
+ const central=[old,selected,current];
+ let version=1;
+ const client=syncClient(request=>{
+  const {data}=JSON.parse(request.body);
+  if(data.actas?.length){
+   assert.equal(data.actas[0].id,selected.id);
+   assert.equal(data.actas[0].deleted,true);
+   assert.equal(client.writes,0);
+   central[1]=data.actas[0];
+  }
+  return {ok:true,json:async()=>({ok:true,capabilities:{actaYearDeletionV1:true,actaYearDeletionV2:version===2},data:{actas:central}})};
+ },{assets:[],actas:central.slice()});
+ const api=client.window.skSyncApi;
+ assert.match(await api.actaDeletionBlock(selected.id),/Actualiza el servicio central/);
+ version=2;
+ assert.equal(await api.actaDeletionBlock(selected.id),'');
+ assert.match(await api.actaDeletionBlock(old.id),/última acta de 2025/);
+ await api.deleteActa(selected.id);
+ assert.equal(client.writes,1);
+ assert.deepEqual(client.rows.actas.filter(row=>!row.deleted).map(row=>row.id),[old.id,current.id]);
+ assert.equal(await api.actaDeletionBlock(old.id),'');
 });

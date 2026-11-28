@@ -157,12 +157,15 @@
     const selected=active.find(row=>row.id===id);
     if(!selected)throw new Error('El acta ya no está disponible en la base central. Sincroniza para actualizar la lista.');
     const year=window.SKActasAdmin.yearOf(selected.fecha);
-    const byYear=capabilities?.actaYearDeletionV1===true;
-    const last=active.filter(row=>!byYear||window.SKActasAdmin.yearOf(row.fecha)===year)
-      .sort((a,b)=>Number(b.consecutivo)-Number(a.consecutivo))[0];
-    if(last.id!==id)throw new Error(byYear
-      ? 'Solo se puede eliminar la última acta de '+year+' (N.º '+last.consecutivo+').'
-      : 'La base central solo permite eliminar la última acta del registro (N.º '+last.consecutivo+').');
+    if(!year)throw new Error('Corrige la fecha del acta antes de eliminarla.');
+    const sameYear=active.filter(row=>window.SKActasAdmin.yearOf(row.fecha)===year);
+    const last=sameYear.slice().sort(window.SKActasAdmin.compareActas)[0];
+    if(last.id!==id)throw new Error('Solo se puede eliminar la última acta de '+year+' (N.º '+last.consecutivo+' · '+last.fecha+').');
+    if(capabilities?.actaYearDeletionV2!==true){
+      const previousRule=capabilities?.actaYearDeletionV1===true?sameYear:active;
+      const previousLast=previousRule.slice().sort((a,b)=>Number(b.consecutivo)-Number(a.consecutivo))[0];
+      if(previousLast.id!==id)throw new Error('Actualiza el servicio central de Apps Script para eliminar la última acta de cada año y resolver números repetidos.');
+    }
     if(selected.updatedAt!==local.updatedAt||selected.fecha!==local.fecha||Number(selected.consecutivo)!==Number(local.consecutivo))
       throw new Error('El acta cambió en la base central. Sincroniza y vuelve a seleccionarla.');
     return selected;

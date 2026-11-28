@@ -437,7 +437,7 @@ function adminSyncAuthorized_(incoming,since,auth,productionVersions){if(!isAdmi
 function repairIncomeClass_(value){return /^(yt(?:\b|\d)|columnas?\b)/i.test(String(value||'').trim())}
 function sandraKMine_(value){return cargoNorm_(value).replace(/[.\s-]/g,'')==='sandrak'}
 function externalMinePrefix_(mine){const prefixes={'providencia':'P','el silencio':'S','carla':'C','alianza':'L'};return prefixes[cargoNorm_(mine)]||''}
-function collaboratorSyncCapabilities_(){return{collaboratorRevisionsV1:true,actaYearDeletionV1:true,archiveDateCorrectionV1:true}}
+function collaboratorSyncCapabilities_(){return{collaboratorRevisionsV1:true,actaYearDeletionV1:true,actaYearDeletionV2:true,archiveDateCorrectionV1:true}}
 function nextRevision_(previous){return new Date(Math.max(Date.now(),(Date.parse(previous)||0)+1)).toISOString()}
 function plazaIncomeCapabilities_(){return{collaboratorRevisionsV1:true,movementReceiptsV1:true,independentMovementGroupsV1:true,inventoryLoansV1:true,loanReturnsV1:true,externalIncomeV1:true,mineExitsV1:true,mineReturnOwnerV2:true,mineSegoviaV1:true,mineSegoviaRepairOnly:true,mineRepairDestinationV1:true,externalMarkSeparator:'-',minePrefixes:{'Providencia':'P','El Silencio':'S','Carla':'C','Alianza':'L'}}}
 function validatePlazaIncomeContext_(row,asset){
@@ -1001,19 +1001,26 @@ function validateActaNumbers_(incoming,cloud){
   throw new Error('El acta N.º '+number+' de '+year+' ya está registrada.');
  }
 }
+function compareActas_(a,b){
+ const day=row=>String(row.fecha||'').split('T')[0].replace(/^(\d{2})\/(\d{2})\/(\d{4})$/,'$3-$2-$1');
+ return actaYear_(b.fecha).localeCompare(actaYear_(a.fecha))||
+   Number(b.consecutivo)-Number(a.consecutivo)||day(b).localeCompare(day(a))||
+   String(a.id||'').localeCompare(String(b.id||''));
+}
 function validateLastActaDeletion_(incoming,cloud,auth){
  const pending=(incoming.actas||[]).filter(row=>row&&row.syncState==='pending');
- const deletions=pending.filter(row=>row.deleted).sort((a,b)=>Number(b.consecutivo)-Number(a.consecutivo));
+ const previousRows=new Map((cloud.actas||[]).filter(row=>row&&row.id).map(row=>[row.id,row]));
+ const deletions=pending.filter(row=>row.deleted).sort((a,b)=>compareActas_(previousRows.get(a.id)||a,previousRows.get(b.id)||b));
  if(!deletions.length)return;
  if(!isAdmin_(auth))throw new Error('Solo el administrador puede eliminar la última acta.');
- const finalRows=new Map((cloud.actas||[]).filter(row=>row&&row.id).map(row=>[row.id,row]));
+ const finalRows=new Map(previousRows);
  pending.filter(row=>!row.deleted).forEach(row=>finalRows.set(row.id,row));
  for(const row of deletions){
   const previous=finalRows.get(row.id);
   if(previous&&previous.deleted)continue;
   const active=Array.from(finalRows.values()).filter(x=>!x.deleted&&x.tipo!=='OFICIO'&&actaYear_(x.fecha)===actaYear_(previous?.fecha));
-  const last=active.sort((a,b)=>Number(b.consecutivo)-Number(a.consecutivo))[0];
-  if(row.tipo==='OFICIO'||!previous||!last||last.id!==row.id)throw new Error('Solo puedes eliminar la última acta. Sincroniza para conocer el consecutivo más reciente.');
+  const last=active.sort(compareActas_)[0];
+  if(row.tipo==='OFICIO'||!previous||!actaYear_(previous.fecha)||!last||last.id!==row.id)throw new Error('Solo puedes eliminar la última acta. Revisa el número y la fecha más recientes de ese año.');
   finalRows.set(row.id,Object.assign({},previous,{deleted:true}));
  }
 }
