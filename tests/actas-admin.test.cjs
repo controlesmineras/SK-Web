@@ -213,3 +213,19 @@ test('el tipo de archivo se habilita solo con fecha de un año anterior',async()
     assert.match(s.nodes.actaStatus.textContent,/años anteriores/);
   }
 });
+
+test('agrupa actas por año, ordena por número y desempata por fecha original',async()=>{
+  const s=app([
+    {id:'older-year',consecutivo:40,fecha:'2025-12-31'},
+    {id:'same-number-earlier',consecutivo:8,fecha:'2026-02-01'},
+    {id:'lower-number',consecutivo:3,fecha:'2026-12-01'},
+    {id:'same-number-later',consecutivo:8,fecha:'14/10/2026'},
+    {id:'undated',consecutivo:99}
+  ]);
+  await s.api.render();
+  const html=s.nodes.actaList.innerHTML;
+  assert.deepEqual([...html.matchAll(/class="actaYearHeading">(.*?)<\/h3>/g)].map(match=>match[1]),['2026','2025','Sin año']);
+  assert.deepEqual([...html.matchAll(/data-acta-id="([^"]+)"/g)].map(match=>match[1]),[
+    'same-number-later','same-number-earlier','lower-number','older-year','undated'
+  ]);
+});
