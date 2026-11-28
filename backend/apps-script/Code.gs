@@ -989,12 +989,14 @@ function validateActaNumbers_(incoming,cloud){
   if(!year||!Number.isSafeInteger(number)||number<1)throw new Error('Indica una fecha y un número válidos para el acta.');
   const original=previous.get(row.id);
   if(original&&!original.deleted&&original.tipo!=='OFICIO'&&key(original)===key(row)&&day(original)===day(row))continue;
+  const currentYear=new Intl.DateTimeFormat('en',{timeZone:'America/Bogota',year:'numeric'}).format(new Date());
+  if(!original&&row.archiveDuplicate===true&&year>=currentYear)throw new Error('El número repetido solo se permite para actas de años anteriores.');
   const conflicts=(groups.get(key(row))||[]).filter(other=>other.id!==row.id);
   if(!conflicts.length)continue;
   if(conflicts.some(other=>day(other)===day(row)))throw new Error('El acta N.º '+number+' de '+year+' ya está registrada con esa fecha.');
   if(!original&&row.archiveDuplicate===true)continue;
   // The original and its archived duplicate may arrive in the same sync.
-  if(conflicts.every(other=>!previous.has(other.id)&&other.syncState==='pending'&&other.archiveDuplicate===true))continue;
+  if(year<currentYear&&conflicts.every(other=>!previous.has(other.id)&&other.syncState==='pending'&&other.archiveDuplicate===true))continue;
   throw new Error('El acta N.º '+number+' de '+year+' ya está registrada.');
  }
 }

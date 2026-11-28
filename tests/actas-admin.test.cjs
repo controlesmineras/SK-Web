@@ -15,7 +15,7 @@ function app(seed=[],motives){
   for(const [selector,name] of Object.entries({'.actaRegistrationMode':'modoRegistro','.actaPreviousNumber':'numeroAnterior','.actaArea':'area','.actaMotivo':'motivo','.oficioAsunto':'asunto','.oficioDestinatario':'dirigidoA'}))fields[selector]={hidden:false,firstChild:{textContent:''},querySelector:()=>elements[name]};
   fields['.documentLinkLabel']={firstChild:{textContent:''}};
   const form={elements,querySelector:selector=>fields[selector],reset(){for(const [name,input]of Object.entries(elements))input.value=name==='modoRegistro'?'nuevo':''},scrollIntoView(){}};
-  const nodes={actaForm:form,actaNumber:{},actaSave:{},actaStatus:{},newActa:{},actaList:{}};
+  const nodes={actaArchiveDuplicateOption:{},actaForm:form,actaNumber:{},actaSave:{},actaStatus:{},newActa:{},actaList:{}};
   const document={readyState:'loading',addEventListener(){},getElementById:id=>nodes[id],querySelectorAll:()=>[]};
   const window={dispatchEvent(){},addEventListener(){}};
   class Option{constructor(label,value){this.textContent=label;this.value=value}}
@@ -186,7 +186,30 @@ test('la sincronización acepta la excepción de archivo, incluso en un lote con
   const archived={id:'archive',consecutivo:8,fecha:'2025-08-13',archiveDuplicate:true,syncState:'pending'};
   const cloud={actas:[original]};
   assert.doesNotThrow(()=>context.validateActaNumbers_({actas:[archived]},cloud));
+  const year=new Intl.DateTimeFormat('en',{timeZone:'America/Bogota',year:'numeric'}).format(new Date());
+  assert.throws(()=>context.validateActaNumbers_({actas:[{...archived,fecha:year+'-01-01'}]},cloud),/años anteriores/);
   assert.doesNotThrow(()=>context.validateActaNumbers_({actas:[archived,{...original,syncState:'pending'}]},{actas:[]}));
   assert.throws(()=>context.validateActaNumbers_({actas:[{...archived,fecha:'2025-08-12'}]},cloud),/esa fecha/);
   assert.doesNotThrow(()=>context.validateActaNumbers_({actas:[{...original,enlace:'https://example.com/original',syncState:'pending'}]},{actas:[original,archived]}));
+});
+
+test('el tipo de archivo se habilita solo con fecha de un año anterior',async()=>{
+  const year=Number(new Intl.DateTimeFormat('en',{timeZone:'America/Bogota',year:'numeric'}).format(new Date()));
+  const s=app();
+  await s.previous(1);
+  s.elements.fecha.value=`31/12/${year-1}`;
+  s.api.updateMode();
+  assert.equal(s.nodes.actaArchiveDuplicateOption.disabled,false);
+
+  for(const invalidYear of [year,year+1]){
+    s.elements.modoRegistro.value='archivoDuplicado';
+    s.elements.fecha.value=`01/01/${invalidYear}`;
+    s.api.updateMode();
+    assert.equal(s.nodes.actaArchiveDuplicateOption.disabled,true);
+    assert.equal(s.elements.modoRegistro.value,'anterior');
+    s.elements.modoRegistro.value='archivoDuplicado';
+    await s.save();
+    assert.equal(s.writes.length,0);
+    assert.match(s.nodes.actaStatus.textContent,/años anteriores/);
+  }
 });
