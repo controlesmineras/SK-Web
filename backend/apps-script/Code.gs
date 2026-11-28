@@ -971,19 +971,31 @@ function validateAssetSerials_(cloudAssets,changes,criteria=[]){
 function actaYear_(value){return String(value||'').match(/^(\d{4})-\d{2}-\d{2}(?:T|$)/)?.[1]||String(value||'').match(/^\d{2}\/\d{2}\/(\d{4})$/)?.[1]||'';}
 function validateActaNumbers_(incoming,cloud){
  const pending=(incoming.actas||[]).filter(row=>row?.id&&row.syncState==='pending');
- const records=new Map((cloud.actas||[]).filter(row=>row?.id).map(row=>[row.id,row]));
+ const previous=new Map((cloud.actas||[]).filter(row=>row?.id).map(row=>[row.id,row]));
+ const records=new Map(previous);
  for(const row of pending)records.set(row.id,row);
- const counts=new Map();
  const key=row=>actaYear_(row.fecha)+'/'+Number(row.consecutivo);
+ const day=row=>String(row.fecha||'').split('T')[0].replace(/^(\d{2})\/(\d{2})\/(\d{4})$/,'$3-$2-$1');
+ const groups=new Map();
  for(const row of records.values()){
   if(row.deleted||row.tipo==='OFICIO')continue;
-  const id=key(row);counts.set(id,(counts.get(id)||0)+1);
+  const id=key(row);
+  if(!groups.has(id))groups.set(id,[]);
+  groups.get(id).push(row);
  }
  for(const row of pending){
   if(row.deleted||row.tipo==='OFICIO')continue;
   const number=Number(row.consecutivo),year=actaYear_(row.fecha);
   if(!year||!Number.isSafeInteger(number)||number<1)throw new Error('Indica una fecha y un número válidos para el acta.');
-  if(counts.get(key(row))>1)throw new Error('El acta N.º '+number+' de '+year+' ya está registrada.');
+  const original=previous.get(row.id);
+  if(original&&!original.deleted&&original.tipo!=='OFICIO'&&key(original)===key(row)&&day(original)===day(row))continue;
+  const conflicts=(groups.get(key(row))||[]).filter(other=>other.id!==row.id);
+  if(!conflicts.length)continue;
+  if(conflicts.some(other=>day(other)===day(row)))throw new Error('El acta N.º '+number+' de '+year+' ya está registrada con esa fecha.');
+  if(!original&&row.archiveDuplicate===true)continue;
+  // The original and its archived duplicate may arrive in the same sync.
+  if(conflicts.every(other=>!previous.has(other.id)&&other.syncState==='pending'&&other.archiveDuplicate===true))continue;
+  throw new Error('El acta N.º '+number+' de '+year+' ya está registrada.');
  }
 }
 function validateLastActaDeletion_(incoming,cloud,auth){
