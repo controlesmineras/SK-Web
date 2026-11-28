@@ -10,22 +10,38 @@ const isVisorChange=value=>norm(value)===norm(VISOR_CHANGE);
 const colors=()=>window.SKFormOptions?.values('asset.viewerColor')||['Marrón','Azul celeste','Blanco','Negro','Amarillo','Averiado'];
 
 const requiresActa=value=>/^dad[oa](?:\/[oa])? de baja mediante acta$/.test(norm(value));
-const validActa=row=>row&&!row.deleted&&row.tipo!=='OFICIO';
 const safeActaUrl=value=>{try{const url=new URL(String(value||'').trim());return ['https:','http:'].includes(url.protocol)?url.href:''}catch{return ''}};
 const escapeActa=value=>String(value??'').replace(/[&<>"']/g,char=>'&#'+char.charCodeAt(0)+';');
-let actaRows=[];
+let actaRevision=0;
 function actaHTML(novelty,current){const document=current||{consecutivo:novelty.actaNumero,enlace:novelty.actaEnlace};if(!novelty.actaId)return '';const number='Acta N.º '+(document.consecutivo||novelty.actaNumero||'Sin número'),url=safeActaUrl(document.enlace);return '<small>'+escapeActa(number)+(url?' · <a href="'+escapeActa(url)+'" target="_blank" rel="noopener noreferrer">'+escapeActa(url)+'</a>':' · Sin enlace registrado')+'</small>'}
 function mountActaField(){
  const form=document.querySelector('#noveltyForm');if(!form||document.querySelector('#novActaField'))return;
  const label=document.createElement('label');label.id='novActaField';label.hidden=true;label.style.display='none';
  label.append('ACTA');const select=document.createElement('select');select.name='actaId';select.id='novActaId';select.disabled=true;label.append(select);form.elements.descripcion.closest('label').after(label);
  const preview=document.createElement('div');preview.id='novActaPreview';preview.className='hint';preview.style.cssText='grid-column:1/-1;overflow-wrap:anywhere';preview.hidden=true;label.after(preview);
- select.addEventListener('change',()=>{const selected=actaRows.find(row=>row.id===select.value);preview.innerHTML=selected?actaHTML({actaId:selected.id,actaNumero:selected.consecutivo},selected):'Selecciona un acta registrada. Si no aparece, regístrala primero en Registro de documentos.'});
+ select.addEventListener('change',()=>{
+  preview.innerHTML=select.selectedOptions[0]?.dataset.preview||'Selecciona un acta registrada. Si no aparece, regístrala primero en Registro de documentos.';
+ });
 }
-function updateActaField(form){
- mountActaField();const active=requiresActa(form.elements.descripcion.value),select=form.elements.actaId,label=document.querySelector('#novActaField'),preview=document.querySelector('#novActaPreview');if(!select)return;
- label.hidden=!active;label.style.display=active?'':'none';preview.hidden=!active;select.disabled=!active;select.required=active;
- if(!active){select.value='';preview.replaceChildren();return;}
+async function refreshActas(){
+ const form=document.querySelector('#noveltyForm');if(!form)return;
+ mountActaField();
+ const active=requiresActa(form.elements.descripcion.value),select=form.elements.actaId;
+ const label=document.querySelector('#novActaField'),preview=document.querySelector('#novActaPreview');
+ if(!select)return;
+ const revision=++actaRevision;
+ label.hidden=!active;label.style.display=active?'':'none';preview.hidden=!active;
+ select.disabled=true;select.required=active;
+ if(!active){select.replaceChildren();preview.replaceChildren();return;}
+ let actaRows;
+ try{actaRows=await window.SKActasAdmin.rows('ACTA')}
+ catch(error){
+  if(revision!==actaRevision)return;
+  select.replaceChildren(new Option('Actas no disponibles',''));
+  preview.textContent='No se pudo leer el registro de actas. Vuelve a abrir Novedades de activos.';
+  console.error(error);return;
+ }
+ if(revision!==actaRevision)return;
  const current=select.value,groups=new Map();
  for(const row of actaRows){
   const year=window.SKActasAdmin.yearOf(row.fecha);
@@ -34,12 +50,14 @@ function updateActaField(form){
    group.label=year||'Sin año';
    groups.set(year,group);
   }
-  groups.get(year).append(new Option('Acta N.º '+row.consecutivo+' · '+(row.fecha||'Sin fecha')+' · '+(row.motivo||row.area||''),row.id));
+  const option=new Option('Acta N.º '+row.consecutivo+' · '+(row.fecha||'Sin fecha')+' · '+(row.motivo||row.area||''),row.id);
+  option.dataset.preview=actaHTML({actaId:row.id},row);
+  groups.get(year).append(option);
  }
  select.replaceChildren(new Option('Seleccionar acta registrada…',''),...groups.values());
- select.value=current;
+ select.value=actaRows.some(row=>row.id===current)?current:'';
+ select.disabled=false;
  select.dispatchEvent(new Event('change'));
-
 }
 
 
@@ -75,7 +93,9 @@ function updateFields(){
   const active=selectedAsset?.id===form.elements.assetId.value&&isRescuer(selectedAsset)&&isVisorChange(form.elements.descripcion.value);
   const field=document.querySelector('#novVisorField'),select=form.elements.estadoVisor;
   field.hidden=!active;field.style.display=active?'':'none';select.disabled=!active;select.required=active;
-  if(!active)select.value='';updateActaField(form);updateRetiredLocation();
+  if(!active)select.value='';
+  void refreshActas();
+  updateRetiredLocation();
 }
 function defaultEventTime(form){
   const parts=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Bogota',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date());
@@ -86,7 +106,7 @@ function defaultEventTime(form){
 async function update(){
   const form=document.querySelector('#noveltyForm');if(!form||typeof db==='undefined'||!db)return;
   defaultEventTime(form);
-  const ticket=++generation,assetId=form.elements.assetId.value,[assets,historyData]=await Promise.all([all('assets'),window.SKAssetHistoryUI.read()]);actaRows=(await all('actas')).filter(validActa).sort(window.SKActasAdmin.compareActas);
+  const ticket=++generation,assetId=form.elements.assetId.value,[assets,historyData]=await Promise.all([all('assets'),window.SKAssetHistoryUI.read()]);
   if(ticket!==generation||assetId!==form.elements.assetId.value)return;
   const asset=assets.find(row=>row.id===assetId&&!row.deleted),changed=selectedAsset?.id!==asset?.id;
   const visible=asset&&window.SKAssetHistory.project(asset,historyData).asset;
@@ -119,7 +139,9 @@ async function save(event){
   try{
     const data=fd(form);data.descripcion=noveltyText(data.descripcion);if(!data.descripcion)throw new Error('Selecciona la novedad.');const asset=data.assetId&&await idbResult(db.transaction('assets').objectStore('assets').get(data.assetId));
     if(!asset||asset.deleted)throw new Error('Selecciona un activo.');
-    if(requiresActa(data.descripcion)){const acta=(await all('actas')).find(row=>row.id===data.actaId&&validActa(row));if(!acta)throw new Error('Selecciona un acta de Registro de documentos.');data.actaNumero=acta.consecutivo;data.actaEnlace=safeActaUrl(acta.enlace);data.estado=isRescuer(asset)?'Dado de baja':'Dado/a de baja'}else{delete data.actaId;delete data.actaNumero;delete data.actaEnlace}
+    const needsActa=requiresActa(data.descripcion);
+    if(needsActa&&!data.actaId)throw new Error('Selecciona un acta de Registro de documentos.');
+    if(!needsActa){delete data.actaId;delete data.actaNumero;delete data.actaEnlace}
     if(window.SKAssetHistory.isRetirementNotice(data.descripcion))data.estado=isRescuer(asset)?'Dado de baja':'Dado/a de baja';
     if(isRetiredState(data.estado))data.ubicacion='Desechado/a';
     const visor=isVisorChange(data.descripcion);
@@ -135,9 +157,18 @@ async function save(event){
     for(const field of Object.keys(data))if(!String(data[field]??'').trim())delete novelty[field];
     // Solo la novedad entra en la cola. El servidor compara con su propia ficha.
     window.SKAdminAuth?.requireActive?.();
-    form.inert=true;const tx=db.transaction(assetProfileTables,'readwrite');
+    form.inert=true;const tx=db.transaction(needsActa?[...assetProfileTables,'actas']:assetProfileTables,'readwrite');
     const committed=new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error||new Error('No se pudo guardar la novedad.'));});
     const saveRow=async()=>{
+      if(needsActa){
+        const acta=await idbResult(tx.objectStore('actas').get(novelty.actaId));
+        if(!window.SKActasAdmin.isActiveDocument(acta,'ACTA')){
+          void refreshActas();
+          throw new Error('El acta seleccionada ya no está disponible. Selecciona otra acta.');
+        }
+        novelty.actaNumero=acta.consecutivo;
+        novelty.actaEnlace=safeActaUrl(acta.enlace);
+      }
       const stored=await idbResult(tx.objectStore('assets').get(asset.id));
       if(!stored||stored.deleted)throw new Error('El activo ya no está disponible.');
       const current=await currentAssetProfile(tx,stored);
@@ -305,7 +336,9 @@ function installNoveltyMenu(){
 installNoveltyMenu();
 
 const noveltyForm=document.querySelector('#noveltyForm');if(noveltyForm){noveltyForm.elements.ubicacion.closest('label').before(noveltyForm.elements.estado.closest('label'));noveltyForm.elements.estado.addEventListener('change',updateRetiredLocation);noveltyForm.addEventListener('reset',()=>{delete noveltyForm.elements.estado.dataset.beforeActa;noveltyForm.elements.estado.disabled=false;noveltyForm.elements.ubicacion.readOnly=false;noveltyForm.elements.ubicacion.disabled=false;const availability=noveltyForm.elements.namedItem('novOperationStatus');if(availability)availability.disabled=false;delete noveltyForm.elements.ubicacion.dataset.beforeRetirement;});}
-mountActaField();window.SKNoveltyForm={update,updateFields,save,renderSaveStatus,actaHTML};window.addEventListener('skweb-synced',update);
+mountActaField();window.SKNoveltyForm={update,updateFields,save,renderSaveStatus,actaHTML,refreshActas};window.addEventListener('skweb-synced',update);
+window.addEventListener('skweb-documents-changed',refreshActas);
+window.addEventListener('focus',()=>{if(document.querySelector('#novelties.active'))void refreshActas()});
 document.querySelector('#novDesc')?.addEventListener('change',updateFields);
 document.querySelector('#noveltyForm')?.addEventListener('reset',()=>setTimeout(update,0));
 window.addEventListener('skweb-options-applied',update);

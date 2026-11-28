@@ -68,7 +68,11 @@ function injectStyles(){
     }`;
   document.head.appendChild(style);
 }
-async function rows(){return (await all('actas')).filter(row=>!row.deleted).sort((a,b)=>Number(b.consecutivo)-Number(a.consecutivo))}
+function isActiveDocument(row,type){return Boolean(row&&!row.deleted&&(!type||typeOf(row)===type))}
+async function rows(type){
+  const documents=(await all('actas')).filter(row=>isActiveDocument(row,type));
+  return documents.sort(type==='ACTA'?compareActas:(a,b)=>Number(b.consecutivo)-Number(a.consecutivo));
+}
 async function nextNumber(type=documentType,list,year=yearOf(today())){
   return (list||await rows()).reduce((max,row)=>{
     const number=Number(row.consecutivo);
@@ -180,11 +184,13 @@ async function deleteLastActa(){
  finally{deleting=false;form.inert=false;await updateDeleteLast()}
 }
 
+let listRevision=0;
 async function render(){
   if(typeof db==='undefined'||!db)return setTimeout(render,120);
-  const list=(await rows()).filter(x=>typeOf(x)===documentType),host=document.getElementById('actaList');
+  const revision=++listRevision,type=documentType,list=await rows(type);
+  if(revision!==listRevision||type!==documentType)return;
+  const host=document.getElementById('actaList');
   const isActa=documentType==='ACTA';
-  if(isActa)list.sort(compareActas);
   if(host)host.innerHTML=list.map((x,index)=>{
     const year=yearOf(x.fecha);
     const heading=isActa&&(index===0||year!==yearOf(list[index-1].fecha))
@@ -305,13 +311,15 @@ function mount(){
   section.querySelector('#actaList').addEventListener('click',event=>{const row=event.target.closest('[data-acta-id]');if(row)edit(row.dataset.actaId)});
   reset();render();
 }
-window.SKActasAdmin={render,reset,edit,yearOf,compareActas};
+window.SKActasAdmin={render,reset,edit,yearOf,compareActas,rows,isActiveDocument};
 window.addEventListener('skweb-options-applied',()=>{
   const form=document.getElementById('actaForm');
   if(form)refreshMotives(form);
 });
 window.addEventListener('skadmin-permissions',()=>{updateDeleteLast();updateNotCreated()});
-window.addEventListener('skweb-synced',()=>{if(document.getElementById('actas')?.classList.contains('active'))render()});
+for(const event of ['skweb-synced','focus'])window.addEventListener(event,()=>{
+ if(document.getElementById('actas')?.classList.contains('active'))void render();
+});
 window.addEventListener('offline',updateDeleteLast);
 window.addEventListener('online',()=>{if(document.getElementById('actas')?.classList.contains('active'))updateDeleteLast()});
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount,{once:true});else mount();
