@@ -48,6 +48,8 @@ function injectStyles(){
     #actas .actaEdit b, #actas .actaEdit strong,
     #actas .documentTabs button[aria-pressed="true"] {font-weight:600}
     #actas .actaEdit small {font-size:.9em;font-weight:400}
+    #actas .actaYearHeading {margin:8px 0 2px;color:#fff;font-size:.9rem;font-weight:600}
+    #actas .actaYearHeading:first-child {margin-top:0}
 
     @media(min-width:1050px){
       #actas .actaWorkspace{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);min-height:74vh;gap:1.25rem}
@@ -178,9 +180,16 @@ async function deleteLastActa(){
 async function render(){
   if(typeof db==='undefined'||!db)return setTimeout(render,120);
   const list=(await rows()).filter(x=>typeOf(x)===documentType),host=document.getElementById('actaList');
-  if(host)host.innerHTML=list.map(x=>{
+  const isActa=documentType==='ACTA';
+  const dateKey=row=>actaDay(row.fecha).split('/').reverse().join('-');
+  if(isActa)list.sort((a,b)=>yearOf(b.fecha).localeCompare(yearOf(a.fecha))||
+    Number(b.consecutivo)-Number(a.consecutivo)||dateKey(b).localeCompare(dateKey(a)));
+  if(host)host.innerHTML=list.map((x,index)=>{
+    const year=yearOf(x.fecha);
+    const heading=isActa&&(index===0||year!==yearOf(list[index-1].fecha))
+      ?`<h3 class="actaYearHeading">${esc(year||'Sin año')}</h3>`:'';
     const url=documentUrl(x.enlace),label=`${documentType} N.º ${x.consecutivo}${documentType==='ACTA'&&yearOf(x.fecha)?' de '+yearOf(x.fecha):''}`;
-    return `<div class="actaRow"><button type="button" class="actaEdit" data-acta-id="${esc(x.id)}" aria-label="Editar ${esc(label)}"><span><b>${esc(label)}</b>${x.documentStatus==='not_created'?`<strong style="display:block;background:#fff0b3;color:#713f12;padding:8px;border-radius:6px">⚠ ACTA NO ELABORADA · CONSECUTIVO RESERVADO</strong><small>${esc(x.notCreatedReason||'')}</small>`:''}<small>${esc(displayDate(x.fecha)||'Sin fecha')} · ${esc(documentType==='ACTA'?x.area||'Sin área':x.dirigidoA||'Sin destinatario')} · ${esc(documentType==='ACTA'?x.motivo||'Sin motivo':x.asunto||'Sin asunto')}</small></span></button>${url?`<a class="actaLink" href="${esc(url)}" target="_blank" rel="noopener noreferrer" aria-label="Abrir ${esc(label)}">ABRIR ${documentType} ↗</a>`:`<span class="actaNoLink">${x.enlace?'ENLACE NO VÁLIDO':'SIN ENLACE'}</span>`}</div>`;
+    return `${heading}<div class="actaRow"><button type="button" class="actaEdit" data-acta-id="${esc(x.id)}" aria-label="Editar ${esc(label)}"><span><b>${esc(label)}</b>${x.documentStatus==='not_created'?`<strong style="display:block;background:#fff0b3;color:#713f12;padding:8px;border-radius:6px">⚠ ACTA NO ELABORADA · CONSECUTIVO RESERVADO</strong><small>${esc(x.notCreatedReason||'')}</small>`:''}<small>${esc(displayDate(x.fecha)||'Sin fecha')} · ${esc(documentType==='ACTA'?x.area||'Sin área':x.dirigidoA||'Sin destinatario')} · ${esc(documentType==='ACTA'?x.motivo||'Sin motivo':x.asunto||'Sin asunto')}</small></span></button>${url?`<a class="actaLink" href="${esc(url)}" target="_blank" rel="noopener noreferrer" aria-label="Abrir ${esc(label)}">ABRIR ${documentType} ↗</a>`:`<span class="actaNoLink">${x.enlace?'ENLACE NO VÁLIDO':'SIN ENLACE'}</span>`}</div>`;
   }).join('')||`<p class="hint">Aún no hay ${documentType==='ACTA'?'actas':'oficios'} registrados en esta aplicación.</p>`;
   const form=document.getElementById('actaForm');if(form&&!form.elements.id.value)await updateNumber();
   await updateDeleteLast();
