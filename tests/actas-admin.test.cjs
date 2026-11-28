@@ -191,6 +191,10 @@ test('la sincronización acepta la excepción de archivo, incluso en un lote con
   assert.doesNotThrow(()=>context.validateActaNumbers_({actas:[archived,{...original,syncState:'pending'}]},{actas:[]}));
   assert.throws(()=>context.validateActaNumbers_({actas:[{...archived,fecha:'2025-08-12'}]},cloud),/esa fecha/);
   assert.doesNotThrow(()=>context.validateActaNumbers_({actas:[{...original,enlace:'https://example.com/original',syncState:'pending'}]},{actas:[original,archived]}));
+  const group={actas:[original,archived]};
+  assert.doesNotThrow(()=>context.validateActaNumbers_({actas:[{...archived,fecha:'2025-08-14'}]},group));
+  assert.doesNotThrow(()=>context.validateActaNumbers_({actas:[{...original,fecha:'2025-08-15',syncState:'pending'}]},group));
+  assert.throws(()=>context.validateActaNumbers_({actas:[{...archived,fecha:'2025-08-12'}]},group),/esa fecha/);
 });
 
 test('el tipo de archivo se habilita solo con fecha de un año anterior',async()=>{

@@ -1,6 +1,6 @@
 // Sincronización automática local-first. Una falla de red nunca impide registrar.
 (()=>{
-  const config=()=>window.SK_SYNC_CONFIG||{};let running=false,timer=0,activePromise=null,queued=false,collaboratorRevisionApi='',retryAfter=0,discarding=false;
+  const config=()=>window.SK_SYNC_CONFIG||{};let running=false,timer=0,activePromise=null,queued=false,collaboratorRevisionApi='',retryAfter=0,discarding=false,changingActa=false;
   const configured=()=>/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec(?:\?.*)?$/.test(config().apiUrl||'');
   const ui=state=>window.SKAdminSyncUI?.setState?.(state);const buttonText=value=>{const button=document.querySelector('#updateAppBtn');if(button){button.setAttribute('aria-label',value);button.title=value}};
   function buttonStart(){const b=document.querySelector('#updateAppBtn');if(!b||b.dataset.busy==='true')return null;b.disabled=true;b.dataset.autoSync='true';b.classList.add('isSyncing');buttonText('Sincronizando datos');return b}
@@ -140,6 +140,70 @@
     }
     throw lastError;
   }
+  async function readCentralActas(){
+    if(!configured()||!navigator.onLine||!window.SKAdminAuth?.ready?.())
+      throw new Error('Conéctate e inicia sesión para verificar el acta en la base central.');
+    const result=await send({schema:6},true);
+    const rows=result.data?.actas;
+    if(!Array.isArray(rows))throw new Error('La base central no devolvió la lista de actas.');
+    return {rows,capabilities:result.capabilities};
+  }
+  async function deletionCandidate(id){
+    if(window.SKAdminAuth?.isAdmin?.()!==true)throw new Error('Solo el administrador puede eliminar actas.');
+    const local=(await all('actas')).find(row=>row.id===id&&!row.deleted);
+    if(!local||local.syncState==='pending')throw new Error('Sincroniza los cambios de esta acta antes de eliminarla.');
+    const {rows,capabilities}=await readCentralActas();
+    const active=rows.filter(row=>!row.deleted&&row.tipo!=='OFICIO');
+    const selected=active.find(row=>row.id===id);
+    if(!selected)throw new Error('El acta ya no está disponible en la base central. Sincroniza para actualizar la lista.');
+    const year=window.SKActasAdmin.yearOf(selected.fecha);
+    const byYear=capabilities?.actaYearDeletionV1===true;
+    const last=active.filter(row=>!byYear||window.SKActasAdmin.yearOf(row.fecha)===year)
+      .sort((a,b)=>Number(b.consecutivo)-Number(a.consecutivo))[0];
+    if(last.id!==id)throw new Error(byYear
+      ? 'Solo se puede eliminar la última acta de '+year+' (N.º '+last.consecutivo+').'
+      : 'La base central solo permite eliminar la última acta del registro (N.º '+last.consecutivo+').');
+    if(selected.updatedAt!==local.updatedAt||selected.fecha!==local.fecha||Number(selected.consecutivo)!==Number(local.consecutivo))
+      throw new Error('El acta cambió en la base central. Sincroniza y vuelve a seleccionarla.');
+    return selected;
+  }
+  async function actaDeletionBlock(id){
+    try{await deletionCandidate(id);return ''}
+    catch(error){return error.message}
+  }
+  async function applyConfirmedActaChange(prepare,confirmed){
+    if(changingActa||discarding)throw new Error('Hay otra operación en curso. Intenta nuevamente en un momento.');
+    if(!window.writeSyncedSnapshot)throw new Error('Actualiza la app para aplicar la confirmación central.');
+    changingActa=true;
+    try{
+      if(activePromise)await activePromise;
+      const row=await prepare();
+      const result=await send({schema:6,actas:[row]},true);
+      const rows=result.data?.actas;
+      if(!Array.isArray(rows)||!rows.some(remote=>remote.id===row.id&&confirmed(remote,row)))
+        throw new Error('La base central no confirmó el cambio. Sincroniza para comprobar el estado del acta.');
+      await window.writeSyncedSnapshot({actas:rows});
+      window.dispatchEvent(new Event('skweb-documents-changed'));
+    }finally{changingActa=false;schedule(300)}
+  }
+  function deleteActa(id){
+    return applyConfirmedActaChange(async()=>{
+      const row=await deletionCandidate(id);
+      const stamp=new Date(Math.max(Date.now(),(Date.parse(row.updatedAt||row.createdAt)||0)+1)).toISOString();
+      return {...row,enlace:'',deleted:true,deletedAt:stamp,updatedAt:stamp,syncState:'pending'};
+    },remote=>remote.deleted===true);
+  }
+  function saveArchiveDate(row,original){
+    return applyConfirmedActaChange(async()=>{
+      const {rows,capabilities}=await readCentralActas();
+      const current=rows.find(remote=>remote.id===row.id&&!remote.deleted);
+      if(!current||current.updatedAt!==original.updatedAt||current.fecha!==original.fecha||Number(current.consecutivo)!==Number(original.consecutivo))
+        throw new Error('El acta cambió en la base central. Sincroniza antes de corregir su fecha.');
+      if(capabilities?.archiveDateCorrectionV1!==true)
+        throw new Error('Para corregir la fecha de un acta con número repetido, primero se debe actualizar el servicio de sincronización de SK Web.');
+      return row;
+    },(remote,row)=>!remote.deleted&&remote.fecha===row.fecha&&remote.updatedAt===row.updatedAt);
+  }
   async function finishSync(label,detail,versions,balances,sentToken){
     let balanceError;
     if(versions){
@@ -210,13 +274,21 @@
       // Older servers do not change their shared revision after a Plaza person edit.
       // Negotiate that guarantee before trusting an unchanged snapshot.
       forceFull=forceFull||noveltyWait||!silent||Boolean(snapshot.personal?.length)||(snapshot.assets||[]).some(row=>row.markRequest==='existing-v1'&&row.markStatus==='pending');
-      let result;
+      let result,recoveredActas=[];
       try{
         try{result=await send(snapshot,forceFull||dated.length>0||changed.length>0,versions);}
         catch(error){
-          if(!snapshot.personal?.some(row=>row.deleted)||!/solicitud no v[aá]lida/i.test(error.message))throw error;
-          holdDeletions('Eliminación de personal pendiente. Actualiza la implementación de Apps Script para confirmarla.');
-          result=await send(snapshot,true,versions);
+          const rejectedActas=(snapshot.actas||[]).filter(row=>row.deleted);
+          if(rejectedActas.length&&/^Solo puedes eliminar la última acta\./i.test(error.message)){
+            snapshot.actas=snapshot.actas.filter(row=>!row.deleted);
+            result=await send(snapshot,true,versions);
+            const remoteIds=new Set((result.data?.actas||[]).map(row=>row.id));
+            recoveredActas=rejectedActas.filter(row=>remoteIds.has(row.id));
+          }else{
+            if(!snapshot.personal?.some(row=>row.deleted)||!/solicitud no v[aá]lida/i.test(error.message))throw error;
+            holdDeletions('Eliminación de personal pendiente. Actualiza la implementación de Apps Script para confirmarla.');
+            result=await send(snapshot,true,versions);
+          }
         }
       }
       catch(error){
@@ -264,10 +336,15 @@
           }
         }
       }
-      phase('Aplicando la respuesta en este dispositivo…');await window.writeSyncedSnapshot(merged,snapshot);await seedParts();phase('Actualizando las listas…');await refresh();window.SKInventoryAdmin?.render?.();
+      // Replace only rejected deletions that have a central copy and still match the original pending write.
+      if(recoveredActas.length)snapshot.actas.push(...recoveredActas);
+      phase('Aplicando la respuesta en este dispositivo…');await window.writeSyncedSnapshot(merged,snapshot);
+      if(recoveredActas.length)window.dispatchEvent(new Event('skweb-documents-changed'));await seedParts();phase('Actualizando las listas…');await refresh();window.SKInventoryAdmin?.render?.();
       if(serverUpdatedAt)localStorage.setItem('skWebServerUpdatedAt',serverUpdatedAt);
       window.dispatchEvent(new Event('skweb-inventory-refresh'));
-      return await finishSync('Sincronizado automáticamente',{waitingForServer,deletionWait,noveltyWait},versions,result.productionBalances,sentToken);
+      const restored=(merged.actas||[]).filter(row=>!row.deleted&&recoveredActas.some(old=>old.id===row.id)).length;
+      const label=restored===1?'Acta recuperada de la base central':restored>1?'Actas recuperadas de la base central':'Sincronizado automáticamente';
+      return await finishSync(label,{waitingForServer,deletionWait,noveltyWait},versions,result.productionBalances,sentToken);
     }catch(e){
       retryAfter=Date.now()+60000;console.error('SK Web automatic sync:',e);ui('error');
       if(s)s.textContent=navigator.onLine?'Sincronización pendiente · '+(e?.message||e):'Sin conexión · cambios seguros en este dispositivo';
@@ -276,7 +353,7 @@
     }finally{running=false;buttonStop(b)}
   }
   function sync(options={}){
-    if(discarding)return Promise.resolve(false);
+    if(discarding||changingActa)return Promise.resolve(false);
     if(!configured()||!navigator.onLine||!window.SKAdminAuth?.ready?.())return Promise.resolve(false);
     if(activePromise){queued=true;return activePromise}
     clearTimeout(timer);if(!options.silent)retryAfter=0;
@@ -286,7 +363,7 @@
   function resumeSync(){if(!document.hidden&&!activePromise)schedule(300)}
   let readyToken='';
   function accessReady(){const next=window.SKAdminAuth?.ready?.()?window.SKAdminAuth.token():'';if(next!==readyToken){readyToken=next;if(next)resumeSync()}}
-  window.skSyncApi={configured,sync,schedule,pendingRecords,discardPending};
+  window.skSyncApi={configured,sync,schedule,pendingRecords,discardPending,actaDeletionBlock,deleteActa,saveArchiveDate};
   document.addEventListener?.('visibilitychange',resumeSync);
   for(const event of ['pageshow','focus'])window.addEventListener(event,resumeSync);
   window.addEventListener('skadmin-permissions',accessReady);

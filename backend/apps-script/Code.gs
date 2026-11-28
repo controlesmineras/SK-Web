@@ -437,7 +437,7 @@ function adminSyncAuthorized_(incoming,since,auth,productionVersions){if(!isAdmi
 function repairIncomeClass_(value){return /^(yt(?:\b|\d)|columnas?\b)/i.test(String(value||'').trim())}
 function sandraKMine_(value){return cargoNorm_(value).replace(/[.\s-]/g,'')==='sandrak'}
 function externalMinePrefix_(mine){const prefixes={'providencia':'P','el silencio':'S','carla':'C','alianza':'L'};return prefixes[cargoNorm_(mine)]||''}
-function collaboratorSyncCapabilities_(){return{collaboratorRevisionsV1:true}}
+function collaboratorSyncCapabilities_(){return{collaboratorRevisionsV1:true,actaYearDeletionV1:true,archiveDateCorrectionV1:true}}
 function nextRevision_(previous){return new Date(Math.max(Date.now(),(Date.parse(previous)||0)+1)).toISOString()}
 function plazaIncomeCapabilities_(){return{collaboratorRevisionsV1:true,movementReceiptsV1:true,independentMovementGroupsV1:true,inventoryLoansV1:true,loanReturnsV1:true,externalIncomeV1:true,mineExitsV1:true,mineReturnOwnerV2:true,mineSegoviaV1:true,mineSegoviaRepairOnly:true,mineRepairDestinationV1:true,externalMarkSeparator:'-',minePrefixes:{'Providencia':'P','El Silencio':'S','Carla':'C','Alianza':'L'}}}
 function validatePlazaIncomeContext_(row,asset){
@@ -995,6 +995,7 @@ function validateActaNumbers_(incoming,cloud){
   if(!conflicts.length)continue;
   if(conflicts.some(other=>day(other)===day(row)))throw new Error('El acta N.º '+number+' de '+year+' ya está registrada con esa fecha.');
   if(!original&&row.archiveDuplicate===true)continue;
+  if(original&&!original.deleted&&original.tipo!=='OFICIO'&&key(original)===key(row)&&year<currentYear)continue;
   // The original and its archived duplicate may arrive in the same sync.
   if(year<currentYear&&conflicts.every(other=>!previous.has(other.id)&&other.syncState==='pending'&&other.archiveDuplicate===true))continue;
   throw new Error('El acta N.º '+number+' de '+year+' ya está registrada.');

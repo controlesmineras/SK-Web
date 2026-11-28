@@ -144,40 +144,40 @@ function updateMode(){
   updateNotCreated();
   updateDeleteLast();
 }
-async function lastActaForSelection(id){
- const list=(await rows()).filter(row=>typeOf(row)==='ACTA');
- const selected=list.find(row=>row.id===id);
- return selected?list.find(row=>yearOf(row.fecha)===yearOf(selected.fecha)):null;
-}
+let deleteCheck=0,deleting=false;
 async function updateDeleteLast(){
  const button=document.getElementById('actaDeleteLast');if(!button)return;
- const form=document.getElementById('actaForm'),last=await lastActaForSelection(form?.elements.id.value);
- const allowed=window.SKAdminAuth?.isAdmin?.()===true&&documentType==='ACTA';
- const selected=form?.elements.id.value||'',canDelete=Boolean(allowed&&last&&selected===last.id);
- button.hidden=!allowed;
- button.disabled=!canDelete;
- button.textContent='ELIMINAR REGISTRO';
- button.dataset.actaId=last?.id||'';
- button.title=canDelete?'Eliminar la última acta registrada':last?'Solo se puede eliminar la última acta: N.º '+last.consecutivo:'No hay actas para eliminar';
+ const revision=++deleteCheck,form=document.getElementById('actaForm');
+ const id=form?.elements.id.value||'',allowed=window.SKAdminAuth?.isAdmin?.()===true&&documentType==='ACTA'&&Boolean(id);
  const hint=document.getElementById('actaDeleteHint');
- if(hint){hint.hidden=!allowed||canDelete;hint.textContent=last?'Para eliminar, selecciona la última acta: N.º '+last.consecutivo+'.':'No hay actas para eliminar.'}
+ button.hidden=true;
+ button.disabled=true;
+ if(hint){hint.hidden=!allowed;hint.textContent='Verificando si esta acta se puede eliminar…';}
+ if(!allowed||deleting)return;
+ let reason;
+ try{reason=await window.skSyncApi?.actaDeletionBlock?.(id)??'Actualiza la app para verificar la eliminación.'}
+ catch(error){reason=error.message||'No se pudo consultar la base central.'}
+ if(revision!==deleteCheck||id!==form.elements.id.value)return;
+ button.hidden=Boolean(reason);
+ button.disabled=Boolean(reason);
+ if(hint){hint.hidden=!reason;hint.textContent=reason;}
 }
 
 async function deleteLastActa(){
- if(window.SKAdminAuth?.isAdmin?.()!==true)return;
- const button=document.getElementById('actaDeleteLast');if(button.disabled)return;
+ const form=document.getElementById('actaForm'),button=document.getElementById('actaDeleteLast');
+ if(window.SKAdminAuth?.isAdmin?.()!==true||documentType!=='ACTA'||deleting||button.disabled||button.hidden)return;
+ const id=form.elements.id.value;
+ if(!confirm('¿Eliminar el acta seleccionada? El registro y su enlace se quitarán de SK Web. El archivo de Drive se conserva.'))return;
+ deleting=true;
+ form.inert=true;
  button.disabled=true;
  try{
-  const last=await lastActaForSelection(document.getElementById('actaForm')?.elements.id.value);
-  if(!last)return;
-  if(last.id!==button.dataset.actaId){await updateDeleteLast();return alert('La última acta cambió. Revisa el número antes de eliminar.')}
-  if(!confirm('¿Eliminar el acta N.º '+last.consecutivo+'?\n\nSe eliminarán el registro y su enlace en la aplicación. El consecutivo '+last.consecutivo+' quedará disponible para reutilizarse.\n\nEl archivo de Drive no se borrará. Esta acción se enviará al sincronizar.'))return;
-  await put('actas',{...last,enlace:'',deleted:true,deletedAt:new Date().toISOString(),updatedAt:new Date().toISOString(),syncState:'pending'});
-  window.skSyncApi?.schedule?.(300);window.dispatchEvent(new Event('skweb-documents-changed'));
-  await reset();await render();
-  const status=document.getElementById('actaStatus');status.hidden=false;status.textContent='Acta N.º '+last.consecutivo+' eliminada. Pendiente de sincronizar.';
- }catch(error){alert(error?.message||'No fue posible eliminar el acta.')}
- finally{await updateDeleteLast()}
+  await window.skSyncApi.deleteActa(id);
+  if(form.elements.id.value===id)await reset();
+  await render();
+  const status=document.getElementById('actaStatus');status.hidden=false;status.textContent='Eliminación confirmada por la base central.';
+ }catch(error){alert(error?.message||'No fue posible confirmar la eliminación.')}
+ finally{deleting=false;form.inert=false;await updateDeleteLast()}
 }
 
 async function render(){
@@ -225,10 +225,12 @@ async function save(event){
     if(!Number.isSafeInteger(consecutivo)||consecutivo<1)throw new Error('Ingresa un número de acta entero mayor que cero.');
     const conflicts=list.filter(row=>row.id!==id&&typeOf(row)===documentType&&Number(row.consecutivo)===consecutivo&&(documentType!=='ACTA'||yearOf(row.fecha)===year));
     const sameActa=Boolean(existing&&documentType==='ACTA'&&Number(existing.consecutivo)===consecutivo&&actaDay(existing.fecha)===actaDay(fecha));
+    const correctArchiveDate=Boolean(existing&&documentType==='ACTA'&&isArchiveDate(fecha)&&
+      yearOf(existing.fecha)===year&&Number(existing.consecutivo)===consecutivo);
     const archiveDuplicate=isPreviousActa(form)&&form.elements.modoRegistro.value==='archivoDuplicado';
     if(archiveDuplicate&&!isArchiveDate(fecha))throw new Error('El número repetido solo se permite para actas de años anteriores.');
     if(conflicts.length&&!sameActa){
-      if(!archiveDuplicate)throw new Error(`${documentType==='ACTA'?'El acta':'El oficio'} N.º ${consecutivo} ya está ${documentType==='ACTA'?'registrada':'registrado'}. ${isPreviousActa(form)&&isArchiveDate(fecha)?'Si el archivo original tiene otra fecha, selecciona ACTA DE ARCHIVO · NÚMERO REPETIDO.':'Revisa la lista antes de guardar.'}`);
+      if(!archiveDuplicate&&!correctArchiveDate)throw new Error(`${documentType==='ACTA'?'El acta':'El oficio'} N.º ${consecutivo} ya está ${documentType==='ACTA'?'registrada':'registrado'}. ${isPreviousActa(form)&&isArchiveDate(fecha)?'Si el archivo original tiene otra fecha, selecciona ACTA DE ARCHIVO · NÚMERO REPETIDO.':'Revisa la lista antes de guardar.'}`);
       if(conflicts.some(row=>actaDay(row.fecha)===actaDay(fecha)))throw new Error('Ya hay un acta de archivo con ese número y esa fecha.');
     }
     const requested=form.elements.noElaborada.checked;
@@ -241,15 +243,23 @@ async function save(event){
     }
     if(form.elements.motivo.value==='NO SE REGISTRÓ'&&!requested)throw new Error('El motivo «No se registró» solo corresponde a un acta no elaborada.');
     if(wasNotCreated&&(consecutivo!==Number(existing.consecutivo)||year!==yearOf(existing.fecha)))throw new Error('El número de un acta no elaborada debe conservarse.');
-    const acta=existing||{id:uuid(),createdAt:stamp};
+    const acta=existing?{...existing}:{id:uuid(),createdAt:stamp};
     if(documentType==='ACTA'&&existing&&requested&&window.SKAdminAuth?.isAdmin?.()===true){
       acta.documentStatus='not_created';acta.notCreatedReason=reason;
       acta.notCreatedAt=acta.notCreatedAt||stamp;
     }
     Object.assign(acta,{tipo:documentType,consecutivo,fecha,area:documentType==='ACTA'?(requested?'NO APLICA':form.elements.area.value):'',motivo:documentType==='ACTA'?(requested?(window.SKAdminAuth?.isAdmin?.()===true?'NO SE REGISTRÓ':existing?.motivo||''):form.elements.motivo.value):'',asunto:documentType==='OFICIO'?form.elements.asunto.value.trim():'',dirigidoA:documentType==='OFICIO'?form.elements.dirigidoA.value.trim():'',enlace:requested?'':form.elements.enlace.value.trim(),updatedAt:stamp,syncState:'pending'});
     if(archiveDuplicate)acta.archiveDuplicate=true;
-    else if(!sameActa)delete acta.archiveDuplicate;
-    await put('actas',acta);window.skSyncApi?.schedule?.(300);window.dispatchEvent(new Event('skweb-documents-changed'));await reset({keepRegistrationMode:true});status.hidden=false;status.textContent=existing?'Cambios guardados.':`${documentType==='ACTA'?'Acta':'Oficio'} N.º ${consecutivo} ${documentType==='ACTA'?'registrada':'registrado'} y pendiente de sincronización.`;await render();
+    else if(!sameActa&&!correctArchiveDate)delete acta.archiveDuplicate;
+    if(correctArchiveDate&&conflicts.length&&!sameActa){
+      if(existing.syncState==='pending')throw new Error('Sincroniza los cambios pendientes de esta acta antes de corregir su fecha.');
+      if(!window.skSyncApi?.saveArchiveDate)throw new Error('Actualiza la app para corregir la fecha de esta acta.');
+      await window.skSyncApi.saveArchiveDate(acta,existing);
+    }else{
+      await put('actas',acta);
+      window.skSyncApi?.schedule?.(300);
+    }
+    window.dispatchEvent(new Event('skweb-documents-changed'));await reset({keepRegistrationMode:true});status.hidden=false;status.textContent=existing?'Cambios guardados.':`${documentType==='ACTA'?'Acta':'Oficio'} N.º ${consecutivo} ${documentType==='ACTA'?'registrada':'registrado'} y pendiente de sincronización.`;await render();
   }catch(error){status.hidden=false;status.textContent=error?.message||String(error)}
   finally{form.inert=false;button.disabled=false}
 }
@@ -259,7 +269,7 @@ function mount(){
   section.innerHTML=`<div class="sectionHead"><h2>REGISTRO DE DOCUMENTOS</h2></div>
   <div class="actaWorkspace"><div class="actaEditor">
   <div class="documentTabs" role="group" aria-label="REGISTRAR"><button type="button" data-document-type="ACTA" aria-pressed="true">ACTA</button><button type="button" data-document-type="OFICIO" aria-pressed="false">OFICIO</button></div>
-  <div id="actaNotCreatedFields" hidden style="max-width:760px;margin:0 auto 12px;border:1px solid #dca528;background:#fff8dc;padding:8px 12px;border-radius:8px"><div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:center"><label style="display:flex!important;flex-direction:row!important;align-items:center;justify-content:flex-start;gap:10px;margin:0;font-size:.9rem"><input type="checkbox" name="noElaborada" form="actaForm" style="width:18px!important;height:18px!important;min-height:0!important;flex:0 0 18px;margin:0!important;padding:0!important">ACTA NO ELABORADA</label><button type="button" id="actaDeleteLast" class="dangerBtn" hidden style="width:100%;min-height:44px">ELIMINAR REGISTRO</button></div><small id="actaDeleteHint" hidden style="display:block;margin-top:6px;color:#713f12"></small><label id="actaNotCreatedReason" hidden>JUSTIFICACIÓN<textarea name="justificacionNoElaborada" form="actaForm" rows="2" disabled></textarea></label></div>
+  <div id="actaNotCreatedFields" hidden style="max-width:760px;margin:0 auto 12px;border:1px solid #dca528;background:#fff8dc;padding:8px 12px;border-radius:8px"><div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:center"><label style="display:flex!important;flex-direction:row!important;align-items:center;justify-content:flex-start;gap:10px;margin:0;font-size:.9rem"><input type="checkbox" name="noElaborada" form="actaForm" style="width:18px!important;height:18px!important;min-height:0!important;flex:0 0 18px;margin:0!important;padding:0!important">ACTA NO ELABORADA</label><button type="button" id="actaDeleteLast" class="dangerBtn" hidden disabled style="width:100%;min-height:44px">ELIMINAR REGISTRO</button></div><small id="actaDeleteHint" hidden style="display:block;margin-top:6px;color:#713f12"></small><label id="actaNotCreatedReason" hidden>JUSTIFICACIÓN<textarea name="justificacionNoElaborada" form="actaForm" rows="2" disabled></textarea></label></div>
   <div id="actaNumber" class="actaNumber">CALCULANDO CONSECUTIVO…</div>
   <form id="actaForm" class="actaForm"><input type="hidden" name="id"><input type="hidden" name="consecutivo">
   <label class="actaRegistrationMode" style="grid-column:1/-1">TIPO DE REGISTRO<select name="modoRegistro"><option value="nuevo">ACTA NUEVA · NÚMERO AUTOMÁTICO</option><option value="anterior">ACTA ANTERIOR · YA TIENE NÚMERO</option><option id="actaArchiveDuplicateOption" value="archivoDuplicado" disabled>ACTA DE ARCHIVO · NÚMERO REPETIDO</option></select></label>
@@ -302,6 +312,8 @@ window.addEventListener('skweb-options-applied',()=>{
 });
 window.addEventListener('skadmin-permissions',()=>{updateDeleteLast();updateNotCreated()});
 window.addEventListener('skweb-synced',()=>{if(document.getElementById('actas')?.classList.contains('active'))render()});
+window.addEventListener('offline',updateDeleteLast);
+window.addEventListener('online',()=>{if(document.getElementById('actas')?.classList.contains('active'))updateDeleteLast()});
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount,{once:true});else mount();
 })();
 
