@@ -11,6 +11,8 @@ function recordView(id,opts={}){
   else if(opts.fromBack)trail.pop();
   else trail.push({view:currentView,menu:opts.sourceMenu});
   currentView=id;
+  if(id==='novelties')void window.SKNoveltyForm?.refreshActas?.();
+  if(id==='actas')void window.SKActasAdmin?.render?.();
 }
 function followActiveView(){
   const id=document.querySelector('main > .view.active')?.id;

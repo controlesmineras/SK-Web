@@ -27,7 +27,7 @@ function app(seed=[],motives){
   const context=vm.createContext({document,window,Option,Event:class{},db:{},all:async()=>clone(records),uuid:()=>`new-${++sequence}`,setTimeout:fn=>timers.push(fn),put:async(store,row)=>{
     assert.equal(store,'actas');const saved=clone(row),index=records.findIndex(x=>x.id===saved.id);if(index===-1)records.push(saved);else records[index]=saved;writes.push(saved);
   }});
-  vm.runInContext(source.replace('window.SKActasAdmin={render,reset,edit,yearOf,compareActas};','window.SKActasAdmin={render,reset,save,edit,selectMode,updateMode,nextNumber};'),context);
+  vm.runInContext(source.replace('window.SKActasAdmin={','window.SKActasAdmin={save,selectMode,updateMode,nextNumber,'),context);
   const api=window.SKActasAdmin;
   return{api,elements,fields,nodes,writes,records:()=>clone(records),async previous(number){await api.reset();elements.modoRegistro.value='anterior';elements.numeroAnterior.value=String(number);elements.fecha.value='13/08/2025';elements.area.value='ADMINISTRATIVA';elements.motivo.value='DE COMPROMISO';api.updateMode()},save:()=>api.save({preventDefault(){},currentTarget:form}),async flush(){for(const fn of timers.splice(0))await fn()}};
 }
@@ -232,4 +232,18 @@ test('agrupa actas por año, ordena por número y desempata por fecha original',
   assert.deepEqual([...html.matchAll(/data-acta-id="([^"]+)"/g)].map(match=>match[1]),[
     'same-number-later','same-number-earlier','lower-number','older-year','undated'
   ]);
+});
+
+test('el registro y el selector conservan las actas homónimas vigentes después de una eliminación',async()=>{
+  const base={consecutivo:1,tipo:'ACTA'};
+  const s=app([
+    {...base,id:'mayo-28',fecha:'2025-05-28',deleted:true},
+    {...base,id:'mayo-03',fecha:'2025-05-03'},
+    {id:'febrero',consecutivo:1,fecha:'2025-02-23'},
+    {...base,id:'oficio',tipo:'OFICIO',fecha:'2025-07-01'}
+  ]);
+  await s.api.render();
+  const options=Array.from(await s.api.rows('ACTA'),row=>row.id);
+  assert.deepEqual(options,['mayo-03','febrero']);
+  assert.deepEqual([...s.nodes.actaList.innerHTML.matchAll(/data-acta-id="([^"]+)"/g)].map(match=>match[1]),options);
 });
