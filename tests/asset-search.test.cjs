@@ -28,7 +28,7 @@ test('registro y consulta filtran todas las palabras y explican coincidencias co
  const html=nodes['#assetAdminList'].innerHTML;
  assert.equal((html.match(/<button/g)||[]).length,1);
  assert.match(html,/data-id="a"/);
- assert.match(html,/Marca anterior: <mark>Guía-52<\/mark>/);
+ assert.match(html,/assetListCaption">Marca anterior<\/span><span class="assetListValue"><mark>Guía-52<\/mark>/);
  assert.match(html,/<mark>Provi<\/mark>dencia/);
  assert.equal(ownership.results(rows,'2052').length,0);
  assert.equal(ownership.results(rows,'').length,3);

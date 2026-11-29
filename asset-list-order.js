@@ -40,10 +40,35 @@ function setupListClasses(){
   window.renderAssetList(await all('assets'));
  });
 }
+function listFields(asset,external,query){
+ const rules=window.SKAssetRules,canonical=window.SKAssetFields?.canonical(asset);
+ const column=rules?.isColumn(asset),yt=classPatterns.yt.test(norm(asset.clase));
+ const equipment=yt||column;
+ const mark=equipment
+  ?canonical?.marcaActual||asset.marcaActual||asset.marcaInterna||asset.nuevaMarca
+  :asset.nuevaMarca||asset.marcaPrevia||(!asset.markingPolicy&&(asset.marcaActual||asset.marcaInterna))||asset.marcaAnterior;
+ const classNumber=canonical?.numeroClase||num(asset)||asset.orden;
+ const markNumber=equipment&&(canonical?.numeroMarcaActual||asset.numeroMarcaActual||asset.marcaAnterior);
+ const model=[asset.modelo,asset.fabricante||asset.marcaComercial,column&&asset.largo&&asset.largo+' ft'].filter(Boolean).join(' · ');
+ const serial=column&&!external?'':(rules?.searchSerial(asset.serial)??clean(asset.serial));
+ const fields=[
+  ['Clase',asset.clase],['Modelo',model],
+  [equipment||asset.nuevaMarca?'Marca':'Marca anterior',mark],['N.º de marca',markNumber],
+  ['N.º de clase',classNumber],['Serial',serial],
+  ['Mina propietaria',asset.mina],['Ubicación',asset.ubicacion],
+  ['Estado',asset.estado]
+ ];
+ const detail=[external?'EXTERNO · TRANSITORIO':'',column&&asset.minaOrigen?'Origen: '+asset.minaOrigen:'',
+  query.extra(asset,fields.flat().join(' '))].filter(Boolean).join(' · ');
+ const cells=fields.map(([caption,value],index)=>
+  `<span class="assetListField${index>=6?' assetListContext':''}"><span class="assetListCaption">${caption}</span><span class="assetListValue">${query.html(value&&norm(value)!=='no aplica'?value:'—')}</span></span>`).join('');
+ return '<span class="assetListFields">'+cells+'</span>'+(detail?'<small>'+query.html(detail)+'</small>':'');
+}
 function render(rows){
  const box=document.querySelector('#assetAdminList');if(!box)return;
- const hits=results(rows.filter(matchesListClass),document.querySelector('#assetSearch')?.value);
- box.innerHTML=hits.map(({asset,external,content})=>`<button type="button" class="assetRow${external?' assetRowExternal':''}" data-id="${window.SKAssetSearch.escape(asset.id)}">${content}</button>`).join('')||'<p class="hint">No hay activos que coincidan.</p>';
+ const value=document.querySelector('#assetSearch')?.value,query=window.SKAssetSearch.query(value);
+ const hits=results(rows.filter(matchesListClass),value);
+ box.innerHTML=hits.map(({asset,external})=>`<button type="button" class="assetRow${external?' assetRowExternal':''}" data-id="${window.SKAssetSearch.escape(asset.id)}">${listFields(asset,external,query)}</button>`).join('')||'<p class="hint">No hay activos que coincidan.</p>';
 }
 async function rerender(){if(typeof all!=='function')return;render(await all('assets'))}
 window.addEventListener('load',()=>{setupListClasses();setTimeout(rerender,1700);document.querySelector('#assetSearch')?.addEventListener('input',()=>rerender(),true);document.querySelector('#nav')?.addEventListener('click',e=>{if(e.target.closest('[data-view="assets"]'))setTimeout(rerender,60)},true);window.addEventListener('skweb-assets-normalized',rerender)});

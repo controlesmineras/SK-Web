@@ -403,3 +403,17 @@ body:has(.adminHomeMenuOverlay) > #adminBack{display:none}
 :is(#assetDeleteDialog, #actaDeleteDialog) .dangerBtn:disabled { opacity: .45; cursor: wait; }
 
 #assets .assetHeaderActions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
+
+#assetAdminList .assetListFields {
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 8px;
+}
+#assetAdminList .assetListField {
+  display:grid;grid-template-columns: minmax(0,.85fr) minmax(0,1fr);gap:4px;align-items:baseline;
+}
+#assetAdminList .assetListCaption {
+  font-size:.72rem;font-weight:400;color:#526977;overflow-wrap:anywhere;
+}
+#assetAdminList .assetListValue {
+  font-weight:650;min-width:0;overflow-wrap:anywhere;
+}
+#assetAdminList .assetListContext .assetListValue {font-size:.78rem;font-weight:500}
