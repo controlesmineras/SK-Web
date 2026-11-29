@@ -313,17 +313,24 @@ function installAssetPicker(){
   classSearch.setAttribute('aria-expanded','false');
   classSearch.value=classes.value;
  };
+ const chooseClass=value=>{
+  const changed=classes.value!==value;
+  classes.value=value;closeClasses();
+  if(!changed)return;
+  select.value='';input.value='';input.setCustomValidity('Selecciona un activo de la lista.');
+  update().catch(console.error);draw();
+ };
+ const confirmClass=()=>{
+  const exact=[...classes.options].find(option=>option.value===classSearch.value);
+  if(exact)chooseClass(exact.value);
+ };
  const drawClasses=(query='')=>{
   classOptions.replaceChildren();
   for(const option of classes.options){
    if(!norm(option.textContent).includes(norm(query)))continue;
    const button=document.createElement('button');
    button.type='button';button.textContent=option.textContent;
-   button.addEventListener('click',()=>{
-    classes.value=option.value;closeClasses();
-    select.value='';input.value='';input.setCustomValidity('Selecciona un activo de la lista.');
-    update().catch(console.error);draw();
-   });
+   button.addEventListener('click',()=>chooseClass(option.value));
    classOptions.append(button);
   }
   if(!classOptions.children.length)classOptions.textContent='No hay clases que coincidan.';
@@ -337,10 +344,10 @@ function installAssetPicker(){
   if(event.key==='Escape'){event.preventDefault();closeClasses();}
   if(event.target!==classSearch)return;
   if(event.key==='ArrowDown'){event.preventDefault();classOptions.querySelector('button')?.focus();}
-  if(event.key==='Enter'){event.preventDefault();if(classOptions.children.length===1)classOptions.firstElementChild.click();}
+  if(event.key==='Enter'){event.preventDefault();confirmClass();}
  });
- document.addEventListener('pointerdown',event=>{if(!classOptions.hidden&&!classField.contains(event.target))closeClasses()});
- classField.addEventListener('focusout',event=>{if(!classField.contains(event.relatedTarget))closeClasses()});
+ document.addEventListener('pointerdown',event=>{if(!classOptions.hidden&&!classField.contains(event.target)){confirmClass();closeClasses()}});
+ classField.addEventListener('focusout',event=>{if(!classField.contains(event.relatedTarget)){confirmClass();closeClasses()}});
  input.addEventListener('input',()=>{select.value='';input.setCustomValidity('Selecciona un activo de la lista.');update();draw()});
  input.addEventListener('focus',()=>{load().then(draw).catch(console.error)});input.addEventListener('click',draw);
  input.addEventListener('keydown',event=>{if(event.key==='Escape')close();if(event.key==='ArrowDown'){event.preventDefault();draw();results.querySelector('button')?.focus()}if(event.key==='Enter'&&!select.value){event.preventDefault();const matches=filtered(input.value);if(matches.length===1)choose(matches[0].asset)}});
