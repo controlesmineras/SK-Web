@@ -130,7 +130,12 @@ body>main .homeAccessRegister{background:#214b63}
 .accessPersonResults[hidden],.accessPersonInfo[hidden]{display:none}
 .accessPersonResults button{display:grid;width:100%;grid-template-columns:minmax(0,1fr) auto;gap:10px;padding:11px 12px;background:#fff;color:#21344b;text-align:left;border-radius:7px;overflow-wrap:anywhere}
 .accessPersonResults button:hover,.accessPersonResults button:focus{background:#eaf1f6}
-.accessPersonResults button span{color:#667085;font-weight:600}
+.accessPersonResults button span{color:#667085}
+.accessPersonResults button,
+form .accessPersonResults button,
+form #novResponsibleLive button {font-weight:400!important}
+.accessPersonResults button :is(strong,b,span),
+#novResponsibleLive button :is(strong,b,span) {font-weight:inherit}
 .accessPersonInfo{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
 .accessPersonInfo label{min-width:0}
 .accessPersonInfo input[readonly]{background:#eef2f5;color:#52687a;min-height:42px}
