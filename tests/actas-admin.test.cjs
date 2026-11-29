@@ -296,3 +296,34 @@ test('confirmación identifica el acta guardada y solo acepta el botón después
     assert.equal(await confirmation,expected);
   }
 });
+
+test('las actas sin número mantienen su identidad y no ocupan consecutivos',async()=>{
+ const s=app([{id:'numbered',tipo:'ACTA',fecha:'2025-01-01',consecutivo:4}]);
+ await s.previous(8);
+ s.elements.modoRegistro.value='sinNumero';
+ s.api.updateMode();
+ assert.equal(s.elements.numeroAnterior.disabled,true);
+ await s.save();
+ const saved=s.records().at(-1);
+ assert.equal(saved.sinNumero,true);
+ assert.equal(saved.consecutivo,null);
+ assert.equal(await s.api.nextNumber('ACTA',undefined,'2025'),5);
+ await s.api.edit(saved.id);
+ assert.equal(s.elements.modoRegistro.value,'sinNumero');
+ s.elements.fecha.value='15/08/2025';
+ await s.save();
+ assert.equal(s.records().at(-1).id,saved.id);
+ assert.equal(s.records().at(-1).fecha,'2025-08-15');
+ assert.match(s.nodes.actaList.innerHTML,/Acta sin número de 2025/);
+});
+
+test('la base central distingue varias actas sin número de un consecutivo inválido',()=>{
+ const backend=fs.readFileSync(path.join(__dirname,'../backend/apps-script/Code.gs'),'utf8');
+ const context=vm.createContext({});
+ vm.runInContext(backend.slice(backend.indexOf('function actaYear_('),backend.indexOf('function validateLastActaDeletion_(')),context);
+ const row={id:'archive-a',tipo:'ACTA',fecha:'2025-05-03',consecutivo:null,sinNumero:true,syncState:'pending'};
+ const cloud={actas:[]};
+ assert.doesNotThrow(()=>context.validateActaNumbers_({actas:[row,{...row,id:'archive-b'}]},cloud));
+ assert.throws(()=>context.validateActaNumbers_({actas:[{...row,sinNumero:false}]},cloud),/número válidos/);
+ assert.throws(()=>context.validateActaNumbers_({actas:[{...row,fecha:'2025-02-30'}]},cloud),/fecha válida/);
+});

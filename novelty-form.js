@@ -13,7 +13,7 @@ const requiresActa=value=>/^dad[oa](?:\/[oa])? de baja mediante acta$/.test(norm
 const safeActaUrl=value=>{try{const url=new URL(String(value||'').trim());return ['https:','http:'].includes(url.protocol)?url.href:''}catch{return ''}};
 const escapeActa=value=>String(value??'').replace(/[&<>"']/g,char=>'&#'+char.charCodeAt(0)+';');
 let actaRevision=0;
-function actaHTML(novelty,current){const document=current||{consecutivo:novelty.actaNumero,enlace:novelty.actaEnlace};if(!novelty.actaId)return '';const number='Acta N.º '+(document.consecutivo||novelty.actaNumero||'Sin número'),url=safeActaUrl(document.enlace);return '<small>'+escapeActa(number)+(url?' · <a href="'+escapeActa(url)+'" target="_blank" rel="noopener noreferrer">'+escapeActa(url)+'</a>':' · Sin enlace registrado')+'</small>'}
+function actaHTML(novelty,current){const document=current||{sinNumero:novelty.actaSinNumero,consecutivo:novelty.actaNumero,enlace:novelty.actaEnlace};if(!novelty.actaId)return '';const number=window.SKActasAdmin.actaLabel(document),url=safeActaUrl(document.enlace);return '<small>'+escapeActa(number)+(url?' · <a href="'+escapeActa(url)+'" target="_blank" rel="noopener noreferrer">'+escapeActa(url)+'</a>':' · Sin enlace registrado')+'</small>'}
 function mountActaField(){
  const form=document.querySelector('#noveltyForm');if(!form||document.querySelector('#novActaField'))return;
  const label=document.createElement('label');label.id='novActaField';label.hidden=true;label.style.display='none';
@@ -50,7 +50,7 @@ async function refreshActas(){
    group.label=year||'Sin año';
    groups.set(year,group);
   }
-  const option=new Option('Acta N.º '+row.consecutivo+' · '+(row.fecha||'Sin fecha')+' · '+(row.motivo||row.area||''),row.id);
+  const option=new Option(window.SKActasAdmin.actaLabel(row)+' · '+(row.fecha||'Sin fecha')+' · '+(row.motivo||row.area||''),row.id);
   option.dataset.preview=actaHTML({actaId:row.id},row);
   groups.get(year).append(option);
  }
@@ -166,7 +166,8 @@ async function save(event){
           void refreshActas();
           throw new Error('El acta seleccionada ya no está disponible. Selecciona otra acta.');
         }
-        novelty.actaNumero=acta.consecutivo;
+        if(acta.sinNumero===true)novelty.actaSinNumero=true;
+        else novelty.actaNumero=acta.consecutivo;
         novelty.actaEnlace=safeActaUrl(acta.enlace);
       }
       const stored=await idbResult(tx.objectStore('assets').get(asset.id));
