@@ -1,4 +1,4 @@
-const VERSION='20261129-ficha-lista';
+const VERSION='20261129-mina-obligatoria';
 const CACHE=`sk-web-shell-${VERSION}`;
 const appLogos=['./plaza/icon-volqueta.svg','./produccion/produccion-perforadora-512.png','./frentes/labor-192.png'];
 const laborRecoveryPath=new URL('./actualizar-labor.html',self.registration.scope).pathname;
