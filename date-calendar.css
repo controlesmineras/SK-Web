@@ -12,8 +12,21 @@
 .skCalendarControls:focus-within{outline:2px solid #427b94;outline-offset:2px}
 .skCalendarField.isLocked .skCalendarControls{background:#edf2f5;color:#687983}
 .skCalendarField.isLocked .skCalendarIcon{opacity:.45;cursor:default}
-.skCalendarIcon>input.skCalendarPicker{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;min-height:0!important;margin:0!important;padding:0!important;border:0!important;opacity:0!important;cursor:inherit;box-sizing:border-box!important;z-index:1}
-.skCalendarPicker::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;padding:0;margin:0;cursor:inherit}
+.skCalendarIcon>button.skCalendarPicker{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;min-height:0!important;margin:0!important;padding:0!important;border:0!important;opacity:0!important;cursor:inherit;box-sizing:border-box!important;z-index:1}
 .skCalendarField>input.skCalendarSource{position:absolute!important;width:1px!important;height:1px!important;min-height:0!important;margin:0!important;padding:0!important;border:0!important;opacity:0!important;pointer-events:none!important;clip-path:inset(50%)}
 .skCalendarField .skCalendarError{display:block;margin-top:5px;color:#a62929;font-size:.8rem;font-weight:400;line-height:1.35;text-transform:none;letter-spacing:normal}
 .skCalendarField .skCalendarError[hidden]{display:none}
+
+.skDatePopover{position:fixed;inset:auto;margin:0;box-sizing:border-box;width:min(260px,calc(100vw - 16px));padding:8px;border:1px solid #cbd3da;border-radius:8px;background:#fff;color:#173d59;box-shadow:0 5px 18px #10283a30;font:13px system-ui,sans-serif}
+.skDatePopover button{margin:0;min-width:0;min-height:32px;padding:3px 5px;border:0;border-radius:4px;background:#f1f4f6;color:inherit;font:inherit;text-transform:none;cursor:pointer}
+.skDatePopover button:hover:not(:disabled){background:#dcecf5}
+.skDatePopover button:focus-visible{outline:2px solid #397696;outline-offset:-2px}
+.skDatePopover button:disabled{opacity:.38;cursor:default}
+.skDatePopover .isSelected{background:#173d59;color:#fff}
+.skDatePopover .isSelected:hover:not(:disabled){background:#28668e}
+.skDatePopover .skDateTitle{width:100%;text-align:left;font-weight:650;background:#fff}
+.skDateChoices{position:relative;display:grid;gap:2px;max-height:min(250px,calc(100dvh - 110px));overflow:auto}
+.skDatePopover .skDateYear{text-align:left}
+.skDateMonths,.skDateDays{display:grid;gap:3px;grid-template-columns:repeat(4,minmax(0,1fr));padding:3px 0}
+.skDateDays{grid-template-columns:repeat(7,minmax(0,1fr));text-align:center}
+.skDateFooter{display:flex;justify-content:flex-end;gap:6px;margin-top:6px}

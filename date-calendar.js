@@ -60,11 +60,9 @@
  function refresh(entry,force=false){
   const {input,picker,editor,time,wrapper}=entry;
   if(force){entry.dirty=false;clearError(entry);}
-  for(const control of [editor,picker,time].filter(Boolean)){control.disabled=input.disabled;control.readOnly=input.readOnly;control.required=input.required;}
-  picker.min=input.min;picker.max=input.max;if(input.step)picker.step=input.step;
+  for(const control of [editor,picker,time].filter(Boolean)){control.disabled=input.disabled||(control===picker&&input.readOnly);if(control!==picker){control.readOnly=input.readOnly;control.required=input.required;}}
   if(!entry.dirty){
    editor.value=displayDate(input.value);
-   picker.value=input.type==='datetime-local'?input.value:isoDate(input.value);
    if(time)time.value=input.value.split('T')[1]||'';
   }
   paintEditor(entry);
@@ -91,9 +89,98 @@
   if(previous!==input.value){emit(entry,'input');emit(entry,'change');}
   return true;
  }
+ const monthNames=new Intl.DateTimeFormat('es-CO',{month:'short',timeZone:'UTC'});
+ const fullMonth=new Intl.DateTimeFormat('es-CO',{month:'long',year:'numeric',timeZone:'UTC'});
+ const monthStart=(year,month)=>String(year).padStart(4,'0')+'-'+String(month).padStart(2,'0')+'-01';
  function open(entry){
   if(entry.input.disabled||entry.input.readOnly)return;
-  try{entry.picker.showPicker?.();}catch{/* El indicador nativo cubre el icono en navegadores sin showPicker. */}
+  const {picker,input,editor}=entry;
+  if(typeof HTMLElement.prototype.showPopover!=='function'){
+   const native=document.createElement('input');
+   native.type='date';native.min=isoDate(input.min);native.max=isoDate(input.max);native.value=isoDate(input.value);
+   native.style.cssText='position:fixed;opacity:0;pointer-events:none';
+   const rect=picker.getBoundingClientRect();native.style.left=rect.left+'px';native.style.top=rect.top+'px';
+   document.body.append(native);
+   native.addEventListener('change',()=>{selectDate(native.value);native.remove()},{once:true});
+   try{native.showPicker()}catch{editor.focus();native.remove()}
+   setTimeout(()=>native.remove(),60000);
+   return;
+  }
+  document.querySelector('.skDatePopover:popover-open')?.hidePopover();
+  const today=new Intl.DateTimeFormat('sv-SE',{dateStyle:'short',timeZone:'America/Bogota'}).format(new Date());
+  const min=isoDate(input.min),max=isoDate(input.max);
+  let active=isoDate(input.value)||today;
+  if(min&&active<min)active=min;
+  if(max&&active>max)active=max;
+  let [year,month]=active.split('-').map(Number);
+  const firstYear=Number(min.slice(0,4))||1,lastYear=Number(max.slice(0,4))||9999;
+  const panel=document.createElement('div');
+  panel.className='skDatePopover';panel.popover='auto';panel.setAttribute('role','dialog');panel.setAttribute('aria-label','Elegir fecha');
+  function selectDate(date){
+   if(input.disabled||input.readOnly)return;
+   editor.value=displayDate(date);entry.dirty=true;
+   commit(entry);
+  }
+  function button(text,action,{disabled=false,selected=false}={}){
+   const control=document.createElement('button');control.type='button';control.textContent=text;control.disabled=disabled;
+   if(selected)control.classList.add('isSelected');
+   control.addEventListener('click',action);
+   return control;
+  }
+  function grid(className){const node=document.createElement('div');node.className=className;return node;}
+  function render(showDays=false,focus=true){
+   const title=button(fullMonth.format(new Date(monthStart(year,month)+'T00:00:00Z'))+' ▾',()=>render());
+   title.className='skDateTitle';
+   const list=grid('skDateChoices'),footer=grid('skDateFooter');
+   const finish=date=>{selectDate(date);panel.hidePopover();(entry.message&&entry.time?entry.time:picker).focus()};
+   if(!input.required)footer.append(button('Borrar',()=>finish('')));
+   footer.append(button('Hoy',()=>finish(today),{disabled:Boolean(min&&today<min||max&&today>max)}));
+   panel.replaceChildren(title,list,footer);
+   let selected;
+   if(showDays){
+    const start=new Date(monthStart(year,month)+'T00:00:00Z');
+    const days=grid('skDateDays');list.append(days);
+    for(const name of ['Lu','Ma','Mi','Ju','Vi','Sá','Do']){
+     const heading=document.createElement('span');heading.textContent=name;days.append(heading);
+    }
+    for(let gap=0;gap<(start.getUTCDay()+6)%7;gap++)days.append(document.createElement('span'));
+    for(let day=1;day<=31;day++){
+     const date=monthStart(year,month).slice(0,8)+String(day).padStart(2,'0');
+     if(!isoDate(date))break;
+     const current=date===isoDate(input.value);
+     const control=button(day,()=>finish(date),{disabled:Boolean(min&&date<min||max&&date>max),selected:current});
+     days.append(control);
+     if(current||!selected&&!control.disabled)selected=control;
+    }
+   }else{
+    const from=Math.max(firstYear,year-12),to=Math.min(lastYear,year+12);
+    if(from>firstYear)list.append(button('Años anteriores',()=>{year=from-1;render()}));
+    for(let value=from;value<=to;value++){
+     const control=button(value,()=>{year=value;render()});
+     control.className='skDateYear';control.setAttribute('aria-expanded',String(value===year));list.append(control);
+     if(value!==year)continue;
+     const months=grid('skDateMonths');list.append(months);
+     for(let candidate=1;candidate<=12;candidate++){
+      const start=monthStart(year,candidate);
+      const disabled=Boolean(min&&start.slice(0,7)<min.slice(0,7)||max&&start.slice(0,7)>max.slice(0,7));
+      months.append(button(monthNames.format(new Date(start+'T00:00:00Z')),()=>{month=candidate;render(true)},{disabled,selected:candidate===month}));
+     }
+     selected=control;
+    }
+    if(to<lastYear)list.append(button('Años siguientes',()=>{year=to+1;render()}));
+    if(selected)list.scrollTop=selected.offsetTop-list.offsetTop-48;
+   }
+   if(focus)(selected||title).focus({preventScroll:true});
+  }
+  document.body.append(panel);
+  render(false,false);
+  panel.showPopover();
+  const rect=picker.getBoundingClientRect(),size=panel.getBoundingClientRect();
+  panel.style.left=Math.max(8,Math.min(rect.left,window.innerWidth-size.width-8))+'px';
+  panel.style.top=Math.max(8,rect.bottom+size.height+8<=window.innerHeight?rect.bottom+4:rect.top-size.height-4)+'px';
+  render();
+  panel.addEventListener('toggle',()=>{if(!panel.matches(':popover-open'))panel.remove()});
+  panel.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();panel.hidePopover();picker.focus()}});
  }
  function watchValue(input,entry){
   for(const name of ['value','valueAsDate','valueAsNumber']){
@@ -112,7 +199,7 @@
   const label=input.getAttribute('aria-label')||Array.from(input.labels||[],label=>label.textContent.trim()).join(' ')||'Fecha';
   editor.setAttribute('aria-label',label);editor.title='DDMM (año actual) o DDMM junto con el año';
   const icon=document.createElement('span');icon.className='skCalendarIcon';icon.innerHTML=calendarIcon;
-  const picker=document.createElement('input');picker.type=input.type==='datetime-local'?'datetime-local':'date';picker.dataset.skCalendarControl='true';picker.className='skCalendarPicker';picker.lang='es-CO';picker.inputMode='none';picker.setAttribute('aria-label','Abrir calendario: '+label);picker.title='Elegir en el calendario';
+  const picker=document.createElement('button');picker.type='button';picker.dataset.skCalendarControl='true';picker.className='skCalendarPicker';picker.setAttribute('aria-haspopup','dialog');picker.setAttribute('aria-label','Abrir calendario: '+label);picker.title='Elegir en el calendario';
   const error=document.createElement('span');error.className='skCalendarError';error.id='skCalendarError'+(++sequence);error.hidden=true;error.setAttribute('aria-live','polite');
   editor.setAttribute('aria-describedby',[input.getAttribute('aria-describedby'),error.id].filter(Boolean).join(' '));
   const time=input.type==='datetime-local'?document.createElement('input'):null;
@@ -133,10 +220,7 @@
   editor.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();event.stopPropagation();commit(entry,true);}else if(event.key==='ArrowDown'&&event.altKey){event.preventDefault();commit(entry);open(entry);}});
   if(time){time.addEventListener('input',event=>{event.stopPropagation();entry.dirty=true;});time.addEventListener('change',event=>{event.stopPropagation();commit(entry);});}
   picker.addEventListener('click',()=>open(entry));
-  picker.addEventListener('keydown',event=>{if(['Enter',' ','ArrowDown','F4'].includes(event.key)){event.preventDefault();open(entry);}});
-  for(const type of ['input','change'])picker.addEventListener(type,event=>{
-   event.stopPropagation();writeValue(entry,input.type==='text'?displayDate(picker.value):picker.value);entry.dirty=false;clearError(entry);refresh(entry);emit(entry,type);
-  });
+  picker.addEventListener('keydown',event=>{if(['ArrowDown','F4'].includes(event.key)){event.preventDefault();open(entry);}});
   input.addEventListener('focus',()=>editor.focus());
   input.addEventListener('invalid',event=>{event.preventDefault();setError(entry,entry.message||input.validationMessage||'Revisa la fecha.');editor.focus();});
   input.addEventListener('input',()=>refresh(entry,true));input.addEventListener('change',()=>refresh(entry,true));

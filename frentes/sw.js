@@ -1,10 +1,10 @@
-const VERSION='20261127-version-visible';
+const VERSION='20261129-calendario-anios';
 const CACHE='sk-frentes-'+VERSION;
 const scope=self.registration.scope;
 const indexUrl=new URL('./index.html?v='+VERSION,scope).href;
 const shell=['../app-update-icon.css?v=20261127-version-visible',
   '../app-entry.js?v=20261125-sesion-offline-36h',indexUrl,'./app.js?v='+VERSION,'./store.js?v='+VERSION,'./app.css?v='+VERSION,
-  './manifest.webmanifest','../sync-config.js','../date-calendar.js','../date-calendar.css',
+  './manifest.webmanifest','../sync-config.js','../date-calendar.js?v=4','../date-calendar.css?v=4',
   '../form-option-catalog.js','./labor.svg','./labor-180.png','./labor-192.png','./labor-512.png'
 ];
 const urls=new Set(shell.map(path=>new URL(path,scope).href));
