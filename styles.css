@@ -132,7 +132,7 @@ body>main .homeAccessRegister{background:#214b63}
 .accessPersonResults button:hover,.accessPersonResults button:focus{background:#eaf1f6}
 .accessPersonResults button span{color:#667085}
 .accessPersonResults button,
-form .accessPersonResults button,
+main .view form .accessPersonResults button,
 form #novResponsibleLive button {font-weight:400!important}
 .accessPersonResults button :is(strong,b,span),
 #novResponsibleLive button :is(strong,b,span) {font-weight:inherit}
