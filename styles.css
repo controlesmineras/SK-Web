@@ -411,9 +411,9 @@ body:has(.adminHomeMenuOverlay) > #adminBack{display:none}
   display:grid;grid-template-columns: minmax(0,.85fr) minmax(0,1fr);gap:4px;align-items:baseline;
 }
 #assetAdminList .assetListCaption {
-  font-size:.72rem;font-weight:400;color:#526977;overflow-wrap:anywhere;
+  font-size:.72rem;font-weight:600;color:#526977;overflow-wrap:anywhere;
 }
 #assetAdminList .assetListValue {
-  font-weight:650;min-width:0;overflow-wrap:anywhere;
+  font-weight:400;min-width:0;overflow-wrap:anywhere;
 }
-#assetAdminList .assetListContext .assetListValue {font-size:.78rem;font-weight:500}
+#assetAdminList .assetListContext .assetListValue {font-size:.78rem}
