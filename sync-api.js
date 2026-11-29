@@ -140,12 +140,12 @@
     }
     throw lastError;
   }
-  async function readCentralActas(){
+  async function readCentralActas({allowMissing=false}={}){
     if(!configured()||!navigator.onLine||!window.SKAdminAuth?.ready?.())
       throw new Error('Conéctate e inicia sesión para verificar el acta en la base central.');
     const result=await send({schema:6},true);
     const rows=result.data?.actas;
-    if(!Array.isArray(rows))throw new Error('La base central no devolvió la lista de actas.');
+    if(!Array.isArray(rows)&&!allowMissing)throw new Error('La base central no devolvió la lista de actas.');
     return {rows,capabilities:result.capabilities};
   }
   function sameActaRevision(a,b){
@@ -166,7 +166,7 @@
     const last=annual.slice().sort(compareActas)[0];
     if(last.id!==id){
       const date=String(last.fecha).split('T')[0].replace(/^(\d{4})-(\d{2})-(\d{2})$/,'$3/$2/$1');
-      throw new Error(`Solo se puede eliminar la última acta de ${year} (N.º ${last.consecutivo} del ${date}).`);
+      throw new Error(`Solo se puede eliminar la última acta de ${year} (${last.sinNumero===true?'Acta sin número':'N.º '+last.consecutivo} del ${date}).`);
     }
     if(localRows.some(row=>row.syncState==='pending'&&!row.deleted&&row.tipo!=='OFICIO'&&yearOf(row.fecha)===year&&compareActas(row,selected)<0))
       throw new Error('Sincroniza las actas pendientes de '+year+' antes de eliminar esta acta.');
@@ -230,6 +230,10 @@
     if(detail.noveltyWait&&pending.novelties?.some(row=>row.noveltyAction?.status==='pending')){
       phase('Hay una reversión o eliminación pendiente. Sincroniza como administrador en este dispositivo para confirmar los cambios de ese activo.');ui('idle');return false;
     }
+    if(detail.unnumberedWait){
+      phase('Actas sin número y sus novedades guardadas en este dispositivo. Actualiza Apps Script para sincronizarlas.');
+      ui('idle');return false;
+    }
     if(detail.deletionWait&&pending.personal?.some(row=>row.deleted)){
       phase(detail.deletionWait);ui('idle');return false;
     }
@@ -265,6 +269,16 @@
     try{
       running=true;ui('syncing');phase('Revisando los cambios guardados en este dispositivo…');
       const snapshot=await pendingSnapshot(),versions=await productionVersions();
+      const needsUnnumberedActas=snapshot.actas?.some(row=>row.sinNumero===true)||snapshot.novelties?.some(row=>row.actaSinNumero===true);
+      let unnumberedWait=false;
+      if(needsUnnumberedActas){
+        const {capabilities}=await readCentralActas({allowMissing:true});
+        unnumberedWait=capabilities?.unnumberedActasV1!==true;
+        if(unnumberedWait){
+          snapshot.actas=snapshot.actas.filter(row=>row.sinNumero!==true);
+          snapshot.novelties=snapshot.novelties.filter(row=>row.actaSinNumero!==true);
+        }
+      }
       let heldActions=[];
       if(window.SKAdminAuth?.isAdmin?.()===false&&snapshot.novelties?.some(row=>row.noveltyAction?.status==='pending')){
         // Una acción del administrador debe llegar antes que los eventos del mismo activo.
@@ -327,13 +341,13 @@
       const serverUpdatedAt=result.updatedAt||result.data?.updatedAt||'';
       if(result.notModified){
         if(serverUpdatedAt)localStorage.setItem('skWebServerUpdatedAt',serverUpdatedAt);
-        return await finishSync('Sincronizado · sin cambios',{notModified:true,waitingForServer,deletionWait,noveltyWait},versions,result.productionBalances,sentToken);
+        return await finishSync('Sincronizado · sin cambios',{notModified:true,waitingForServer,deletionWait,noveltyWait,unnumberedWait},versions,result.productionBalances,sentToken);
       }
       if(result.acknowledged){
         phase('Confirmando los registros guardados…');await markSnapshotSynced(snapshot);phase('Actualizando las listas…');await refresh();window.SKInventoryAdmin?.render?.();
         if(serverUpdatedAt)localStorage.setItem('skWebServerUpdatedAt',serverUpdatedAt);
         window.dispatchEvent(new Event('skweb-inventory-refresh'));
-        return await finishSync('Sincronizado rápidamente',{acknowledged:true,waitingForServer,deletionWait,noveltyWait},versions,result.productionBalances,sentToken);
+        return await finishSync('Sincronizado rápidamente',{acknowledged:true,waitingForServer,deletionWait,noveltyWait,unnumberedWait},versions,result.productionBalances,sentToken);
       }
       const merged=result.data,localAssetIds=new Set((await all('assets')).map(x=>x.id).filter(Boolean)),mergedAssetIds=new Set((merged.assets||[]).map(x=>x.id));
       for(const [store,rows] of Object.entries(merged))if(Array.isArray(rows))merged[store]=rows.map(row=>row?.syncState==='pending'?{...row,syncState:'synced'}:row);
@@ -357,7 +371,7 @@
       window.dispatchEvent(new Event('skweb-inventory-refresh'));
       const restored=(merged.actas||[]).filter(row=>!row.deleted&&recoveredActas.some(old=>old.id===row.id)).length;
       const label=restored===1?'Acta recuperada de la base central':restored>1?'Actas recuperadas de la base central':'Sincronizado automáticamente';
-      return await finishSync(label,{waitingForServer,deletionWait,noveltyWait},versions,result.productionBalances,sentToken);
+      return await finishSync(label,{waitingForServer,deletionWait,noveltyWait,unnumberedWait},versions,result.productionBalances,sentToken);
     }catch(e){
       retryAfter=Date.now()+60000;console.error('SK Web automatic sync:',e);ui('error');
       if(s)s.textContent=navigator.onLine?'Sincronización pendiente · '+(e?.message||e):'Sin conexión · cambios seguros en este dispositivo';

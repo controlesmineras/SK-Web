@@ -119,13 +119,13 @@
   numberHeader.setAttribute('aria-label',heading+(numberDirection===-1?', de mayor a menor. Ordenar de menor a mayor':', de menor a mayor. Ordenar de mayor a menor'));
   const rows=byType.filter(row=>{
    if(year&&yearOf(row)!==year)return false;
-   if(/^\d+$/.test(query))return Number(row.consecutivo)===Number(query);
-   const haystack=normalize([typeOf(row),row.consecutivo,row.fecha,displayDate(row.fecha),row.area,row.motivo,row.asunto,row.dirigidoA].join(' '));
+   if(/^\d+$/.test(query))return row.sinNumero!==true&&Number(row.consecutivo)===Number(query);
+   const haystack=normalize([typeOf(row),row.sinNumero===true?'Acta sin número':row.consecutivo,row.fecha,displayDate(row.fecha),row.area,row.motivo,row.asunto,row.dirigidoA].join(' '));
    return query.split(/\s+/).every(word=>haystack.includes(word));
   }).sort((a,b)=>numberDirection*((Number(a.consecutivo)||0)-(Number(b.consecutivo)||0))||originDate(b).localeCompare(originDate(a)));
   count.textContent=`${rows.length} documento${rows.length===1?'':'s'} encontrado${rows.length===1?'':'s'}`;
   host.innerHTML=rows.map(row=>{
-   const type=typeOf(row),title=`${type==='ACTA'?'Acta':'Oficio'} N.º ${text(row.consecutivo)||'Sin número'}`,url=documentUrl(row.enlace);
+   const type=typeOf(row),title=row.sinNumero===true&&type==='ACTA'?'Acta sin número':`${type==='ACTA'?'Acta':'Oficio'} N.º ${text(row.consecutivo)||'Sin número'}`,url=documentUrl(row.enlace);
    const reserved=row.documentStatus==='not_created';
    const reason=text(row.notCreatedReason);
    const showReason=reserved&&reason&&normalize(reason).replace(/[.,]/g,'')!=='acta registrada pero no elaborada';

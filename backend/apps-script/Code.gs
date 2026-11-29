@@ -437,7 +437,7 @@ function adminSyncAuthorized_(incoming,since,auth,productionVersions){if(!isAdmi
 function repairIncomeClass_(value){return /^(yt(?:\b|\d)|columnas?\b)/i.test(String(value||'').trim())}
 function sandraKMine_(value){return cargoNorm_(value).replace(/[.\s-]/g,'')==='sandrak'}
 function externalMinePrefix_(mine){const prefixes={'providencia':'P','el silencio':'S','carla':'C','alianza':'L'};return prefixes[cargoNorm_(mine)]||''}
-function collaboratorSyncCapabilities_(){return{collaboratorRevisionsV1:true,actaYearDeletionV1:true,actaYearDateDeletionV2:true,archiveDateCorrectionV1:true}}
+function collaboratorSyncCapabilities_(){return{collaboratorRevisionsV1:true,actaYearDeletionV1:true,actaYearDateDeletionV2:true,archiveDateCorrectionV1:true,unnumberedActasV1:true}}
 function nextRevision_(previous){return new Date(Math.max(Date.now(),(Date.parse(previous)||0)+1)).toISOString()}
 function plazaIncomeCapabilities_(){return{collaboratorRevisionsV1:true,movementReceiptsV1:true,independentMovementGroupsV1:true,inventoryLoansV1:true,loanReturnsV1:true,externalIncomeV1:true,mineExitsV1:true,mineReturnOwnerV2:true,mineSegoviaV1:true,mineSegoviaRepairOnly:true,mineRepairDestinationV1:true,externalMarkSeparator:'-',minePrefixes:{'Providencia':'P','El Silencio':'S','Carla':'C','Alianza':'L'}}}
 function validatePlazaIncomeContext_(row,asset){
@@ -865,7 +865,7 @@ function prepareAdminNovelties_(incoming,cloud,auth){
    if(cargoNorm_(asset.clase)!=='autorrescatador')throw new Error('El cambio de color del visor solo está disponible para autorrescatadores');
    if(!String(row.estadoVisor||'').trim())throw new Error('Selecciona el color del visor');
   }else if(row.estadoVisor)throw new Error('El color del visor requiere la novedad Cambio de color del visor');
-  if(/^dad[oa](?:\/[oa])? de baja mediante acta$/.test(cargoNorm_(row.descripcion))&&!previous){const document=documents.get(row.actaId);if(!document||document.tipo==='OFICIO'||!String(document.consecutivo||'').trim())throw new Error('Selecciona un acta registrada para dar de baja el activo');row.actaNumero=document.consecutivo;row.actaEnlace=/^https?:\/\//i.test(String(document.enlace||''))?document.enlace:'';}else if(!/^dad[oa](?:\/[oa])? de baja mediante acta$/.test(cargoNorm_(row.descripcion))){delete row.actaId;delete row.actaNumero;delete row.actaEnlace;}
+  if(/^dad[oa](?:\/[oa])? de baja mediante acta$/.test(cargoNorm_(row.descripcion))&&!previous){const document=documents.get(row.actaId);if(!document||document.tipo==='OFICIO'||document.sinNumero!==true&&!String(document.consecutivo||'').trim())throw new Error('Selecciona un acta registrada para dar de baja el activo');if(document.sinNumero===true){row.actaSinNumero=true;delete row.actaNumero;}else{row.actaNumero=document.consecutivo;delete row.actaSinNumero;}row.actaEnlace=/^https?:\/\//i.test(String(document.enlace||''))?document.enlace:'';}else if(!/^dad[oa](?:\/[oa])? de baja mediante acta$/.test(cargoNorm_(row.descripcion))){delete row.actaId;delete row.actaNumero;delete row.actaSinNumero;delete row.actaEnlace;}
   if(rules.isRetirementNotice(row.descripcion))row.estado=cargoNorm_(asset?.clase)==='autorrescatador'?'Dado de baja':'Dado/a de baja';
   if(rules.isRetiredState(row.estado))row.ubicacion='Desechado/a';
   if(row.datedNovelty||row.fechaNovedad&&row.horaNovedad){
@@ -982,13 +982,19 @@ function validateActaNumbers_(incoming,cloud){
  const key=row=>actaYear_(row.fecha)+'/'+Number(row.consecutivo);
  const groups=new Map();
  for(const row of records.values()){
-  if(row.deleted||row.tipo==='OFICIO')continue;
+  if(row.deleted||row.tipo==='OFICIO'||row.sinNumero===true)continue;
   const id=key(row);
   if(!groups.has(id))groups.set(id,[]);
   groups.get(id).push(row);
  }
  for(const row of pending){
   if(row.deleted||row.tipo==='OFICIO'||previous.get(row.id)?.deleted)continue;
+  if(row.sinNumero===true){
+   const date=actaDay_(row),parsed=new Date(date+'T00:00:00Z');
+   if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(parsed.getTime())||parsed.toISOString().slice(0,10)!==date||row.consecutivo!=null||row.documentStatus==='not_created')
+    throw new Error('El acta sin número debe tener una fecha válida y el consecutivo vacío.');
+   continue;
+  }
   const number=Number(row.consecutivo),year=actaYear_(row.fecha);
   if(!year||!Number.isSafeInteger(number)||number<1)throw new Error('Indica una fecha y un número válidos para el acta.');
   const original=previous.get(row.id);

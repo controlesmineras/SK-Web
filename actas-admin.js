@@ -4,6 +4,8 @@
 const yearOf=value=>String(value||'').match(/^(\d{4})-\d{2}-\d{2}(?:T|$)/)?.[1]||String(value||'').match(/^\d{2}\/\d{2}\/(\d{4})$/)?.[1]||'';
 let documentType='ACTA',originalMotive='';
 const typeOf=row=>row.tipo==='OFICIO'?'OFICIO':'ACTA';
+const actaLabel=row=>row.sinNumero===true?'Acta sin número':'Acta N.º '+(row.consecutivo||'Sin número');
+const unnumberedMode=form=>documentType==='ACTA'&&form.elements.modoRegistro.value==='sinNumero';
 const isPreviousActa=form=>documentType==='ACTA'&&!form.elements.id.value&&['anterior','archivoDuplicado'].includes(form.elements.modoRegistro.value);
 const actaDay=value=>displayDate(String(value||'').split('T')[0]);
 const dateKey=row=>actaDay(row.fecha).split('/').reverse().join('-');
@@ -84,10 +86,11 @@ let numberRevision=0;
 async function updateNumber(number){
   const revision=++numberRevision,form=document.getElementById('actaForm'),type=documentType;
   const year=yearOf(form?readDate(form.elements.fecha):today());
-  const value=number??(type==='ACTA'&&!year?null:await nextNumber(type,undefined,year));
+  const withoutNumber=form&&unnumberedMode(form);
+  const value=withoutNumber?null:number??(type==='ACTA'&&!year?null:await nextNumber(type,undefined,year));
   if(revision!==numberRevision)return;
   const box=document.getElementById('actaNumber');
-  if(box)box.innerHTML=value===null?'INGRESA LA FECHA DEL ACTA':`NÚMERO DE ${type}${type==='ACTA'&&year?' · '+year:''}: <strong>${esc(value)}</strong>`;
+  if(box)box.innerHTML=withoutNumber?'ACTA SIN NÚMERO':value===null?'INGRESA LA FECHA DEL ACTA':`NÚMERO DE ${type}${type==='ACTA'&&year?' · '+year:''}: <strong>${esc(value)}</strong>`;
   if(form)form.elements.consecutivo.value=value===null?'':String(value);
 }
 function refreshMotives(form,selected=form.elements.motivo.value){
@@ -104,6 +107,7 @@ function updateNotCreated(){
  const field=document.getElementById('actaNotCreatedFields');if(!field)return;
  const allowed=Boolean(form.elements.id.value)&&documentType==='ACTA'&&window.SKAdminAuth?.isAdmin?.()===true;
  field.hidden=!allowed;
+ form.elements.noElaborada.disabled=unnumberedMode(form);
  const selected=documentType==='ACTA'&&form.elements.noElaborada.checked;
  const special=form.elements.motivo.querySelector('[data-not-created-motive]');
  const areaOption=form.elements.area.querySelector('[data-not-created-area]');
@@ -136,7 +140,7 @@ function updateMode(){
   document.getElementById('actaReplaceHint')?.toggleAttribute('hidden',!editing);
   form.querySelector('.actaRegistrationMode').hidden=documentType!=='ACTA'||editing;
   form.elements.modoRegistro.disabled=documentType!=='ACTA'||editing;
-  const editableNumber=previous||(editing&&documentType==='ACTA');
+  const editableNumber=!unnumberedMode(form)&&(previous||(editing&&documentType==='ACTA'));
   form.querySelector('.actaPreviousNumber').hidden=!editableNumber;
   form.querySelector('.actaPreviousNumber').firstChild.textContent=editing?'NÚMERO DEL ACTA':'NÚMERO ORIGINAL DEL ACTA';
   form.elements.numeroAnterior.disabled=!editableNumber;
@@ -171,7 +175,7 @@ async function updateDeleteLast(){
 function confirmActaDeletion(row){
  const dialog=document.getElementById('actaDeleteDialog'),accept=dialog.querySelector('[value="delete"]');
  document.getElementById('actaDeleteIdentity').textContent=
-  [`Acta N.º ${row.consecutivo} del ${actaDay(row.fecha)}`,row.motivo,row.area].filter(Boolean).join(' · ');
+  [`${actaLabel(row)} del ${actaDay(row.fecha)}`,row.motivo,row.area].filter(Boolean).join(' · ');
  accept.disabled=true;
  dialog.returnValue='';
  dialog.showModal();
@@ -213,7 +217,7 @@ async function render(){
     const year=yearOf(x.fecha);
     const heading=isActa&&(index===0||year!==yearOf(list[index-1].fecha))
       ?`<h3 class="actaYearHeading">${esc(year||'Sin año')}</h3>`:'';
-    const url=documentUrl(x.enlace),label=`${documentType} N.º ${x.consecutivo}${documentType==='ACTA'&&yearOf(x.fecha)?' de '+yearOf(x.fecha):''}`;
+    const url=documentUrl(x.enlace),label=`${isActa?actaLabel(x):'Oficio N.º '+x.consecutivo}${documentType==='ACTA'&&yearOf(x.fecha)?' de '+yearOf(x.fecha):''}`;
     return `${heading}<div class="actaRow"><button type="button" class="actaEdit" data-acta-id="${esc(x.id)}" aria-label="Editar ${esc(label)}"><span><b>${esc(label)}</b>${x.documentStatus==='not_created'?`<strong style="display:block;background:#fff0b3;color:#713f12;padding:8px;border-radius:6px">⚠ ACTA NO ELABORADA · CONSECUTIVO RESERVADO</strong><small>${esc(x.notCreatedReason||'')}</small>`:''}<small>${esc(displayDate(x.fecha)||'Sin fecha')} · ${esc(documentType==='ACTA'?x.area||'Sin área':x.dirigidoA||'Sin destinatario')} · ${esc(documentType==='ACTA'?x.motivo||'Sin motivo':x.asunto||'Sin asunto')}</small></span></button>${url?`<a class="actaLink" href="${esc(url)}" target="_blank" rel="noopener noreferrer" aria-label="Abrir ${esc(label)}">ABRIR ${documentType} ↗</a>`:`<span class="actaNoLink">${x.enlace?'ENLACE NO VÁLIDO':'SIN ENLACE'}</span>`}</div>`;
   }).join('')||`<p class="hint">Aún no hay ${documentType==='ACTA'?'actas':'oficios'} registrados en esta aplicación.</p>`;
   const form=document.getElementById('actaForm');if(form&&!form.elements.id.value)await updateNumber();
@@ -231,6 +235,7 @@ async function edit(id){
   originalMotive=acta.motivo||'';delete form._notCreatedDraft;form.reset();refreshMotives(form,originalMotive);for(const field of ['id','consecutivo','fecha','area','motivo','asunto','dirigidoA','enlace'])if(form.elements[field])form.elements[field].value=acta[field]||'';
   form.elements.fecha.value=displayDate(acta.fecha);form.elements.fecha.setCustomValidity('');
   form.elements.numeroAnterior.value=String(acta.consecutivo||'');
+  if(acta.sinNumero===true&&documentType==='ACTA')form.elements.modoRegistro.value='sinNumero';
   form.elements.noElaborada.checked=acta.documentStatus==='not_created';
   form.elements.justificacionNoElaborada.value=acta.notCreatedReason||'';
   updateMode();await updateNumber(acta.consecutivo);form.scrollIntoView({behavior:'smooth',block:'start'});
@@ -242,12 +247,12 @@ async function save(event){
   try{
     const fecha=readDate(form.elements.fecha);
     if(!fecha)throw new Error('Escribe una fecha válida en formato DD/MM/AAAA.');
-    const year=yearOf(fecha);
-    const list=await rows(),id=form.elements.id.value,existing=id?list.find(x=>x.id===id):null,consecutivo=existing?(documentType==='ACTA'?Number(form.elements.numeroAnterior.value):Number(existing.consecutivo)):isPreviousActa(form)?Number(form.elements.numeroAnterior.value):await nextNumber(documentType,list,year),stamp=new Date().toISOString();
+    const year=yearOf(fecha),sinNumero=unnumberedMode(form);
+    const list=await rows(),id=form.elements.id.value,existing=id?list.find(x=>x.id===id):null,consecutivo=sinNumero?null:existing?(documentType==='ACTA'?Number(form.elements.numeroAnterior.value):Number(existing.consecutivo)):isPreviousActa(form)?Number(form.elements.numeroAnterior.value):await nextNumber(documentType,list,year),stamp=new Date().toISOString();
     if(id&&!existing)throw new Error('El documento ya no está disponible. Actualiza los datos e intenta nuevamente.');
     if(existing&&typeOf(existing)!==documentType)throw new Error('El tipo de documento no coincide.');
-    if(!Number.isSafeInteger(consecutivo)||consecutivo<1)throw new Error('Ingresa un número de acta entero mayor que cero.');
-    const conflicts=list.filter(row=>row.id!==id&&typeOf(row)===documentType&&Number(row.consecutivo)===consecutivo&&(documentType!=='ACTA'||yearOf(row.fecha)===year));
+    if(!sinNumero&&(!Number.isSafeInteger(consecutivo)||consecutivo<1))throw new Error('Ingresa un número de acta entero mayor que cero.');
+    const conflicts=sinNumero?[]:list.filter(row=>row.id!==id&&typeOf(row)===documentType&&Number(row.consecutivo)===consecutivo&&(documentType!=='ACTA'||yearOf(row.fecha)===year));
     const sameActa=Boolean(existing&&documentType==='ACTA'&&Number(existing.consecutivo)===consecutivo&&actaDay(existing.fecha)===actaDay(fecha));
     const correctArchiveDate=Boolean(existing&&documentType==='ACTA'&&isArchiveDate(fecha)&&
       yearOf(existing.fecha)===year&&Number(existing.consecutivo)===consecutivo);
@@ -258,6 +263,7 @@ async function save(event){
       if(conflicts.some(row=>actaDay(row.fecha)===actaDay(fecha)))throw new Error('Ya hay un acta de archivo con ese número y esa fecha.');
     }
     const requested=form.elements.noElaborada.checked;
+    if(sinNumero&&requested)throw new Error('Un acta sin número corresponde a un documento elaborado.');
     const wasNotCreated=existing?.documentStatus==='not_created';
     const reason=String(form.elements.justificacionNoElaborada.value||'').trim()||(requested?'Acta registrada, pero no elaborada.':'');
     if(documentType==='ACTA'&&existing&&(requested!==wasNotCreated||(requested&&reason!==String(existing.notCreatedReason||'')))){
@@ -273,6 +279,7 @@ async function save(event){
       acta.notCreatedAt=acta.notCreatedAt||stamp;
     }
     Object.assign(acta,{tipo:documentType,consecutivo,fecha,area:documentType==='ACTA'?(requested?'NO APLICA':form.elements.area.value):'',motivo:documentType==='ACTA'?(requested?(window.SKAdminAuth?.isAdmin?.()===true?'NO SE REGISTRÓ':existing?.motivo||''):form.elements.motivo.value):'',asunto:documentType==='OFICIO'?form.elements.asunto.value.trim():'',dirigidoA:documentType==='OFICIO'?form.elements.dirigidoA.value.trim():'',enlace:requested?'':form.elements.enlace.value.trim(),updatedAt:stamp,syncState:'pending'});
+    if(sinNumero)acta.sinNumero=true;
     if(archiveDuplicate)acta.archiveDuplicate=true;
     else if(!sameActa&&!correctArchiveDate)delete acta.archiveDuplicate;
     if(correctArchiveDate&&conflicts.length&&!sameActa){
@@ -283,7 +290,7 @@ async function save(event){
       await put('actas',acta);
       window.skSyncApi?.schedule?.(300);
     }
-    window.dispatchEvent(new Event('skweb-documents-changed'));await reset({keepRegistrationMode:true});status.hidden=false;status.textContent=existing?'Cambios guardados.':`${documentType==='ACTA'?'Acta':'Oficio'} N.º ${consecutivo} ${documentType==='ACTA'?'registrada':'registrado'} y pendiente de sincronización.`;await render();
+    window.dispatchEvent(new Event('skweb-documents-changed'));await reset({keepRegistrationMode:true});status.hidden=false;status.textContent=existing?'Cambios guardados.':sinNumero?'Acta sin número registrada y pendiente de sincronización.':`${documentType==='ACTA'?'Acta':'Oficio'} N.º ${consecutivo} ${documentType==='ACTA'?'registrada':'registrado'} y pendiente de sincronización.`;await render();
   }catch(error){status.hidden=false;status.textContent=error?.message||String(error)}
   finally{form.inert=false;button.disabled=false}
 }
@@ -296,7 +303,7 @@ function mount(){
   <div id="actaNotCreatedFields" hidden style="max-width:760px;margin:0 auto 12px;border:1px solid #dca528;background:#fff8dc;padding:8px 12px;border-radius:8px"><div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:center"><label style="display:flex!important;flex-direction:row!important;align-items:center;justify-content:flex-start;gap:10px;margin:0;font-size:.9rem"><input type="checkbox" name="noElaborada" form="actaForm" style="width:18px!important;height:18px!important;min-height:0!important;flex:0 0 18px;margin:0!important;padding:0!important">ACTA NO ELABORADA</label><button type="button" id="actaDeleteLast" class="dangerBtn" hidden disabled style="width:100%;min-height:44px">ELIMINAR REGISTRO</button></div><small id="actaDeleteHint" hidden style="display:block;margin-top:6px;color:#713f12"></small><label id="actaNotCreatedReason" hidden>JUSTIFICACIÓN<textarea name="justificacionNoElaborada" form="actaForm" rows="2" disabled></textarea></label></div>
   <div id="actaNumber" class="actaNumber">CALCULANDO CONSECUTIVO…</div>
   <form id="actaForm" class="actaForm"><input type="hidden" name="id"><input type="hidden" name="consecutivo">
-  <label class="actaRegistrationMode" style="grid-column:1/-1">TIPO DE REGISTRO<select name="modoRegistro"><option value="nuevo">ACTA NUEVA · NÚMERO AUTOMÁTICO</option><option value="anterior">ACTA ANTERIOR · YA TIENE NÚMERO</option><option id="actaArchiveDuplicateOption" value="archivoDuplicado" disabled>ACTA DE ARCHIVO · NÚMERO REPETIDO</option></select></label>
+  <label class="actaRegistrationMode" style="grid-column:1/-1">TIPO DE REGISTRO<select name="modoRegistro"><option value="nuevo">ACTA NUEVA · NÚMERO AUTOMÁTICO</option><option value="anterior">ACTA ANTERIOR · YA TIENE NÚMERO</option><option value="sinNumero">ACTA SIN NÚMERO</option><option id="actaArchiveDuplicateOption" value="archivoDuplicado" disabled>ACTA DE ARCHIVO · NÚMERO REPETIDO</option></select></label>
   <label class="actaPreviousNumber" hidden>NÚMERO ORIGINAL DEL ACTA<input name="numeroAnterior" type="number" min="1" step="1" inputmode="numeric" disabled placeholder="Ejemplo: 8"></label>
   <label>FECHA (DD/MM/AAAA)<input name="fecha" type="text" inputmode="numeric" placeholder="DD/MM/AAAA" maxlength="10" autocomplete="off" required></label>
   <label class="actaArea">ÁREA<select name="area"><option value="NO APLICA" data-not-created-area hidden disabled>No aplica</option><option value="">SELECCIONAR…</option><option>ADMINISTRATIVA</option><option>BODEGA DE SUPERFICIE</option><option>DESMIN</option><option>DESMIN - OBRAS CIVILES</option><option>PRODUCCIÓN</option><option>SEGURIDAD FÍSICA</option></select></label>
@@ -329,7 +336,7 @@ function mount(){
   section.querySelector('#actaList').addEventListener('click',event=>{const row=event.target.closest('[data-acta-id]');if(row)edit(row.dataset.actaId)});
   reset();render();
 }
-window.SKActasAdmin={render,reset,edit,yearOf,compareActas,rows,isActiveDocument};
+window.SKActasAdmin={render,reset,edit,yearOf,compareActas,rows,isActiveDocument,actaLabel};
 window.addEventListener('skweb-options-applied',()=>{
   const form=document.getElementById('actaForm');
   if(form)refreshMotives(form);
