@@ -356,8 +356,19 @@ function installAssetPicker(){
  new MutationObserver(()=>load().catch(console.error)).observe(select,{childList:true});
  select.addEventListener('change',()=>{showSelected(rows.find(row=>row.id===select.value));load().catch(console.error)});
  window.addEventListener('skweb-synced',()=>load().catch(console.error));window.addEventListener('skweb-db-ready',()=>load().catch(console.error));load().catch(console.error);
+ return async id=>{
+  const asset=(await all('assets')).find(row=>row.id===id&&!row.deleted);
+  if(!asset||select.value===id)return;
+  if(select.value){
+   if(!confirm('¿Cambiar el activo? Se limpiarán los datos de la novedad abierta.'))return;
+   form.reset();
+   await new Promise(resolve=>setTimeout(resolve,0));
+  }
+  if(!rows.some(row=>row.id===asset.id))rows.push(asset);
+  choose(asset);
+ };
 }
-installAssetPicker();
+const selectAsset=installAssetPicker();
 
 
 function installNoveltyMenu(){
@@ -374,7 +385,7 @@ function installNoveltyMenu(){
 installNoveltyMenu();
 
 const noveltyForm=document.querySelector('#noveltyForm');if(noveltyForm){noveltyForm.elements.ubicacion.closest('label').before(noveltyForm.elements.estado.closest('label'));noveltyForm.elements.estado.addEventListener('change',updateRetiredLocation);noveltyForm.addEventListener('reset',()=>{delete noveltyForm.elements.estado.dataset.beforeActa;noveltyForm.elements.estado.disabled=false;noveltyForm.elements.ubicacion.readOnly=false;noveltyForm.elements.ubicacion.disabled=false;const availability=noveltyForm.elements.namedItem('novOperationStatus');if(availability)availability.disabled=false;delete noveltyForm.elements.ubicacion.dataset.beforeRetirement;});}
-mountActaField();window.SKNoveltyForm={update,updateFields,save,renderSaveStatus,actaHTML,refreshActas};window.addEventListener('skweb-synced',update);
+mountActaField();window.SKNoveltyForm={update,updateFields,save,renderSaveStatus,actaHTML,refreshActas,selectAsset};window.addEventListener('skweb-synced',update);
 window.addEventListener('skweb-documents-changed',refreshActas);
 window.addEventListener('focus',()=>{if(document.querySelector('#novelties.active'))void refreshActas()});
 document.querySelector('#novDesc')?.addEventListener('change',updateFields);
