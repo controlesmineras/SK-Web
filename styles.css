@@ -401,3 +401,5 @@ body:has(.adminHomeMenuOverlay) > #adminBack{display:none}
   gap: .6rem;
 }
 :is(#assetDeleteDialog, #actaDeleteDialog) .dangerBtn:disabled { opacity: .45; cursor: wait; }
+
+#assets .assetHeaderActions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}

@@ -70,7 +70,22 @@ function menu(id,title,hint,buttons){closeMenu();ensureStyles();const box=docume
   }const b=ev.target.closest('[data-open]');if(b){const target=b.dataset.open;if(target==='inventoryItems')window.SKInventoryAdmin?.openKind?.('common');closeMenu();go(target,{sourceMenu:id,prepared:target==='assetQuery'?prepared:null})}});box.querySelector('[data-open]')?.focus()}
 function openRegisterMenu(e){e?.preventDefault?.();e?.stopPropagation?.();if(!window.SKAdminAuth?.ready?.())return;const limited=!window.SKAdminAuth.isAdmin();const buttons=limited?`<button type="button" data-open="assets">ACTIVOS FIJOS</button><button type="button" data-open="personal">PERSONAL</button><button type="button" data-open="inventoryQuantities">EDITAR CANTIDADES</button><button type="button" data-open="optionCatalog">CATÁLOGO DE CARGOS</button><button type="button" data-open="novelties">NOVEDADES DE ACTIVOS</button><button type="button" data-open="actas">REGISTRO DE DOCUMENTOS</button><button type="button" class="ytPair" data-open="consumption">CONSUMO DE REPUESTOS YT / COLUMNA</button>`:`<button type="button" data-open="assets">ACTIVOS FIJOS</button><button type="button" data-open="novelties">NOVEDADES DE ACTIVOS</button><button type="button" data-open="personal">PERSONAL</button><button type="button" data-open="inventoryItems">CRITERIOS DE INVENTARIO</button><button type="button" data-open="optionCatalog">CATÁLOGOS DE OPCIONES</button><button type="button" data-open="actas">REGISTRO DE DOCUMENTOS</button><button type="button" data-open="importData">IMPORTAR EXCEL</button><button type="button" class="ytPair" data-open="consumption">CONSUMO DE REPUESTOS YT / COLUMNA</button><button type="button" class="ytPair" data-open="incomes">INGRESOS DE REPUESTOS YT / COLUMNA</button>`;menu('adminRegisterMenu','HACER REGISTROS','',buttons)}
 function openQueryMenu(e){e?.preventDefault?.();e?.stopPropagation?.();menu('adminQueryMenu','HACER CONSULTAS','Selecciona la información que deseas consultar.',`<button type="button" data-open="inventoryStockQuery">CONSULTAR EXISTENCIAS</button><button type="button" data-open="assetQuery">CONSULTAR ACTIVOS FIJOS</button><button type="button" data-open="assetNoveltyQuery">NOVEDADES ACTIVOS</button><button type="button" data-open="documentQuery">CONSULTAR DOCUMENTOS · ACTAS Y OFICIOS</button><button type="button" data-open="queries">CONSUMO DE REPUESTOS</button><button type="button" data-open="personQuery">CONSULTAR PERSONAL</button><button type="button" data-open="plazaMovements">MOVIMIENTOS P. BLENDING</button><button type="button" data-open="productionMovements">MOVIMIENTOS DE PRODUCCIÓN</button>`)}
-function mount(){ensureStyles();setupHeader();setupPersonArea();followActiveView();updateNav(currentView);
+function updateAssetShortcuts(){
+  for(const [id,view] of [['openAssetNovelty','novelties'],['openAssetRegistry','assets']]){
+    const button=document.getElementById(id);
+    if(button)button.hidden=!window.SKAdminAuth?.canView?.(view);
+  }
+}
+function mount(){ensureStyles();updateAssetShortcuts();
+  const novelty=document.getElementById('openAssetNovelty');
+  if(novelty)novelty.onclick=async()=>{
+    const id=document.querySelector('#assetForm').elements.id.value;
+    await go('novelties');
+    if(id&&currentView==='novelties')await window.SKNoveltyForm?.selectAsset?.(id);
+  };
+  const registry=document.getElementById('openAssetRegistry');
+  if(registry)registry.onclick=()=>go('assets',{fromBack:trail.at(-1)?.view==='assets'});
+  setupHeader();setupPersonArea();followActiveView();updateNav(currentView);
   if(!viewObserver){
     // Algunos accesos antiguos muestran la sección directamente, sin llamar a go().
     viewObserver=new MutationObserver(records=>{
@@ -84,5 +99,5 @@ function mount(){ensureStyles();setupHeader();setupPersonArea();followActiveView
     });
   }
   const consult=document.querySelector('.homeAccessBtn[data-home-view="queries"]');if(consult){consult.onclick=openQueryMenu;consult.setAttribute('aria-haspopup','dialog')}const register=document.querySelector('.homeAccessRegister');if(register){register.removeAttribute('data-home-view');register.onclick=openRegisterMenu;register.setAttribute('aria-haspopup','dialog')}addCancelButtons();setTimeout(addCancelButtons,500)}
-document.addEventListener('click',e=>{const home=e.target.closest?.('.adminHeaderHome');if(home&&!home.disabled){e.preventDefault();e.stopPropagation();closeMenu();go('home');return}const register=e.target.closest?.('.homeAccessRegister');if(register){openRegisterMenu(e);return}const consult=e.target.closest?.('.homeAccessBtn[data-home-view="queries"]');if(consult)openQueryMenu(e)},true);document.addEventListener('keydown',e=>{if(e.key==='Escape')closeMenu()});window.SKAdminNav={go,back,openRegisterMenu,openQueryMenu};if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount,{once:true});else mount();window.addEventListener('load',mount,{once:true});
+document.addEventListener('click',e=>{const home=e.target.closest?.('.adminHeaderHome');if(home&&!home.disabled){e.preventDefault();e.stopPropagation();closeMenu();go('home');return}const register=e.target.closest?.('.homeAccessRegister');if(register){openRegisterMenu(e);return}const consult=e.target.closest?.('.homeAccessBtn[data-home-view="queries"]');if(consult)openQueryMenu(e)},true);document.addEventListener('keydown',e=>{if(e.key==='Escape')closeMenu()});window.SKAdminNav={go,back,openRegisterMenu,openQueryMenu};window.addEventListener('skadmin-permissions',updateAssetShortcuts);if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount,{once:true});else mount();window.addEventListener('load',mount,{once:true});
 })();
