@@ -60,9 +60,15 @@
       clear.hidden = !person;
       host.classList.toggle('hasSelection', Boolean(person)&&!compact);
     }
+    function selectionLabel(person) {
+      if (!person) return '';
+      return compact
+        ? [person.documento, person.nombre].filter(Boolean).join(' - ')
+        : person.nombre || person.documento || 'Colaborador histórico';
+    }
     function set(person) {
       writeSelection(person);
-      input.value = person ? (compact ? [person.documento,person.nombre].filter(Boolean).join(' - ') : (person.nombre || person.documento || 'Colaborador histórico')) : '';
+      input.value = selectionLabel(person);
       input.setCustomValidity('');
       close();
     }
@@ -122,7 +128,7 @@
       if (!selected) return;
       const current = people.find(person => person.id === selected.id);
       writeSelection(current);
-      if (current) input.value = current.nombre || current.documento;
+      if (current) input.value = selectionLabel(current);
       input.setCustomValidity(current ? '' : 'Selecciona una persona de la lista o borra la búsqueda.');
     }
     const api = {close, draw, message, set, refreshSelection};
