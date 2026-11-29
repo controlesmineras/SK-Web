@@ -54,11 +54,11 @@ function injectStyles(){
     #actas .actaEdit b, #actas .actaEdit strong,
     #actas .documentTabs button[aria-pressed="true"] {font-weight:600}
     #actas .actaEdit small {font-size:.9em;font-weight:400}
-    #actas .actaEdit .actaReservedDate {
+    #actas .actaEdit .actaReservedTitle {
       display:flex;align-items:baseline;flex-wrap:wrap;gap:3px .65em;
     }
     #actas .actaReservedNotice {
-      background:#fff0b3;color:#713f12;padding:2px 6px;border-radius:4px;
+      background:#fff0b3;color:#713f12;padding:2px 6px;border-radius:4px;font-size:.88em;
     }
     #actas .actaYearHeading {margin:8px 0 2px;color:#fff;font-size:.9rem;font-weight:600}
     #actas .actaYearHeading:first-child {margin-top:0}
@@ -227,10 +227,13 @@ async function render(){
     const date=esc(displayDate(x.fecha)||'Sin fecha');
     const area=esc(isActa?x.area||'Sin área':x.dirigidoA||'Sin destinatario');
     const subject=esc(isActa?x.motivo||'Sin motivo':x.asunto||'Sin asunto');
-    const detail=x.documentStatus==='not_created'
-      ?`<small class="actaReservedDate">${date}<strong class="actaReservedNotice">⚠ ACTA NO ELABORADA · CONSECUTIVO RESERVADO</strong></small><small>${[esc(x.notCreatedReason||''),area,subject].filter(Boolean).join(' · ')}</small>`
-      :`<small>${date} · ${area} · ${subject}</small>`;
-    return `${heading}<div class="actaRow"><button type="button" class="actaEdit" data-acta-id="${esc(x.id)}" aria-label="Editar ${esc(label)}"><span><b>${esc(label)}</b>${detail}</span></button>${url?`<a class="actaLink" href="${esc(url)}" target="_blank" rel="noopener noreferrer" aria-label="Abrir ${esc(label)}">ABRIR ${documentType} ↗</a>`:`<span class="actaNoLink">${x.enlace?'ENLACE NO VÁLIDO':'SIN ENLACE'}</span>`}</div>`;
+    const reserved=x.documentStatus==='not_created';
+    const title=reserved
+      ?`<span class="actaReservedTitle"><b>${esc(label)}</b><strong class="actaReservedNotice">⚠ ACTA NO ELABORADA · CONSECUTIVO RESERVADO</strong></span>`
+      :`<b>${esc(label)}</b>`;
+    const detail=[date,area,subject];
+    if(reserved&&x.notCreatedReason)detail.push(esc(x.notCreatedReason));
+    return `${heading}<div class="actaRow"><button type="button" class="actaEdit" data-acta-id="${esc(x.id)}" aria-label="Editar ${esc(label)}"><span>${title}<small>${detail.join(' · ')}</small></span></button>${url?`<a class="actaLink" href="${esc(url)}" target="_blank" rel="noopener noreferrer" aria-label="Abrir ${esc(label)}">ABRIR ${documentType} ↗</a>`:`<span class="actaNoLink">${x.enlace?'ENLACE NO VÁLIDO':'SIN ENLACE'}</span>`}</div>`;
   }).join('')||`<p class="hint">Aún no hay ${documentType==='ACTA'?'actas':'oficios'} registrados en esta aplicación.</p>`;
   const form=document.getElementById('actaForm');if(form&&!form.elements.id.value)await updateNumber();
   await updateDeleteLast();
