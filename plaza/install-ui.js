@@ -54,11 +54,33 @@
   });
   window.addEventListener('focus',()=>{installedThisSession=false;updateButton()});
   window.matchMedia('(display-mode: standalone)').addEventListener?.('change',updateButton);
-  async function updateApp(){if(!navigator.onLine)throw new Error('Sin conexión para actualizar la aplicación');const stamp=Date.now(),assets=['./index.html','./plaza.js','./local-data.js','./lz-string.js','./asset-returns.js','./plaza.css','./plaza-pending.css','./plaza-home.css','./plaza-collaborator.js','./install-ui.js','../asset-marking.js','./asset-not-found.js','./manifest.webmanifest'];await Promise.all(assets.map(path=>fetch(`${path}?update=${stamp}`,{cache:'no-store'}).then(response=>{if(!response.ok)throw new Error(`No se pudo actualizar ${path}`)})));const reg=registration||await register();if(reg){await reg.update();if(reg.waiting)reg.waiting.postMessage({type:'PLAZA_SKIP_WAITING'})}localStorage.setItem('skPlazaAppUpdatedAt',new Date().toISOString());setTimeout(()=>location.replace(`./?appUpdate=${stamp}`),650);return true}
-  function addUpdateAppButton(){const home=document.querySelector('#home');if(!home||document.querySelector('#plazaUpdateAppBtn'))return;const btn=document.createElement('button');btn.id='plazaUpdateAppBtn';btn.type='button';btn.textContent='↻ ACTUALIZAR APP';btn.style.cssText='display:block;margin:16px auto 0;min-height:52px;padding:12px 18px;border-radius:12px;font-weight:800';btn.addEventListener('click',async()=>{if(btn.disabled)return;const old=btn.textContent;try{btn.disabled=true;btn.textContent='↻ ACTUALIZANDO APP…';await updateApp();btn.textContent='✓ APP ACTUALIZADA';setTimeout(()=>{btn.disabled=false;btn.textContent=old},1800)}catch(error){console.error(error);alert(error?.message||'No se pudo actualizar la aplicación.');btn.disabled=false;btn.textContent=old}});home.append(btn)}
+  async function updateApp(){if(!navigator.onLine)throw new Error('Sin conexión para actualizar la aplicación');const stamp=Date.now(),assets=['./index.html','./plaza.js','./local-data.js','./lz-string.js','./asset-returns.js','./plaza.css','./plaza-pending.css','./plaza-home.css','../app-update-icon.css?v=20261127-arranque','./plaza-collaborator.js','./install-ui.js','../asset-marking.js','./asset-not-found.js','./manifest.webmanifest'];await Promise.all(assets.map(path=>fetch(`${path}?update=${stamp}`,{cache:'no-store'}).then(response=>{if(!response.ok)throw new Error(`No se pudo actualizar ${path}`)})));const reg=registration||await register();if(reg){await reg.update();if(reg.waiting)reg.waiting.postMessage({type:'PLAZA_SKIP_WAITING'})}localStorage.setItem('skPlazaAppUpdatedAt',new Date().toISOString());setTimeout(()=>location.replace(`./?appUpdate=${stamp}`),650);return true}
+  const updateAppButton=document.querySelector('#plazaUpdateAppBtn');
+  function setUpdateBusy(busy){
+    updateAppButton.disabled=busy;
+    const label=busy?'Actualizando app':'Actualizar app';
+    updateAppButton.title=label;
+    updateAppButton.setAttribute('aria-label',label);
+    if(busy)updateAppButton.setAttribute('aria-busy','true');
+    else updateAppButton.removeAttribute('aria-busy');
+  }
+  updateAppButton.addEventListener('click',async()=>{
+    if(updateAppButton.disabled)return;
+    setUpdateBusy(true);
+    try{await updateApp()}
+    catch(error){
+      setUpdateBusy(false);
+      console.error(error);
+      alert(error?.message||'No se pudo actualizar la aplicación.');
+    }
+  });
+  if(new URLSearchParams(location.search).has('appUpdate') && document.readyState!=='complete'){
+    setUpdateBusy(true);
+    window.addEventListener('load',()=>setUpdateBusy(false),{once:true});
+  }
   // Plaza.js antiguo enlaza SINCRONIZAR a datos+app. Interceptamos ese toque antes
   // de su listener y disparamos exclusivamente la ruta de sincronización de datos.
   syncButton?.addEventListener('click',event=>{event.preventDefault();event.stopImmediatePropagation();const status=document.querySelector('#syncStatus');if(status)status.hidden=false;if(window.SKPlaza?.sync)void window.SKPlaza.sync(false)},true);
   window.SKPlazaInstall={updateApp};
-  updateButton();addUpdateAppButton();register().then(updateButton);window.addEventListener('load',updateButton);
+  updateButton();register().then(updateButton);window.addEventListener('load',updateButton);
 })();
