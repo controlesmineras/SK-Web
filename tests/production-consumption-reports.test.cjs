@@ -87,6 +87,19 @@ test('totals by part combine dates, machines and catalog aliases and keep distin
  assert.deepEqual(Array.from(empty,r=>r.qty),[0,0,0]);
 });
 
+test('consumption queries retain the original recorder and resolve older identifiers independently of the mechanic',()=>{
+ const query=fs.readFileSync('consumption-query-v2.js','utf8'),c=vm.createContext({});
+ vm.runInContext(query.slice(query.indexOf('function consumptionRecorder('),query.indexOf('async function data(')),c);
+ const person={id:'p1',documento:'100',nombre:'Ana Gómez'};
+ const byId=new Map([[person.id,person]]),byDocument=new Map([[person.documento,person]]);
+ const label=row=>c.consumptionRecorder({responsableId:person.id,responsableNombre:person.nombre,...row},byId,byDocument);
+ assert.equal(label({registradoPorNombre:'Luis Pérez',registradoPorId:person.id}),'Luis Pérez');
+ assert.equal(label({registradoPorId:person.id}),'Ana Gómez');
+ assert.equal(label({registradoPor:100,registradoPorNombre:'100'}),'Ana Gómez');
+ assert.equal(label({registradoPor:'101'}),'101');
+ assert.equal(label({}),'Sin dato');
+});
+
 test('el libro de compras mantiene las columnas de compra y ordena el consumo del mismo conjunto',()=>{
  const window={},context=vm.createContext({window});
  const query=fs.readFileSync('consumption-query-v2.js','utf8');

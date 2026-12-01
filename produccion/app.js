@@ -1212,7 +1212,7 @@ form.onsubmit=async event=>{
   const shared={turno:fields.turno.value,assetId:fields.assetId.value,responsableId:fields.responsableId.value,fechaISO:readDate(fields.fechaISO)};
   if(!shared.fechaISO){fields.fechaISO.reportValidity();return}
   if(!shared.responsableId)throw new Error('Selecciona el mecánico o responsable de la reparación.');
-  const records=lines.map(row=>({...shared,...row,syncState:'pending',registradoPorNombre:active.user.name,id:crypto.randomUUID(),createdAt:new Date().toISOString()}));
+  const records=lines.map(row=>({...shared,...row,syncState:'pending',registradoPorNombre:active.user.name,registradoPor:active.user.document,registradoPorId:active.user.personId,id:crypto.randomUUID(),createdAt:new Date().toISOString()}));
   form.inert=true;
   const fresh=await changeState(active.user.document,current=>({...current,pending:[...(current.pending||[]),...records]}));
   if(session===active){
