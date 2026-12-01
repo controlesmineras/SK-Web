@@ -115,7 +115,7 @@ async function api(action,data={}){
   return await Promise.race([exchange,deadline]);
  }finally{clearTimeout(timeout)}
 }
-const labelAsset=row=>[row.clase,row.modelo,row.marcaActual||row.marcaInterna,row.numeroMarcaActual,window.SKAssetRules.searchSerial(row.serial)].filter(Boolean).join(' · ');
+const labelAsset=row=>[row.clase,row.modelo,row.marcaActual||row.marcaInterna,row.numeroMarcaActual||row.numeroClase||row.numeroYT||row.orden||row.marcaAnterior,window.SKAssetRules.searchSerial(row.serial)].filter(Boolean).join(' · ');
 const personLabel=row=>[row.nombre,row.documento].filter(Boolean).join(' · ');
 function partOptions(){
  return window.SKSpareCatalog.filter(catalog(),fields.tipoEquipo.value,inventoryOrigin);
@@ -663,21 +663,36 @@ function paintDraft(){
  }));
 }
 function availableForConsumption(asset){
- return !/^yt/i.test(asset.clase||'')||!/dad(?:o\/a|o|a) de baja|retirad[oa]|desechad[oa]/.test(norm(asset.estado)+' '+norm(asset.ubicacion));
+ return !/dad[oa](?:\/[oa])? de baja|retirad[oa]|desechad[oa]/.test(norm(asset.estado)+' '+norm(asset.ubicacion));
 }
 function machinePickerLabel(row){
  const label=labelAsset(row);
  return /^YT$/i.test(row.clase)&&row.modelo?label.replace(/^YT · /i,'YT'):label;
 }
 function machinesForType(){
- return (state.assets||[]).filter(row=>norm(row.clase).startsWith(norm(fields.tipoEquipo.value))&&availableForConsumption(row));
+ return (state.assets||[]).filter(row=>!row.deleted&&norm(row.clase).startsWith(norm(fields.tipoEquipo.value)));
+}
+function selectedMachine(){
+ return machinesForType().find(row=>String(row.id)===fields.assetId.value&&availableForConsumption(row));
 }
 function filterMachines(){
  const machines=machinesForType(),query=window.SKAssetSearch.query(machineOptions.hidden?'':machineSearch.value);
- const hits=query.rows(machines,row=>[machinePickerLabel(row)]);
+ const hits=query.rows(machines,row=>{
+  const label=machinePickerLabel(row);
+  if(availableForConsumption(row))return [label];
+  const info=[row.estado&&'Estado: '+row.estado,row.ubicacion&&'Ubicación: '+row.ubicacion,'Consumo bloqueado'];
+  return [label,info.filter(Boolean).join(' · ')];
+ });
  machineOptions.replaceChildren(...hits.map(({asset,lines,detail})=>{
   const button=document.createElement('button');
   button.type='button';button.innerHTML=query.html([lines[0],detail].filter(Boolean).join(' · '));
+  if(lines.length>1){
+   button.disabled=true;
+   const info=document.createElement('small');
+   info.innerHTML=query.html(lines[1]);
+   button.append(info);
+   return button;
+  }
   button.setAttribute('aria-pressed',String(String(asset.id)===fields.assetId.value));
   button.onclick=()=>{
    fields.assetId.value=asset.id;selectedMachineLabel=lines[0];
@@ -691,7 +706,7 @@ function filterMachines(){
 }
 machineSearch.oninput=filterMachines;
 function paint(){
- const selected=machinesForType().find(row=>String(row.id)===fields.assetId.value);
+ const selected=selectedMachine();
  fields.assetId.value=selected?.id??'';
  selectedMachineLabel=selected?machinePickerLabel(selected):'';
  if(machineOptions.hidden)machineSearch.value=selectedMachineLabel;
@@ -1203,7 +1218,7 @@ form.onsubmit=async event=>{
  const active=session;
  saving=true;form.querySelector('[type=submit]').disabled=true;
  try{
-  if(!fields.assetId.value)throw new Error('Selecciona el equipo.');
+  if(!selectedMachine())throw new Error('Selecciona un equipo habilitado para registrar el consumo.');
   if(!draft.length)throw new Error('Selecciona al menos un repuesto.');
   const lines=draft.map(row=>({...row,cantidad:Number(row.cantidad)}));
   if(lines.some(row=>!Number.isSafeInteger(row.cantidad)||row.cantidad<1))throw new Error('Ingresa una cantidad entera mayor que cero para cada repuesto.');
