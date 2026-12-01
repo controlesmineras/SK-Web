@@ -29,6 +29,14 @@ function balances(snapshot){
  vm.runInContext(client.slice(client.indexOf('const incomeMovements='),client.indexOf('function filterParts(')),context);
  return context;
 }
+test('el catálogo sincronizado conserva el número de clase, los campos históricos y la mina propietaria',()=>{
+ const app=runtime(),read=app.context.readFile_;
+ const asset={id:'machine',clase:'YT',modelo:'28',numeroClase:'19',numeroMarcaActual:'43',
+  numeroYT:'XIX',orden:'7',nuevaMarca:'XIX',mina:'Providencia',minaOrigen:'Sandra K'};
+ app.context.readFile_=()=>({...read(),assets:[asset]});
+ const [synced]=app.sync([]).assets;
+ for(const [key,value] of Object.entries(asset))assert.equal(synced[key],value,key);
+});
 test('legacy absolute adjustments remain idempotent history and do not change opening-based stock',()=>{
  const app=runtime({incomes:[movement('initial-0000000001','initial',4),movement('income-00000000001','income',20)]});
  const request=movement('adjustment-0000001','adjustment',4);
