@@ -1,4 +1,4 @@
-<!doctype html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#173d59"><title>P. Blending G. Inventario</title><link rel="manifest" href="manifest.webmanifest?v=20261007-2"><link rel="apple-touch-icon" href="icon-volqueta-180.png?v=20261007-1"><link rel="stylesheet" href="plaza.css?v=20261201-ingresos-entregas"><link rel="stylesheet" href="plaza-pending.css?v=20260915-6"><link rel="stylesheet" href="plaza-collaborator.css?v=20261125-proveedor"><link rel="stylesheet" href="../cargo-search.css?v=20260927-1"><link rel="stylesheet" href="plaza-home.css?v=20261120-turno-en-inicio-1"><link rel="icon" type="image/png" sizes="32x32" href="icon-volqueta-32.png?v=20261007-1"><link rel="icon" type="image/png" sizes="48x48" href="icon-volqueta-48.png?v=20261007-1"><link rel="stylesheet" href="../date-calendar.css?v=4"><script defer src="../date-calendar.js?v=4"></script><link rel="stylesheet" href="../inventory-reference.css?v=20261124-nombres-alineados"><script src="../inventory-reference.js?v=20261124-ver-buscadores"></script><link rel="stylesheet" href="../plaza-movement-ledger.css?v=20261126-resumen-saldos"><style>
+<!doctype html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#173d59"><title>P. Blending G. Inventario</title><link rel="manifest" href="manifest.webmanifest?v=20261007-2"><link rel="apple-touch-icon" href="icon-volqueta-180.png?v=20261007-1"><link rel="stylesheet" href="plaza.css?v=20261201-tarjetas-registros"><link rel="stylesheet" href="plaza-pending.css?v=20260915-6"><link rel="stylesheet" href="plaza-collaborator.css?v=20261125-proveedor"><link rel="stylesheet" href="../cargo-search.css?v=20260927-1"><link rel="stylesheet" href="plaza-home.css?v=20261120-turno-en-inicio-1"><link rel="icon" type="image/png" sizes="32x32" href="icon-volqueta-32.png?v=20261007-1"><link rel="icon" type="image/png" sizes="48x48" href="icon-volqueta-48.png?v=20261007-1"><link rel="stylesheet" href="../date-calendar.css?v=4"><script defer src="../date-calendar.js?v=4"></script><link rel="stylesheet" href="../inventory-reference.css?v=20261124-nombres-alineados"><script src="../inventory-reference.js?v=20261124-ver-buscadores"></script><link rel="stylesheet" href="../plaza-movement-ledger.css?v=20261126-resumen-saldos"><style>
 #plazaSavedCheck{border:0;background:none;color:#16813f;font-size:clamp(4rem,14vw,8rem);line-height:1;padding:0;max-width:none}
 #plazaSavedCheck::backdrop{background:transparent}
 </style><link rel="stylesheet" href="../info-button.css?v=20261127"></head><body>
@@ -10,18 +10,18 @@
 <div id="plazaRegisterMenu" class="registerMenuOverlay" hidden>
   <div class="registerMenu" role="dialog" aria-labelledby="plazaRegisterTitle">
     <div class="registerMenuHead"><h2 id="plazaRegisterTitle">HACER REGISTROS</h2><button type="button" data-close-register aria-label="Volver a Inicio">VOLVER</button></div>
-    <p>Ingresos-Entregas</p>
-    <div class="registerMenuGrid"><button type="button" data-register-view="income">REGISTRAR INGRESOS</button></div>
-    <section class="registerMenuSection" aria-labelledby="exitMenuTitle">
-      <h3 id="exitMenuTitle">REGISTRAR SALIDAS</h3>
-      <div class="exitChoices">
+    <section class="registerMenuCard" aria-labelledby="movementMenuTitle">
+      <h3 id="movementMenuTitle">Ingresos-Entregas</h3>
+      <div class="registerMenuGrid"><button type="button" data-register-view="income">REGISTRAR INGRESOS</button></div>
+      <h4 id="exitMenuTitle">REGISTRAR SALIDAS</h4>
+      <div class="exitChoices" role="group" aria-labelledby="exitMenuTitle">
         <div class="exitWithInfo"><button type="button" data-register-view="delivery">ENTREGAS</button><button type="button" class="exitInfo" data-exit-help="normalExitHelp" aria-controls="normalExitHelp" aria-expanded="false" aria-label="Información sobre entregas"></button></div>
         <p id="normalExitHelp" hidden>Entrega de elementos a un funcionario. Los activos fijos se registran en las otras opciones de salida o en Préstamos.</p>
         <button type="button" data-register-view="warehouses">TRASLADO A BODEGAS</button>
         <button type="button" data-register-view="mineExit">FUERA DE MINA</button>
       </div>
     </section>
-    <section class="registerMenuSection" aria-labelledby="loanMenuTitle">
+    <section class="registerMenuCard" aria-labelledby="loanMenuTitle">
       <h3 id="loanMenuTitle">PRÉSTAMOS</h3>
       <div class="loanMenuActions"><button type="button" data-register-view="loan">PRESTAR ELEMENTOS</button><button type="button" data-register-view="assetReturns">RETORNO DE ELEMENTOS</button></div>
     </section>

@@ -83,15 +83,14 @@ test('el modo determina préstamo o asignación sin selector y controla cantidad
 test('Hacer registros muestra los ingresos, las tres salidas y después los préstamos',()=>{
  const html=read('plaza/index.html');
  const menu=html.slice(html.indexOf('id="plazaRegisterMenu"'),html.indexOf('<section id="warehouses"'));
- const sections=menu.split(/<section class="registerMenuSection"/);
- const routes=section=>Array.from(section.matchAll(/data-register-view="([^"]+)"/g),match=>match[1]);
- assert.equal(sections.length,3);
- assert.match(sections[0],/>Ingresos-Entregas</);
- assert.deepEqual(routes(sections[0]),['income']);
- assert.match(sections[1],/<h3[^>]*>REGISTRAR SALIDAS<\/h3>/);
- assert.deepEqual(routes(sections[1]),['delivery','warehouses','mineExit']);
- assert.match(sections[2],/<h3[^>]*>PRÉSTAMOS<\/h3>/);
- assert.deepEqual(routes(sections[2]),['loan','assetReturns']);
+ const cards=Array.from(menu.matchAll(/<section class="registerMenuCard"[^>]*>([\s\S]*?)<\/section>/g),match=>match[1]);
+ const routes=card=>Array.from(card.matchAll(/data-register-view="([^"]+)"/g),match=>match[1]);
+ assert.equal(cards.length,2);
+ assert.match(cards[0],/<h3[^>]*>Ingresos-Entregas<\/h3>/);
+ assert.match(cards[0],/<h4[^>]*>REGISTRAR SALIDAS<\/h4>/);
+ assert.deepEqual(routes(cards[0]),['income','delivery','warehouses','mineExit']);
+ assert.match(cards[1],/<h3[^>]*>PRÉSTAMOS<\/h3>/);
+ assert.deepEqual(routes(cards[1]),['loan','assetReturns']);
  assert.doesNotMatch(html,/id="exits"|data-view="exits"/);
 });
 test('una devolución por cantidad creada durante la sincronización conserva el saldo local pendiente',async()=>{
