@@ -85,9 +85,31 @@
       return true;
     }
     const operationGroup = form.querySelector('.mineOperationGroup');
+    const operationChoices = form.querySelector('#mineOperationChoices');
+    const clearOperation = form.querySelector('#mineOperationClear');
+    const operationFields = form.querySelector('#mineOperationFields');
     const repairOperation = 'SALIDA A REPARACIÓN';
     function operationAllowed(mine, operation) {
       return mine === 'Segovia' ? operation === repairOperation : operation !== repairOperation;
+    }
+    function renderChoiceList(group, clearButton, clearLabel) {
+      const value = group.querySelector('input:checked')?.value || '';
+      for (const radio of group.querySelectorAll('input')) {
+        radio.parentElement.hidden = radio.disabled || (Boolean(value) && !radio.checked);
+      }
+      group.classList.toggle('hasSelection', Boolean(value));
+      clearButton.hidden = !value;
+      clearButton.setAttribute('aria-label', value ? clearLabel + ' ' + value : clearLabel);
+      return value;
+    }
+    function updateOperationSelection() {
+      const operation = renderChoiceList(operationChoices, clearOperation, 'Quitar operación');
+      operationFields.hidden = !operation;
+      if (operation) validateReturn();
+      else {
+        results.hidden = true;
+        submit.disabled = true;
+      }
     }
     function updateOperations() {
       const mine = selectedDestination(), repairOnly = mine === 'Segovia';
@@ -97,19 +119,12 @@
         if (radio.disabled) radio.checked = false;
         else if (repairOnly) radio.checked = true;
       }
+      updateOperationSelection();
     }
     function updateDestination() {
-      const mine = selectedDestination();
-      for (const radio of choices.querySelectorAll('input')) {
-        radio.parentElement.hidden = Boolean(mine) && !radio.checked;
-      }
-      choices.classList.toggle('hasDestination', Boolean(mine));
-      clearDestination.hidden = !mine;
-      clearDestination.setAttribute('aria-label', mine ? 'Quitar destino ' + mine : 'Quitar destino');
+      const mine = renderChoiceList(choices, clearDestination, 'Quitar destino');
       details.hidden = !mine;
       updateOperations();
-      if (mine) validateReturn();
-      else submit.disabled = true;
     }
     function reset() {
       form.reset(); api.resetMovementTime(form); clearAsset();
@@ -117,7 +132,7 @@
         const label = document.createElement('label'), radio = document.createElement('input'), caption = document.createElement('span');
         radio.type = 'radio'; radio.name = 'destinationMine'; radio.value = destination; radio.required = true;
         const icon = document.createElement('span');
-        icon.className = 'mineDestinationIcon';
+        icon.className = 'mineChoiceIcon';
         icon.setAttribute('aria-hidden', 'true');
         icon.textContent = destination === 'Segovia' ? '🏢' : '⛏️';
         caption.textContent = destination === 'Segovia' ? 'A SEGOVIA' : destination.toLocaleUpperCase('es');
@@ -129,16 +144,18 @@
         button.setAttribute('aria-expanded','false'); document.getElementById(button.dataset.exitHelp).hidden = true;
       });
     }
-    choices.addEventListener('change', updateDestination);
-    clearDestination.addEventListener('click', () => {
-      const previous = choices.querySelector('input:checked');
-      if (!previous || saving) return;
-      previous.checked = false;
-      results.hidden = true;
-      updateDestination();
-      previous.focus();
-    });
-    for (const radio of fields.operation) radio.addEventListener('change', () => validateReturn());
+    function bindChoiceList(group, clearButton, refresh) {
+      group.addEventListener('change', refresh);
+      clearButton.addEventListener('click', () => {
+        const previous = group.querySelector('input:checked');
+        if (!previous || saving) return;
+        previous.checked = false;
+        refresh();
+        previous.focus();
+      });
+    }
+    bindChoiceList(choices, clearDestination, updateDestination);
+    bindChoiceList(operationChoices, clearOperation, updateOperationSelection);
     fields.carrierId.addEventListener('change', () => validateReturn(false));
     fields.assetSearch.addEventListener('focus', () => { if (!selectedId) draw(); });
     fields.assetSearch.addEventListener('input', () => {selectedId = ''; status.textContent = ''; submit.disabled = true; draw();});
