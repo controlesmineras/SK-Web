@@ -32,8 +32,15 @@
 .assetReturnCard button{margin-top:12px;background:#173d59;color:white;min-height:46px;width:100%}
 .loanState{color:#315f49}
 #cancelAssetReturn{background:#e2e9ee;color:#173d59}
-.registerMenuSection{margin-top:22px;padding-top:18px;border-top:1px solid #d5dfe6}
-.registerMenuSection h3{margin:0 0 12px;color:#173d59;font-size:1rem;letter-spacing:.05em}
+.registerMenuCard{
+  display:flex;flex-direction:column;gap:.65rem;min-width:0;
+  margin-top:1rem;padding:clamp(.75rem,2.5vw,1.1rem);
+  border:1px solid #bdcdd7;border-radius:14px;background:#f7fafb;
+}
+.registerMenuCard + .registerMenuCard{margin-top:1.25rem;background:#edf3f7;border-color:#adc2d0}
+.registerMenuCard h3,.registerMenuCard h4{margin:0;color:#173d59}
+.registerMenuCard h3{font-size:1.1rem}
+.registerMenuCard h4{margin-top:.35rem;font-size:.95rem;letter-spacing:.035em}
 .loanMenuActions{display:flex;flex-direction:column;gap:10px}
 .loanMenuActions button{min-height:64px;border:2px solid #103751;border-radius:12px;color:#fff;text-align:left;padding:17px 20px;font-size:1.1rem;font-weight:800;line-height:1.3;cursor:pointer;box-shadow:0 5px 12px #173d5926;transition:box-shadow .15s ease,filter .15s ease}
 .loanMenuActions [data-register-view="loan"]{background:linear-gradient(135deg,#245c80,#173d59)}
@@ -41,11 +48,21 @@
 .loanMenuActions button:hover{filter:brightness(1.1);box-shadow:0 7px 16px #173d5933}
 .loanMenuActions button:focus-visible{outline:3px solid #e7ac27;outline-offset:3px}
 .loanMenuActions button:active{box-shadow:0 2px 6px #173d5926}
+#plazaRegisterMenu [data-register-view]{width:100%;min-width:0}
 #plazaRegisterMenu [data-register-view="income"]{grid-column:1/-1;border:2px solid #4f765e}
-#plazaRegisterMenu .exitChoices [data-register-view]{border:2px solid #526f84}
+#plazaRegisterMenu .exitChoices{grid-template-columns:minmax(0,1fr);gap:.625rem}
+#plazaRegisterMenu .exitChoices [data-register-view]{
+  background:linear-gradient(145deg,#faecd6,#ecc58e);border:2px solid #d9a65f;color:#513718;
+}
+#plazaRegisterMenu :is(.registerMenuGrid,.exitChoices) [data-register-view]{
+  min-height:3.125rem;padding:.75rem 1rem;font-size:1rem;line-height:1.3;cursor:pointer;
+}
+#plazaRegisterMenu .exitWithInfo{position:relative;display:block}
+#plazaRegisterMenu .exitWithInfo [data-register-view]{padding-inline:3rem}
+#plazaRegisterMenu .exitWithInfo .exitInfo{position:absolute;right:.25rem;top:50%;transform:translateY(-50%)}
 #plazaRegisterMenu [data-close-register]{border:2px solid #0e3047}
 #plazaRegisterMenu :is([data-register-view],[data-close-register]):focus-visible{outline:3px solid #396687;outline-offset:3px}
-#plazaRegisterMenu .registerMenu{max-height:calc(100dvh - 36px);overflow:auto}
+#plazaRegisterMenu .registerMenu{max-height:calc(100vh - 36px);max-height:calc(100dvh - 36px);overflow:auto}
 #assetReturnSyncError{color:#963c12;background:#fff3e6;padding:12px;border-radius:9px}
 @media(max-width:520px){.assetReturnFilters{grid-template-columns:1fr}#assetReturnForm .deliveryFormActions{grid-template-columns:1fr}}
 
