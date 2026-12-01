@@ -171,6 +171,23 @@
 .mineChoices label:has(:checked) input{accent-color:#fff}
 .mineChoices label:has(:disabled){background:#eff2f4;color:#65727c;border-color:#d1d9de;box-shadow:none;cursor:not-allowed}
 .mineChoices label:has(:focus-visible){outline:3px solid #397497;outline-offset:2px}
+.mineDestinationPicker{position:relative}
+#mineDestinationChoices label{position:relative;grid-template-columns:1.4rem minmax(0,1fr)}
+#mineDestinationChoices input[type=radio]{
+  position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);
+}
+.mineDestinationIcon{font-size:1.2rem;line-height:1;text-align:center}
+#mineDestinationChoices.hasDestination label{
+  grid-column:1/-1;padding-right:3.25rem;
+  background:#173d59;color:#fff;border-color:#173d59;
+}
+#mineDestinationClear{
+  position:absolute;right:.125rem;top:50%;transform:translateY(-50%);
+  display:grid;place-items:center;width:2.75rem;height:2.75rem;
+  padding:0;border:0;border-radius:.5rem;background:transparent;color:#fff;
+  font-size:1.5rem;line-height:1;cursor:pointer;
+}
+#mineDestinationClear:focus-visible{outline:2px solid white;outline-offset:-4px}
 .mineElementType{display:grid;gap:.4rem;align-content:start}
 .mineElementType strong{font-size:.92rem;color:#173d59}
 .mineSearchGroup>label{margin-bottom:6px}
