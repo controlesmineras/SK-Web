@@ -12,7 +12,7 @@ function harness(){
  ctx.window.SKPlazaLocal={write:async next=>{persisted=JSON.stringify(next)}};
  const source=read('plaza/plaza.js').split('  injectItemSearchStyle();setupDeliveryForm();')[0];
  vm.runInContext(read('asset-history.js'),ctx);
- vm.runInContext(source+`\nrender=()=>{};window.testing={sync,deliveryCatalog,currentDeliveryItem,setupRegisterMenu,mode:value=>{deliveryMode=value},get:()=>data,set:value=>{data=value;appReady=true;window.SKPlazaLocal.write(value)},post:fn=>{post=fn},storage:next=>{data=next;appReady=true;window.SKPlazaLocal.write(next)}};})();`,ctx);
+ vm.runInContext(source+`\nrender=()=>{};window.testing={sync,deliveryCatalog,currentDeliveryItem,mode:value=>{deliveryMode=value},get:()=>data,set:value=>{data=value;appReady=true;window.SKPlazaLocal.write(value)},post:fn=>{post=fn},storage:next=>{data=next;appReady=true;window.SKPlazaLocal.write(next)}};})();`,ctx);
  return {api:ctx.window.testing,storage,persisted:()=>persisted,alerts,errors,ctx,nodes};
 }
 const pending=()=>({personal:[],assets:[{id:'asset',ubicacion:'Bodega de Superficie',syncState:'pending'}],blendingIncomes:[],blendingDeliveries:[{id:'return',syncEventId:'return',movementType:'DEVOLUCIÓN',loanId:'loan',assetId:'asset',syncState:'pending'}]});
@@ -80,14 +80,19 @@ test('el modo determina préstamo o asignación sin selector y controla cantidad
  data.inventoryCriteria[1].fractionable=true;const row=h.api.currentDeliveryItem();assert.equal(row.quantity,2.5);assert.equal(row.assetId,'');assert.equal(row.deliveryType,'PRÉSTAMO');
  fields.quantity.value='11';assert.equal(h.api.currentDeliveryItem(),null);
 });
-test('el menú conserva dos registros y agrupa las acciones debajo de PRÉSTAMOS',()=>{
- const h=harness();let overlay;
- h.ctx.document.createElement=()=>({addEventListener(){}});h.ctx.document.body={append:node=>{overlay=node}};
- h.api.setupRegisterMenu();
- const sections=overlay.innerHTML.split('<section class="loanMenuSection"');
- assert.equal(sections.length,2);assert.match(sections[0],/REGISTRAR INGRESOS/);assert.match(sections[0],/REGISTRAR SALIDAS/);
- assert.doesNotMatch(sections[0],/data-register-view="loan"|data-register-view="assetReturns"/);
- assert.match(sections[1],/PRÉSTAMOS/);assert.match(sections[1],/PRESTAR ELEMENTOS/);assert.match(sections[1],/RETORNO DE ELEMENTOS/);
+test('Hacer registros muestra los ingresos, las tres salidas y después los préstamos',()=>{
+ const html=read('plaza/index.html');
+ const menu=html.slice(html.indexOf('id="plazaRegisterMenu"'),html.indexOf('<section id="warehouses"'));
+ const sections=menu.split(/<section class="registerMenuSection"/);
+ const routes=section=>Array.from(section.matchAll(/data-register-view="([^"]+)"/g),match=>match[1]);
+ assert.equal(sections.length,3);
+ assert.match(sections[0],/>Ingresos-Entregas</);
+ assert.deepEqual(routes(sections[0]),['income']);
+ assert.match(sections[1],/<h3[^>]*>REGISTRAR SALIDAS<\/h3>/);
+ assert.deepEqual(routes(sections[1]),['delivery','warehouses','mineExit']);
+ assert.match(sections[2],/<h3[^>]*>PRÉSTAMOS<\/h3>/);
+ assert.deepEqual(routes(sections[2]),['loan','assetReturns']);
+ assert.doesNotMatch(html,/id="exits"|data-view="exits"/);
 });
 test('una devolución por cantidad creada durante la sincronización conserva el saldo local pendiente',async()=>{
  const h=harness();h.api.set({assets:[],personal:[],inventoryStock:[{id:'stock',itemId:'tool',quantity:5}],blendingDeliveries:[],blendingIncomes:[]});
