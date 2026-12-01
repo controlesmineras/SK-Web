@@ -89,7 +89,7 @@ body>header .plazaSyncCloud{font-size:1.15rem;line-height:1}
 #plazaBack:hover{background:#173d59;color:#fff}
 #plazaBack:focus-visible{outline:3px solid #427b94;outline-offset:3px}
 body:has(#app:not([hidden]) #plazaNavigation:not([hidden])){padding-bottom:calc(80px + env(safe-area-inset-bottom))}
-#plazaBreadcrumb{font-size:.88rem;line-height:1.5}.registerMenuHead [data-close-register],.registerMenuHead [data-close-query]{width:auto;padding:8px 12px;font-size:.8rem}
+#plazaBreadcrumb{font-size:.88rem;line-height:1.5}.registerMenuHead [data-close-query]{width:auto;padding:8px 12px;font-size:.8rem}
 @media(max-width:520px){#plazaNavigation{gap:8px}#plazaBreadcrumb{font-size:.78rem}}
 
 body:has(#plazaNavigation:not([hidden])) #deliveryScrollTop{bottom:calc(80px + env(safe-area-inset-bottom))}
