@@ -17,6 +17,7 @@
     const form = document.querySelector('#mineExitForm'), fields = form.elements;
     const results = document.querySelector('#mineAssetResults'), status = document.querySelector('#mineAssetStatus');
     const choices = document.querySelector('#mineDestinationChoices');
+    const clearDestination = document.querySelector('#mineDestinationClear');
     const dialog = document.querySelector('#mineMismatch'), details = document.querySelector('#mineExitFields');
     const submit = form.querySelector('[type=submit]');
     let selectedId = '', saving = false;
@@ -72,7 +73,7 @@
       const asset = assetById(selectedId), mine = selectedDestination();
       if (asset && !available(asset)) {explainBlocked(asset); return false;}
       const mismatch = fields.operation.value === 'RETORNO' && asset && mine && mineKey(owner(asset)) !== mineKey(mine);
-      submit.disabled = saving || !asset || !carrier() || !fields.operation.value || Boolean(mismatch);
+      submit.disabled = saving || !mine || !asset || !carrier() || !fields.operation.value || Boolean(mismatch);
       if (!asset) return true;
       if (mismatch) {
         const message = 'El activo pertenece a ' + owner(asset) + '. No se puede registrar su retorno a ' + mine + '.';
@@ -92,30 +93,50 @@
       const mine = selectedDestination(), repairOnly = mine === 'Segovia';
       operationGroup.classList.toggle('repairOnly', repairOnly);
       for (const radio of fields.operation) {
-        radio.disabled = !operationAllowed(mine, radio.value);
+        radio.disabled = !mine || !operationAllowed(mine, radio.value);
         if (radio.disabled) radio.checked = false;
         else if (repairOnly) radio.checked = true;
       }
     }
+    function updateDestination() {
+      const mine = selectedDestination();
+      for (const radio of choices.querySelectorAll('input')) {
+        radio.parentElement.hidden = Boolean(mine) && !radio.checked;
+      }
+      choices.classList.toggle('hasDestination', Boolean(mine));
+      clearDestination.hidden = !mine;
+      clearDestination.setAttribute('aria-label', mine ? 'Quitar destino ' + mine : 'Quitar destino');
+      details.hidden = !mine;
+      updateOperations();
+      if (mine) validateReturn();
+      else submit.disabled = true;
+    }
     function reset() {
-      form.reset(); api.resetMovementTime(form); clearAsset(); details.hidden = true;
+      form.reset(); api.resetMovementTime(form); clearAsset();
       choices.replaceChildren(...destinations(api.getData()).map(destination => {
         const label = document.createElement('label'), radio = document.createElement('input'), caption = document.createElement('span');
         radio.type = 'radio'; radio.name = 'destinationMine'; radio.value = destination; radio.required = true;
+        const icon = document.createElement('span');
+        icon.className = 'mineDestinationIcon';
+        icon.setAttribute('aria-hidden', 'true');
+        icon.textContent = destination === 'Segovia' ? '🏢' : '⛏️';
         caption.textContent = destination === 'Segovia' ? 'A SEGOVIA' : destination.toLocaleUpperCase('es');
-        label.append(radio, caption);
+        label.append(radio, icon, caption);
         return label;
       }));
-      updateOperations();
+      updateDestination();
       form.querySelectorAll('[data-exit-help]').forEach(button => {
         button.setAttribute('aria-expanded','false'); document.getElementById(button.dataset.exitHelp).hidden = true;
       });
     }
-    choices.addEventListener('change', () => {
-      updateOperations();
-      details.hidden = !selectedDestination();
-      if (details.hidden) {clearAsset(); return;}
-      validateReturn();
+    choices.addEventListener('change', updateDestination);
+    clearDestination.addEventListener('click', () => {
+      const previous = choices.querySelector('input:checked');
+      if (!previous || saving) return;
+      previous.checked = false;
+      results.hidden = true;
+      updateDestination();
+      previous.focus();
     });
     for (const radio of fields.operation) radio.addEventListener('change', () => validateReturn());
     fields.carrierId.addEventListener('change', () => validateReturn(false));
@@ -177,7 +198,10 @@
       } catch (error) {alert(error.message || 'No fue posible registrar la salida.');}
       finally {form.inert = false; saving = false; validateReturn(false);}
     });
-    return {reset, dirty:() => Boolean(selectedDestination()), saving:() => saving};
+    function dirty() {
+      return Boolean(selectedDestination() || fields.assetSearch.value || fields.carrierSearch.value || fields.notes.value);
+    }
+    return {reset, dirty, saving:() => saving};
   }
   window.SKPlazaMineExits = {mount};
 })();
