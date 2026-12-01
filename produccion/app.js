@@ -663,11 +663,27 @@ function paintDraft(){
  }));
 }
 function availableForConsumption(asset){
- return !/dad[oa](?:\/[oa])? de baja|retirad[oa]|desechad[oa]/.test(norm(asset.estado)+' '+norm(asset.ubicacion));
+ return !consumptionRetirement(asset);
+}
+function consumptionRetirement(asset){
+ const retired=/dad[oa](?:\/[oa])? de baja|retirad[oa]|desechad[oa]/;
+ if(retired.test(norm(asset.estado)))return asset.estado;
+ return retired.test(norm(asset.ubicacion))?'Dado/a de baja':'';
+}
+function pickerValue(value){
+ const text=String(value??'').trim();
+ return /^(?:[.·…—–-]+|no aplica|no registra|desconocid[oa])$/i.test(text)?'':text;
+}
+const machineNumberOrder=new Intl.Collator('es',{numeric:true,sensitivity:'base'});
+function ytCells(row){
+ const identity=window.SKAssetFields.canonical(row);
+ const model=pickerValue(row.modelo)||String(row.clase).replace(/^yt/i,'');
+ return ['YT'+model.replace(/^[\s.\-]*(?:yt[\s.\-]*)?/i,''),
+  pickerValue(identity.numeroClase),pickerValue(window.SKAssetRules.searchSerial(row.serial)),
+  pickerValue(identity.marcaActual)||pickerValue(row.marcaInterna)||pickerValue(row.nuevaMarca)];
 }
 function machinePickerLabel(row){
- const label=labelAsset(row);
- return /^YT$/i.test(row.clase)&&row.modelo?label.replace(/^YT · /i,'YT'):label;
+ return /^yt/i.test(row.clase)?ytCells(row).filter(Boolean).join(' · '):labelAsset(row);
 }
 function machinesForType(){
  return (state.assets||[]).filter(row=>!row.deleted&&norm(row.clase).startsWith(norm(fields.tipoEquipo.value)));
@@ -677,30 +693,45 @@ function selectedMachine(){
 }
 function filterMachines(){
  const machines=machinesForType(),query=window.SKAssetSearch.query(machineOptions.hidden?'':machineSearch.value);
+ const yt=fields.tipoEquipo.value==='YT';
  const hits=query.rows(machines,row=>{
-  const label=machinePickerLabel(row);
-  if(availableForConsumption(row))return [label];
-  const info=[row.estado&&'Estado: '+row.estado,row.ubicacion&&'Ubicación: '+row.ubicacion,'Consumo bloqueado'];
-  return [label,info.filter(Boolean).join(' · ')];
+  const identity=yt?ytCells(row):[labelAsset(row)];
+  const status=consumptionRetirement(row);
+  return [...identity,status,status?row.ubicacion||'':''];
  });
- machineOptions.replaceChildren(...hits.map(({asset,lines,detail})=>{
+ machineOptions.classList.toggle('ytSheet',yt&&hits.length>0);
+ if(yt)hits.sort((a,b)=>{
+  const group=Number(window.SKAssetRules.ownerMine(b.asset)==='sandra k')-Number(window.SKAssetRules.ownerMine(a.asset)==='sandra k');
+  const left=a.lines[1],right=b.lines[1];
+  return group||Number(!left)-Number(!right)||machineNumberOrder.compare(left,right);
+ });
+ const buttons=hits.map(({asset,lines,detail})=>{
   const button=document.createElement('button');
-  button.type='button';button.innerHTML=query.html([lines[0],detail].filter(Boolean).join(' · '));
-  if(lines.length>1){
-   button.disabled=true;
-   const info=document.createElement('small');
-   info.innerHTML=query.html(lines[1]);
-   button.append(info);
-   return button;
+  button.type='button';
+  const status=lines.at(-2);
+  if(yt){
+   button.className='ytSheetRow';
+   button.innerHTML=lines.slice(0,-1).map(value=>'<span>'+query.html(value)+'</span>').join('');
+   button.title=[asset.mina||asset.minaOrigen,detail].filter(Boolean).join(' · ');
+  }else{
+   button.innerHTML=query.html([lines[0],detail,status].filter(Boolean).join(' · '));
   }
+  if(status){button.disabled=true;return button}
   button.setAttribute('aria-pressed',String(String(asset.id)===fields.assetId.value));
   button.onclick=()=>{
-   fields.assetId.value=asset.id;selectedMachineLabel=lines[0];
+   fields.assetId.value=asset.id;selectedMachineLabel=machinePickerLabel(asset);
    machineOptions.querySelector('[aria-pressed="true"]')?.setAttribute('aria-pressed','false');
    button.setAttribute('aria-pressed','true');machineSearch.blur();closeMachine();
   };
   return button;
- }));
+ });
+ if(yt&&buttons.length){
+  const header=document.createElement('div');
+  header.className='ytSheetRow ytSheetHead';
+  header.innerHTML='<span>Equipo</span><span>N.º clase</span><span>Serial</span><span>Marca</span><span>Estado</span>';
+  buttons.unshift(header);
+ }
+ machineOptions.replaceChildren(...buttons);
  if(!machines.length)machineOptions.textContent='No hay equipos disponibles para este tipo.';
  byId('machineSearchEmpty').hidden=machineOptions.hidden||!machines.length||hits.length>0;
 }
