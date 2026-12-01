@@ -43,7 +43,7 @@ function machineCell(row){
  return '<td>'+labels.join(' / ')+'</td>';
 }
 const partOrderFields=['item','name','qty','stock'];
-const fields={date:'Fecha',time:'Registro',item:'# DE ÍTEM',machine:'Máquina',model:'Modelo',inv:'Inventario',name:'Repuesto',qty:'Cantidad',stock:'Saldo actual'};
+const fields={date:'Fecha',time:'Registro',item:'# DE ÍTEM',machine:'Máquina',model:'Modelo',inv:'Inventario',name:'Repuesto',qty:'Cantidad',stock:'Saldo actual',recorder:'Registrado por'};
 function inventoryMismatch(model,inv){
  const key=v=>norm(v).replace(/[^a-z0-9]/g,'');
  let m=key(model),i=key(inv);
@@ -93,7 +93,7 @@ function drawProductionHead(){
   column('machine',(compact?'Equipo':'Máquina')+'<br><small>No. marca actual</small>'),column('inv','Inventario'),
   column('date','Fecha',compact?sortButton('time','Hora registro'):''),
   ...(mode==='detail'&&!compact?[column('time','Hora registro')]:[]),
-  column('item',fields.item),column('name',compact||mode==='daily'?'Nombre del repuesto':'Repuesto'),column('qty',qty)
+  column('item',fields.item),column('name',compact||mode==='daily'?'Nombre del repuesto':'Repuesto'),column('qty',qty),column('recorder',fields.recorder)
  ];
  const markup='<tr>'+columns.join('')+'</tr>';
  if(head.dataset.layout===markup)return;
@@ -163,7 +163,7 @@ function drawOrders(){
  });
  const byPart=production&&mode==='part';
  const available=Object.entries(fields).filter(([key])=>
-  (byPart?partOrderFields.includes(key):key!=='stock')&&!(production&&mode==='daily'&&key==='time')&&!orders.some(order=>order.field===key));
+  (byPart?partOrderFields.includes(key):key!=='stock')&&(production||key!=='recorder')&&!(production&&mode==='daily'&&key==='time')&&!orders.some(order=>order.field===key));
  const sortOptions=available.map(([key,label])=>`<option value="${key}">${label}</option>`).join('');
  const grouping=production&&!byPart?'<optgroup label="Agrupar resultados"><option value="totalByPart">Total por repuesto</option></optgroup>':'';
  document.querySelector('#cqAddField').innerHTML='<option value="">Agregar criterio…</option>'+grouping+
@@ -184,11 +184,12 @@ async function exportConsumption(format){
  const byPart=mode==='part',grouped=mode==='daily',pdf=format==='pdf';
  const production=productionQuery();
  const headers=byPart?['# DE ÍTEM','REPUESTO','CANTIDAD TOTAL',...(production?['SALDO ACTUAL']:[])]:['MÁQUINA - NO. MARCA ACTUAL',...(production?[]:['MODELO']),'INVENTARIO','FECHA',...(grouped?[]:['HORA REGISTRO']),'# DE ÍTEM','REPUESTO',grouped?'CANTIDAD TOTAL':'CANTIDAD'];
+ if(production&&!byPart)headers.push('REGISTRADO POR');
  const values=lastRows.map(row=>{
   const part=[row.item||'',row.name||'',row.qty];
   if(byPart)return production?[...part,row.stock??'—']:part;
   const machine=production?row.equipment.map(machineText).join(' / '):row.machine||'';
-  return [machine,...(production?[]:[row.model||'']),row.inv||'',fmt(row.date),...(grouped?[]:[row.time||'']),...part];
+  return [machine,...(production?[]:[row.model||'']),row.inv||'',fmt(row.date),...(grouped?[]:[row.time||'']),...part,...(production?[row.recorder]:[])];
  });
  const dates=productionDates();
  const [from,to]=['#cqFrom','#cqTo'].map(id=>{
@@ -199,7 +200,7 @@ async function exportConsumption(format){
  const filename=`Consumo_Repuestos_${origin?origin+'_':''}${from}_a_${to}${byPart?'_por_repuesto':grouped?'_agrupado':''}`;
  if(pdf){
   const view=document.querySelector('#cqv2 [data-mode].active').textContent;
-  const widths=byPart?[68,438,150,126]:[173,78,73,...(grouped?[]:[78]),43,grouped?321:243,94];
+  const widths=byPart?[68,438,150,126]:[116,70,68,...(grouped?[]:[78]),43,grouped?245:167,78,162];
   const blob=window.SKConsumptionPdf({title:'Producción · '+view,rangeTitle,headers,widths,values});
   downloadFile(blob,filename+'.pdf');
  }else{
@@ -301,18 +302,26 @@ function controls(){
   orders=[];drawOrders();render();
  };
 }
+function consumptionRecorder(row,byId,byDocument){
+ const name=String(row.registradoPorNombre||'').trim(),document=String(row.registradoPor||'').trim();
+ if(name&&name!==document)return name;
+ const person=(row.registradoPorId&&byId.get(row.registradoPorId))||(document&&byDocument.get(document));
+ return String(person?.nombre||'').trim()||document||name||'Sin dato';
+}
 async function data(){
- const [consumptions,assets]=await Promise.all([all('consumptions'),all('assets')]);
- const byAsset=new Map(assets.map(asset=>[asset.id,asset]));
- const origin=window.SKConsumptionReports?.selectedOrigin();
  const production=productionQuery();
+ const [consumptions,assets,people]=await Promise.all([all('consumptions'),all('assets'),production?all('personal'):[]]);
+ const byAsset=new Map(assets.map(asset=>[asset.id,asset]));
+ const byId=new Map(people.map(person=>[person.id,person]));
+ const byDocument=new Map(people.filter(person=>person.documento).map(person=>[String(person.documento).trim(),person]));
+ const origin=window.SKConsumptionReports?.selectedOrigin();
  return consumptions.filter(row=>!row.deleted&&(!origin||row.origen===origin)).map(row=>{
   const asset=byAsset.get(row.assetId);
   const inv=origin||(compactDetail()&&row.origen)||invKey(row,byAsset);
   const model=String(asset?.modelo||row.modelo||'').trim(),machine=machineShort(row,byAsset);
   const equipment=production?[productionMachine(row,asset,model,machine)]:null;
   return {date:dayOf(row,!production),time:window.SKMovementTime.recordHour(row,!production),inv,model,machine,equipment,partId:row.partId,criterionId:row.itemId,item:row.noItem||'—',
-   name:row.nombreRepuesto||'',qty:Number(row.cantidad)||0,external:external(asset),mine:mineOf(asset),inventoryMismatch:inventoryMismatch(model,inv)};
+   recorder:production?consumptionRecorder(row,byId,byDocument):'',name:row.nombreRepuesto||'',qty:Number(row.cantidad)||0,external:external(asset),mine:mineOf(asset),inventoryMismatch:inventoryMismatch(model,inv)};
  });
 }
 function totalsByPart(rows,parts,production,readStock,includeAll=false){
@@ -369,10 +378,11 @@ async function render(){if(!db||!document.querySelector('#cqv2'))return;const se
    const key=JSON.stringify([row.date,norm(row.model),norm(row.inv),norm(row.item==='—'?'':row.item),norm(row.name)]);
    let group=groups.get(key);
    if(!group){
-    group={...row,name:row.name||'Sin nombre',qty:0,time:'',marks:new Set(),models:new Set(),inventories:new Set(),mines:new Set(),equipmentByName:new Map()};
+    group={...row,name:row.name||'Sin nombre',qty:0,time:'',marks:new Set(),models:new Set(),inventories:new Set(),mines:new Set(),recorders:new Set(),equipmentByName:new Map()};
     groups.set(key,group);
    }
    group.qty+=row.qty;
+   if(production)group.recorders.add(row.recorder);
    group.inventoryMismatch||=row.inventoryMismatch;
    group.external||=row.external;
    if(row.machine)group.marks.add(row.machine);
@@ -383,13 +393,14 @@ async function render(){if(!db||!document.querySelector('#cqv2'))return;const se
   }
   const compare=(a,b)=>a.localeCompare(b,'es',{numeric:true});
   rows=sortRows([...groups.values()].map(group=>({...group,
+   recorder:[...group.recorders].sort(compare).join(' / '),
    model:[...group.models].sort(compare).join(' / '),machine:[...group.marks].sort(compare).join('-'),
    inv:[...group.inventories].sort(compare).join(' / '),mine:[...group.mines].join(' / '),
    equipment:production?[...group.equipmentByName.values()].sort((a,b)=>compare(machineText(a),machineText(b))):null
   })));
   lastRows=rows;
   if(!production)document.querySelector('#cqHead').innerHTML=`<tr><th>Máquina<br><small>No. marca actual</small></th>${modelHeading}<th>Inventario</th><th>Fecha</th><th># DE ÍTEM</th><th>Nombre del repuesto</th><th>Cantidad total</th></tr>`;
-  document.querySelector('#cqRows').innerHTML=rows.map(x=>`<tr class="${x.external?'consumptionExternal':''}" title="${x.external?`Equipo externo · ${esc(x.mine)}`:''}">${machineCell(x)}${production?'':`<td>${esc(x.model||'—')}</td>`}${inventoryCell(x)}<td>${fmt(x.date)}</td><td>${esc(x.item)}</td><td>${esc(x.name)}</td><td><b>${x.qty}</b></td></tr>`).join('')||`<tr><td colspan="${production?6:7}">No hay consumos para este período.</td></tr>`;
+  document.querySelector('#cqRows').innerHTML=rows.map(x=>`<tr class="${x.external?'consumptionExternal':''}" title="${x.external?`Equipo externo · ${esc(x.mine)}`:''}">${machineCell(x)}${production?'':`<td>${esc(x.model||'—')}</td>`}${inventoryCell(x)}<td>${fmt(x.date)}</td><td>${esc(x.item)}</td><td>${esc(x.name)}</td><td><b>${x.qty}</b></td>${production?`<td>${esc(x.recorder)}</td>`: ''}</tr>`).join('')||`<tr><td colspan="7">No hay consumos para este período.</td></tr>`;
  }else if(mode==='part'){
   const parts=origin?window.SKSpareCatalog.filter(catalog,origin.replace(/\d+$/,''),origin):[];
   const readStock=production?part=>currentProductionStock(part,origin):null;
@@ -400,7 +411,7 @@ async function render(){if(!db||!document.querySelector('#cqv2'))return;const se
   document.querySelector('#cqRows').innerHTML=rows.map(x=>`<tr><td>${esc(x.item)}</td><td>${production?`<strong class="spareName">${esc(x.name)}</strong>${x.application?` <span class="spareUse">${esc(x.application)}</span>`:''}`:esc(x.name)}</td><td><b>${x.qty}</b></td>${production?`<td>${esc(x.stock??'—')}</td>`:''}</tr>`).join('')||`<tr><td colspan="${production?4:3}">No hay consumos para este período.</td></tr>`;
  }else{rows=sortRows(rows);lastRows=rows;const compact=compactDetail();
   if(!production)document.querySelector('#cqHead').innerHTML=`<tr><th>Máquina<br><small>No. marca actual</small></th>${modelHeading}<th>Inventario</th><th>Fecha</th><th>Hora registro</th><th># DE ÍTEM</th><th>Repuesto</th><th>Cantidad</th></tr>`;
-  document.querySelector('#cqRows').innerHTML=rows.map(x=>`<tr class="${x.external?'consumptionExternal':''}" title="${x.external?`Equipo externo · ${esc(x.mine)}`:''}">${machineCell(x)}${production?'':`<td>${esc(x.model||'—')}</td>`}${inventoryCell(x)}<td>${compact?fmt(x.date).replace(/\b0(?=\d)/g,'')+'<br><small>'+esc(x.time||'—')+'</small>':fmt(x.date)}</td>${compact?'':`<td>${esc(x.time||'—')}</td>`}<td>${esc(x.item)}</td><td>${esc(x.name)}</td><td>${x.qty}</td></tr>`).join('')||`<tr><td colspan="${compact?6:production?7:8}">No hay movimientos para este período.</td></tr>`}
+  document.querySelector('#cqRows').innerHTML=rows.map(x=>`<tr class="${x.external?'consumptionExternal':''}" title="${x.external?`Equipo externo · ${esc(x.mine)}`:''}">${machineCell(x)}${production?'':`<td>${esc(x.model||'—')}</td>`}${inventoryCell(x)}<td>${compact?fmt(x.date).replace(/\b0(?=\d)/g,'')+'<br><small>'+esc(x.time||'—')+'</small>':fmt(x.date)}</td>${compact?'':`<td>${esc(x.time||'—')}</td>`}<td>${esc(x.item)}</td><td>${esc(x.name)}</td><td>${x.qty}</td>${production?`<td>${esc(x.recorder)}</td>`: ''}</tr>`).join('')||`<tr><td colspan="${compact?7:8}">No hay movimientos para este período.</td></tr>`}
  if(production)drawProductionHead();
  const count=`${rows.length} resultado${rows.length===1?'':'s'}`;
  document.querySelector('#cqInfo').textContent=production?count:`${count} · orden: ${orders.length?orders.map((o,i)=>`${i+1}. ${fields[o.field]} ${o.dir==='asc'?'↑':'↓'}`).join(' → '):'sin filtros de orden'}.`;
