@@ -858,6 +858,7 @@ function matchesItemSearch(text,number,query){
     $('#plazaBreadcrumb').textContent=['Inicio',...(['register','query'].includes(parent)?[parent==='register'?'Hacer registros':'Hacer consultas']:parent==='contacts'?['Hacer consultas','Personal']:parent==='warehouses'?['Hacer registros','Traslado a bodegas']:[]),titles[navigationRoute]||'',navigationRoute==='stockQuery'&&stockGroup?window.SKSpareGroups.groupName(stockGroup):''].filter(Boolean).join(' / ');
   }
   function goBackPlaza(){
+    if(!$('#plazaRegisterMenu').hidden){closeRegisterMenu();return}
     const cancelAsset=$('.view.active form[data-asset-step="search"] .assetSearchBar button');
     if(cancelAsset){cancelAsset.click();return}
     if(currentView==='stockQuery'&&stockGroup){changeStockGroup('');return}
@@ -868,22 +869,26 @@ function matchesItemSearch(text,number,query){
     if(parent==='register')window.openPlazaRegisterMenu();else if(parent==='query')window.openPlazaQueryMenu();else showView(parent);
   }
   function setupSessionHeader(){const welcome=document.querySelector('.welcome'),logout=$('#logoutBtn'),home=$('#home');if(welcome&&home&&!home.contains(welcome))home.append(welcome);if(welcome)welcome.style.display='flex';logout.textContent='Cerrar sesión';logout.hidden=true;$('#plazaHeaderHome').addEventListener('click',discardAndGoHome);const bar=document.createElement('div');bar.id='plazaNavigation';bar.hidden=true;bar.innerHTML='<button type="button" id="plazaBack" aria-label="Volver a la pantalla anterior" title="Volver"><svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true" focusable="false"><path fill="currentColor" d="M10 5 2 12l8 7v-5h3c4.2 0 7 1.8 9 5-.8-6.5-4-10-9-10h-3V5Z"/></svg></button><span id="plazaBreadcrumb"></span>';$('nav').after(bar);$('#plazaBack').addEventListener('click',goBackPlaza)}
+  function closeRegisterMenu(view='home'){
+    $('#plazaRegisterMenu').hidden=true;
+    $('#plazaNavigation').prepend($('#plazaBack'));
+    if(view==='home')$('#home [data-home-view="income"]').focus({preventScroll:true});
+    else showView(view);
+  }
   function setupRegisterMenu(){
     const overlay=$('#plazaRegisterMenu');
     overlay.addEventListener('click',event=>{
       const button=event.target.closest('[data-register-view]');
-      if(button){
-        overlay.hidden=true;
-        showView(button.dataset.registerView);
-      }else if(event.target===overlay||event.target.closest('[data-close-register]')){
-        overlay.hidden=true;
-      }
+      if(button)closeRegisterMenu(button.dataset.registerView);
+      else if(event.target===overlay)closeRegisterMenu();
     });
     window.openPlazaRegisterMenu=()=>{
       if(!requireShiftAtHome())return;
       showView('home');
+      overlay.append($('#plazaBack'));
       overlay.hidden=false;
       overlay.querySelector('.registerMenu').scrollTop=0;
+      overlay.querySelector('[data-register-view="income"]').focus({preventScroll:true});
     };
   }
   function movementDate(row){const date=new Date(row.createdAt||row.updatedAt||0);return Number.isNaN(date.getTime())?null:date}

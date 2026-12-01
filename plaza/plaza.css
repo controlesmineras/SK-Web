@@ -60,9 +60,16 @@
 #plazaRegisterMenu .exitWithInfo{position:relative;display:block}
 #plazaRegisterMenu .exitWithInfo [data-register-view]{padding-inline:3rem}
 #plazaRegisterMenu .exitWithInfo .exitInfo{position:absolute;right:.25rem;top:50%;transform:translateY(-50%)}
-#plazaRegisterMenu [data-close-register]{border:2px solid #0e3047}
-#plazaRegisterMenu :is([data-register-view],[data-close-register]):focus-visible{outline:3px solid #396687;outline-offset:3px}
-#plazaRegisterMenu .registerMenu{max-height:calc(100vh - 36px);max-height:calc(100dvh - 36px);overflow:auto}
+#plazaRegisterMenu [data-register-view]:focus-visible{outline:3px solid #396687;outline-offset:3px}
+#plazaRegisterMenu{
+  --back-space:calc(60px + max(16px,env(safe-area-inset-bottom,0px)));
+  padding-bottom:var(--back-space);
+}
+#plazaRegisterMenu .registerMenu{
+  max-height:calc(100vh - 18px - var(--back-space));
+  max-height:calc(100dvh - 18px - var(--back-space));
+  overflow:auto;
+}
 #assetReturnSyncError{color:#963c12;background:#fff3e6;padding:12px;border-radius:9px}
 @media(max-width:520px){.assetReturnFilters{grid-template-columns:1fr}#assetReturnForm .deliveryFormActions{grid-template-columns:1fr}}
 
