@@ -347,3 +347,33 @@ test('ambas bodegas cuentan fichas disponibles y bloquean ajustes manuales de ac
  assert.match((await h.ctx.all('inventoryQuantityAdjustments'))[0].syncError,/activo fijo/);
  assert.equal((await h.ctx.all('inventoryStock'))[0].quantity,91);
 });
+
+test('crear clase abre el criterio en borrador y solo lo registra al guardar las reglas',async()=>{
+ const h=await harness(),views=[];
+ h.ctx.window.SKAdminAuth={isAdmin:()=>true};
+ h.ctx.window.SKAdminNav={go:async view=>views.push(view)};
+ await h.api.openNewClass('  Cámara   térmica  ');
+ assert.deepEqual(views,['inventoryItems']);
+ assert.equal(h.form.elements.name.value,'Cámara térmica');
+ assert.equal(h.form.elements.isFixedAsset.checked,true);
+ assert.equal(h.form.elements.isYtSpare.checked,false);
+ assert.equal(h.button.textContent,'Guardar criterio');
+ assert.deepEqual(await h.rows(),[]);
+ h.node('#inventoryItemCancel').handlers.click();
+ assert.equal(h.form.elements.name.value,'');
+ assert.equal(h.form.elements.isFixedAsset.disabled,false);
+ assert.deepEqual(await h.rows(),[]);
+ await h.api.openNewClass('Cámara térmica');
+ h.form.elements.usesSerial.checked=true;
+ h.form.elements.usesModel.checked=true;
+ h.form.elements.allowLoan.checked=true;
+ await Promise.all([h.save(),h.save()]);
+ const rows=await h.rows();
+ assert.equal(rows.length,1);
+ const item=rows[0].row;
+ assert.equal(item.name,'Cámara térmica');
+ assert.equal(item.unit,'Unidad');
+ for(const key of ['isFixedAsset','usesSerial','usesModel','allowLoan'])assert.equal(item[key],true,key);
+ assert.equal(item.syncState,'pending');
+ assert.equal(h.events.filter(event=>event==='skweb-inventory-refresh').length,1);
+});
