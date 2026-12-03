@@ -37,7 +37,20 @@ function setAssetMode(editing){
   else if(Object.prototype.hasOwnProperty.call(control.dataset,'assetPermissionDisabled')){control.disabled=control.dataset.assetPermissionDisabled==='true';delete control.dataset.assetPermissionDisabled;}
  }
  const remove=document.querySelector('#assetDeleteBtn');if(remove){remove.hidden=!editing||!window.SKAdminAuth?.canManageAssets?.();remove.disabled=assetSaving;}
- const b=document.querySelector('#assetSaveBtn');if(b){b.textContent=readOnly?'SOLO CONSULTA':editing?'Guardar cambios':'Registrar activo';b.disabled=readOnly||assetSaving||!!form?.dataset.assetLoading;}
+ const saveButton=document.querySelector('#assetSaveBtn');
+ if(saveButton){
+  saveButton.textContent=readOnly?'SOLO CONSULTA':editing?'Guardar cambios':'Registrar activo';
+  saveButton.disabled=readOnly||assetSaving||!!form?.dataset.assetLoading;
+ }
+ const actions=remove?.parentElement;
+ if(actions&&saveButton){
+  const first=remove.hidden?saveButton:remove;
+  const last=remove.hidden?remove:saveButton;
+  if(actions.firstElementChild!==first){
+   actions.prepend(first);
+   actions.append(last);
+  }
+ }
  if(form?.elements.estadoVisor&&!form.elements.estadoVisor.disabled)form.elements.estadoVisor.disabled=editing;
  if(form){const criterion=criteriaByClass.get(norm(form.elements.clase?.value));updateArrivalDate(form,readOnly);updateSerialFields(form,criterion,readOnly);updatePreviousMarkFields(form,readOnly);window.SKAssetAccessories?.configure(form,criterion,readOnly);}
  window.SKAssetMarking?.refreshRequestButton?.().catch(console.error);
