@@ -50,7 +50,8 @@ async function refreshActas(){
    group.label=year||'Sin año';
    groups.set(year,group);
   }
-  const option=new Option(window.SKActasAdmin.actaLabel(row)+' · '+(row.fecha||'Sin fecha')+' · '+(row.motivo||row.area||''),row.id);
+  const date=window.SKDateCalendar.displayDate(row.fecha)||'Sin fecha';
+  const option=new Option(window.SKActasAdmin.actaLabel(row)+' · '+date+' · '+(row.motivo||row.area||''),row.id);
   option.dataset.preview=actaHTML({actaId:row.id},row);
   groups.get(year).append(option);
  }
