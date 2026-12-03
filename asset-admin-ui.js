@@ -81,37 +81,6 @@ async function activeClassCriteria(){
   .filter(item=>!item.deleted&&item.active!==false&&item.isFixedAsset&&item.name)
   .sort((a,b)=>a.name.localeCompare(b.name,'es',{numeric:true,sensitivity:'base'}));
 }
-async function addClass(name){
- if(!window.SKAdminAuth?.isAdmin())throw new Error('Solo el administrador puede agregar clases.');
- window.SKAdminAuth.requireActive?.();
- name=txt(name).replace(/\s+/g,' ');
- if(!name)throw new Error('Escribe el nombre de la clase.');
- const key=classKey(name);
- await new Promise((resolve,reject)=>{
-  const tx=db.transaction('inventoryCriteria','readwrite'),table=tx.objectStore('inventoryCriteria');
-  let failure;
-  const read=table.getAll();
-  read.onsuccess=()=>{
-   const match=read.result.find(row=>{
-    if(row.deleted||row.active===false)return false;
-    const names=[criterionName(row),...criterionAliases(row)];
-    if(row.isYtSpare)names.push(window.SKSpareGroups?.recordName(row));
-    return names.some(value=>classKey(value)===key);
-   });
-   if(match){
-    failure=new Error('Ese nombre ya está registrado en Criterios de inventario como nombre o alias de «'+criterionName(match)+'».');
-    tx.abort();return;
-   }
-   table.add({...mark(),name,unit:'Unidad',active:true,deleted:false,isFixedAsset:true,
-    allowAssignment:true,allowTransfer:true,allowRemission:true,allowLoan:false});
-  };
-  tx.oncomplete=resolve;
-  tx.onabort=()=>reject(failure||tx.error||new Error('No se pudo guardar la clase.'));
- });
- window.dispatchEvent(new Event('skweb-local-change'));
- window.dispatchEvent(new Event('skweb-inventory-refresh'));
- window.skSyncApi?.schedule?.(300);
-}
 async function refreshClassOptions(){if(typeof db==='undefined'||!db||typeof all!=='function')return;const version=++classRefreshVersion,rows=await activeClassCriteria();if(version!==classRefreshVersion)return;criteriaByClass=new Map(rows.map(item=>[norm(item.name),item]));const list=document.querySelector('#assetClassOptions');if(list)list.replaceChildren(...rows.map(item=>{const option=document.createElement('option');option.value=item.name;return option}));if(criteriaByClass.has(norm(document.querySelector('#assetClass')?.value)))updateAssetFields();document.querySelector('#assetClass')?._refreshClassSearch?.()}
 function initClassPicker(){
  const input=document.querySelector('#assetClass');if(!input||document.querySelector('#assetClassSuggestions'))return;
@@ -311,7 +280,7 @@ async function hydrateEdit(){
  setAssetMode(true);showLatestSummary(a);
  window.SKAssetHistoryUI.show('asset',stored,projection.events,actas);
 }
-window.SKAssetAdminUI={hydrateEdit,activeClassCriteria,addClass};
+window.SKAssetAdminUI={hydrateEdit,activeClassCriteria};
 
 function duplicateAsset(rows,asset,editing){
  const rules=window.SKAssetRules,old=editing?rows.find(row=>row.id===asset.id):null;

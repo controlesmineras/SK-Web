@@ -24,32 +24,32 @@ test('la clase del catálogo queda disponible para registrar activos y sincroniz
   table.add({id:'viejo',CI_ELEMENTO:'Bomba',CI_ES_A_FIJO:'Sí'});
   table.add({id:'comun',name:'Tornillo',secondaryName:'Perno'});
   table.add({id:'retirado',name:'Archivado',isFixedAsset:true,active:false});
-  const events=[],schedules=[];
+  const events=[];
   let admin=true;
   const window={
     SKAdminAuth:{isAdmin:()=>admin},
-    skSyncApi:{schedule:delay=>schedules.push(delay)},
     addEventListener(){},dispatchEvent:event=>events.push(event.type)
   };
   const document={querySelector:()=>null};
-  const mark=()=>({id:randomUUID(),createdAt:'2026-12-03',updatedAt:'2026-12-03',syncState:'pending'});
-  const script=readFileSync(join(__dirname,'../asset-admin-ui.js'),'utf8');
-  vm.runInNewContext(script,{window,document,all,db,mark,Event});
-  const catalog=window.SKAssetAdminUI;
-  const attempts=await Promise.allSettled([catalog.addClass('  Cámara   térmica '),catalog.addClass('CAMARA TERMICA')]);
+  const ctx=vm.createContext({window,document,all,db,Event});
+  const readScript=file=>readFileSync(join(__dirname,'..',file),'utf8');
+  vm.runInContext(readScript('asset-admin-ui.js'),ctx);
+  vm.runInContext(readScript('inventory-admin.js').replace('window.SKInventoryAdmin={mount','window.SKInventoryAdmin={saveClassCriterion,mount'),ctx);
+  const inventory=window.SKInventoryAdmin,catalog=window.SKAssetAdminUI;
+  const item=name=>({id:randomUUID(),name,unit:'Unidad',isFixedAsset:true,usesSerial:true,syncState:'pending'});
+  const attempts=await Promise.allSettled([inventory.saveClassCriterion(item('Cámara térmica')),inventory.saveClassCriterion(item('CAMARA TERMICA'))]);
   assert.deepEqual(attempts.map(result=>result.status),['fulfilled','rejected']);
-  assert.match(attempts[1].reason.message,/ya está registrado/);
-  await assert.rejects(catalog.addClass(' perno '),/Tornillo/);
-  await assert.rejects(catalog.addClass('  '),/nombre/);
+  assert.match(attempts[1].reason.message,/ya está utilizado/);
+  await assert.rejects(inventory.openNewClass(' perno '),/Tornillo/);
+  await assert.rejects(inventory.saveClassCriterion({...item('Equipo'),secondaryName:'Perno'}),/Tornillo/);
+  await assert.rejects(inventory.openNewClass('  '),/nombre/);
   admin=false;
-  await assert.rejects(catalog.addClass('Nueva clase'),/administrador/);
+  await assert.rejects(inventory.openNewClass('Nueva clase'),/administrador/);
+  await assert.rejects(inventory.saveClassCriterion(item('Nueva clase')),/administrador/);
   const classes=Array.from(await catalog.activeClassCriteria());
   assert.deepEqual(classes.map(row=>row.name),['Bomba','Cámara térmica']);
-  const added=classes[1];
-  assert.equal(added.unit,'Unidad');
-  assert.equal(added.isFixedAsset,true);
-  assert.equal(added.syncState,'pending');
-  assert.deepEqual(events,['skweb-local-change','skweb-inventory-refresh']);
-  assert.equal(schedules.length,1);
+  assert.equal(classes[1].usesSerial,true);
+  assert.equal(classes[1].syncState,'pending');
+  assert.deepEqual(events,['skweb-local-change']);
   db.close();
 });

@@ -188,9 +188,9 @@ function mountAdmin(){
       addCargo.hidden=true;status.textContent='';
       const isClass=group.value==='asset.class';
       section.querySelector('#catalogValueLabel').textContent=isClass?'NUEVA CLASE':'NUEVA OPCIÓN';
-      addForm.querySelector('button').textContent=isClass?'AGREGAR CLASE':'AGREGAR OPCIÓN';
+      addForm.querySelector('button').textContent=isClass?'CONTINUAR A CRITERIOS':'AGREGAR OPCIÓN';
       if(isClass){
-        hint.textContent='Agrega una clase para usarla al registrar activos fijos. Puedes ajustar sus reglas en Criterios de inventario.';
+        hint.textContent='Escribe el nombre de la clase y continúa a Criterios de inventario para configurarla y guardarla.';
         drawClasses();return;
       }
       list.innerHTML=!fieldSelected?'':values(group.value).map(value=>`<div class="catalogOption"><span>${esc(value)}</span><div class="catalogOptionActions">${group.value==='acta.motive'?`<button type="button" data-edit-option="${esc(value)}">EDITAR</button>`:''}<button type="button" data-remove-option="${esc(value)}">RETIRAR</button></div></div>`).join('')||'<p class="hint">Este campo no tiene opciones activas.</p>';
@@ -230,11 +230,10 @@ function mountAdmin(){
     if(!value||!key||form.inert)return;
     form.inert=true;
     try{
-      if(key==='asset.class')await window.SKAssetAdminUI.addClass(value);
+      if(key==='asset.class')await window.SKInventoryAdmin.openNewClass(value);
       else await changeOption(key,null,value);
       if(group.value===key&&clean(form.elements.value.value)===value)form.reset();
       draw();
-      if(key==='asset.class'&&group.value===key)status.textContent=`Clase «${value}» guardada en este dispositivo.`;
     }catch(error){alert(error.message)}finally{form.inert=false}
   });
   list.addEventListener('click',async event=>{
