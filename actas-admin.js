@@ -351,7 +351,7 @@ function mount(){
   section.querySelector('#actaList').addEventListener('click',event=>{const row=event.target.closest('[data-acta-id]');if(row)edit(row.dataset.actaId)});
   reset();render();
 }
-window.SKActasAdmin={render,reset,edit,yearOf,compareActas,rows,isActiveDocument,actaLabel};
+window.SKActasAdmin={render,reset,edit,yearOf,compareActas,rows,isActiveDocument,actaLabel,documentUrl};
 window.addEventListener('skweb-options-applied',()=>{
   const form=document.getElementById('actaForm');
   if(form)refreshMotives(form);

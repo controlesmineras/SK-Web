@@ -11,7 +11,8 @@
   {key:'label',title:'Clase',width:22},{key:'model',title:'Modelo',width:18},
   {key:'number',title:'#',width:8},{key:'serial',title:'Serial',width:19},
   {key:'mark',title:'Marca',width:12},{key:'mine',title:'Mina propietaria',width:20},
-  {key:'state',title:'Estado',width:19},{key:'location',title:'Ubicación',width:25}
+  {key:'state',title:'Estado',width:19},{key:'location',title:'Ubicación',width:25},
+  {key:'acta',title:'Enlace',width:25}
  ];
  let shownColumns=columns;
  const sortCriteria=[];
@@ -83,6 +84,7 @@
    window.SKDownloadTableExcel([shownColumns.map(col=>col.title),...values],filename,false,'Activos',shownColumns.map(col=>col.width));
   });
   find('assetQueryList').addEventListener('click',event=>{
+   if(event.target.closest('a[href]'))return;
    const row=event.target.closest('tr[data-query-asset-id]');if(!row)return;
    selectedId=row.dataset.queryAssetId; showSelection();
    find('assetQueryTitle')?.focus();
@@ -167,18 +169,38 @@
   void showHistory(host.querySelector('#assetQueryHistory'),a,projection.events);
  }
 
+ async function readActas(ids){
+  const keys=[...new Set(ids.filter(Boolean))];
+  if(!keys.length)return [];
+  const store=db.transaction('actas').objectStore('actas');
+  return (await Promise.all(keys.map(id=>idbResult(store.get(id))))).filter(Boolean);
+ }
+
  async function showHistory(host,asset,events){
-  const ids=[...new Set(events.map(entry=>entry.raw.actaId).filter(Boolean))];
+  const ids=events.map(entry=>entry.raw.actaId).filter(Boolean);
   let documents=[];
   if(ids.length){
    host.textContent='Cargando historial…';
    try{
-    const store=db.transaction('actas').objectStore('actas');
-    documents=(await Promise.all(ids.map(id=>idbResult(store.get(id))))).filter(Boolean);
+    documents=await readActas(ids);
    }catch(error){console.error('Lectura de actas del activo:',error)}
    if(!host.isConnected)return;
   }
   window.SKAssetHistoryUI.show(host,asset,events,documents);
+ }
+
+ function retirementSource({asset,events}){
+  const history=window.SKAssetHistory;
+  if(!history.isRetiredState(asset.estado))return null;
+  const isNotice=entry=>entry.kind==='novelty'&&!entry.reversed&&
+   (history.isRetirementNotice(entry.title)||(history.isRetiredState(entry.state)&&(entry.raw.actaId||entry.raw.actaEnlace)));
+  const current=asset.currentNoveltyId&&events.find(entry=>entry.raw.id===asset.currentNoveltyId&&isNotice(entry));
+  return (current||events.find(isNotice))?.raw||asset;
+ }
+
+ function retirementUrl(source,document){
+  if(document&&(!window.SKActasAdmin.isActiveDocument(document,'ACTA')||document.documentStatus==='not_created'))return '';
+  return window.SKActasAdmin.documentUrl(document?document.enlace:source.actaEnlace);
  }
 
   function describe(projection) {
@@ -207,6 +229,7 @@
     const external=!window.SKAssetOwnership.isSK(asset);
     const searchText=[...Object.values({...values,serial:window.SKAssetRules.searchSerial(asset.serial)}),origin,window.SKAssetOwnership.label(asset),external?'externo externa externos externas transitorio':''].join(' ');
     const searchIndex=window.SKAssetSearch.indexText(asset,searchText);
+    values.acta='';
     return {asset,key,clase,values,searchIndex,external,projection};
   }
 
@@ -314,6 +337,11 @@
    const link='<button type="button" class="assetQueryLink" aria-controls="assetQueryDetail" aria-label="'+esc(title)+'">'+highlight(values.label||'Sin clase')+'</button>';
    return '<tr data-query-asset-id="'+esc(asset.id)+'"'+(external?' class="external" title="Activo externo"':'')+'><td>'+link+'</td>'+
      shownColumns.slice(1).map(col=>{
+      if(col.key==='acta'){
+       if(!values.acta)return '<td>'+(window.SKAssetHistory.isRetiredState(values.state)?'Sin enlace':'—')+'</td>';
+       const label='Ver acta de baja de '+[values.label,values.number].filter(Boolean).join(' #');
+       return '<td><a class="assetQueryLink" href="'+esc(values.acta)+'" target="_blank" rel="noopener noreferrer" aria-label="'+esc(label)+'">Ver acta</a></td>';
+      }
       const badge=external&&col.key==='mine'?' <span class="externalBadge">'+highlight('EXTERNO')+'</span>':'';
       return '<td>'+highlight(values[col.key]||'—')+badge+'</td>';
      }).join('')+'</tr>';
@@ -329,6 +357,13 @@
   const list=assets.filter(asset=>!asset.deleted).map(asset=>describe(project(asset))).sort((a,b)=>
    collator.compare(a.clase,b.clase)||collator.compare(a.values.number,b.values.number)||
    collator.compare(clean(a.asset.modelo),clean(b.asset.modelo))||collator.compare(a.values.serial,b.values.serial));
+  const linked=[];
+  for(const row of list){
+   const source=retirementSource(row.projection);
+   if(source?.actaId||source?.actaEnlace)linked.push({row,source});
+  }
+  const documents=new Map((await readActas(linked.map(({source})=>source.actaId))).map(doc=>[doc.id,doc]));
+  for(const {row,source} of linked)row.values.acta=retirementUrl(source,documents.get(source.actaId));
   return {list,personal:history.personal};
  }
 
