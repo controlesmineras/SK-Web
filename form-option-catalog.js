@@ -188,7 +188,7 @@ function mountAdmin(){
       addCargo.hidden=true;status.textContent='';
       const isClass=group.value==='asset.class';
       section.querySelector('#catalogValueLabel').textContent=isClass?'NUEVA CLASE':'NUEVA OPCIÓN';
-      addForm.querySelector('button').textContent=isClass?'CONTINUAR A CRITERIOS':'AGREGAR OPCIÓN';
+      addForm.querySelector('button').textContent=isClass?'AGREGAR CLASE':'AGREGAR OPCIÓN';
       if(isClass){
         hint.textContent='Escribe el nombre de la clase y continúa a Criterios de inventario para configurarla y guardarla.';
         drawClasses();return;
