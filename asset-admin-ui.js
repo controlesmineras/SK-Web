@@ -76,7 +76,43 @@ function suggestedMark(f){return norm(f.elements.clase?.value)==='yt'&&norm(f.el
 function applySuggestedMark(){const f=document.querySelector('#assetForm');if(!f?.elements.nuevaMarca)return;const i=f.elements.nuevaMarca,p=suggestedMark(f);if(p){if(!i.value||i.dataset.autoSuggested==='1'){i.value=p;i.dataset.autoSuggested='1';i.title='Marcación sugerida pendiente de aprobación'}}else if(i.dataset.autoSuggested==='1'){i.value='';delete i.dataset.autoSuggested;i.title=''}}
 function classOptions(){return[...document.querySelectorAll('#assetClassOptions option')].map(o=>txt(o.value)).filter(Boolean)}
 function validClass(value){return classOptions().includes(value)}
-async function refreshClassOptions(){if(typeof db==='undefined'||!db||typeof all!=='function')return;const version=++classRefreshVersion,rows=(await all('inventoryCriteria')).map(normalizedCriterion).filter(item=>!item.deleted&&item.active!==false&&item.isFixedAsset&&item.name).sort((a,b)=>a.name.localeCompare(b.name,'es',{numeric:true,sensitivity:'base'}));if(version!==classRefreshVersion)return;criteriaByClass=new Map(rows.map(item=>[norm(item.name),item]));const list=document.querySelector('#assetClassOptions');if(list)list.replaceChildren(...rows.map(item=>{const option=document.createElement('option');option.value=item.name;return option}));if(criteriaByClass.has(norm(document.querySelector('#assetClass')?.value)))updateAssetFields();document.querySelector('#assetClass')?._refreshClassSearch?.()}
+async function activeClassCriteria(){
+ return (await all('inventoryCriteria')).map(normalizedCriterion)
+  .filter(item=>!item.deleted&&item.active!==false&&item.isFixedAsset&&item.name)
+  .sort((a,b)=>a.name.localeCompare(b.name,'es',{numeric:true,sensitivity:'base'}));
+}
+async function addClass(name){
+ if(!window.SKAdminAuth?.isAdmin())throw new Error('Solo el administrador puede agregar clases.');
+ window.SKAdminAuth.requireActive?.();
+ name=txt(name).replace(/\s+/g,' ');
+ if(!name)throw new Error('Escribe el nombre de la clase.');
+ const key=classKey(name);
+ await new Promise((resolve,reject)=>{
+  const tx=db.transaction('inventoryCriteria','readwrite'),table=tx.objectStore('inventoryCriteria');
+  let failure;
+  const read=table.getAll();
+  read.onsuccess=()=>{
+   const match=read.result.find(row=>{
+    if(row.deleted||row.active===false)return false;
+    const names=[criterionName(row),...criterionAliases(row)];
+    if(row.isYtSpare)names.push(window.SKSpareGroups?.recordName(row));
+    return names.some(value=>classKey(value)===key);
+   });
+   if(match){
+    failure=new Error('Ese nombre ya está registrado en Criterios de inventario como nombre o alias de «'+criterionName(match)+'».');
+    tx.abort();return;
+   }
+   table.add({...mark(),name,unit:'Unidad',active:true,deleted:false,isFixedAsset:true,
+    allowAssignment:true,allowTransfer:true,allowRemission:true,allowLoan:false});
+  };
+  tx.oncomplete=resolve;
+  tx.onabort=()=>reject(failure||tx.error||new Error('No se pudo guardar la clase.'));
+ });
+ window.dispatchEvent(new Event('skweb-local-change'));
+ window.dispatchEvent(new Event('skweb-inventory-refresh'));
+ window.skSyncApi?.schedule?.(300);
+}
+async function refreshClassOptions(){if(typeof db==='undefined'||!db||typeof all!=='function')return;const version=++classRefreshVersion,rows=await activeClassCriteria();if(version!==classRefreshVersion)return;criteriaByClass=new Map(rows.map(item=>[norm(item.name),item]));const list=document.querySelector('#assetClassOptions');if(list)list.replaceChildren(...rows.map(item=>{const option=document.createElement('option');option.value=item.name;return option}));if(criteriaByClass.has(norm(document.querySelector('#assetClass')?.value)))updateAssetFields();document.querySelector('#assetClass')?._refreshClassSearch?.()}
 function initClassPicker(){
  const input=document.querySelector('#assetClass');if(!input||document.querySelector('#assetClassSuggestions'))return;
  input.removeAttribute('list');input.setAttribute('aria-controls','assetClassSuggestions');
@@ -275,7 +311,7 @@ async function hydrateEdit(){
  setAssetMode(true);showLatestSummary(a);
  window.SKAssetHistoryUI.show('asset',stored,projection.events,actas);
 }
-window.SKAssetAdminUI={hydrateEdit};
+window.SKAssetAdminUI={hydrateEdit,activeClassCriteria,addClass};
 
 function duplicateAsset(rows,asset,editing){
  const rules=window.SKAssetRules,old=editing?rows.find(row=>row.id===asset.id):null;
