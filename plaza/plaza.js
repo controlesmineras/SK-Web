@@ -792,6 +792,10 @@ function matchesItemSearch(text,number,query){
           after.forEach((value,index)=>{
             if(index<before.length && value.id!==before[index].id)appendOrUpdate=false;
             if(value===before[index] || (index<before.length && JSON.stringify(value)===JSON.stringify(before[index])))return;
+            if(value.syncState==='pending'){
+              const prior=before[index]?.id===value.id?before[index]:before.find(row=>row.id===value.id);
+              window.SKRecordLimits?.check(value,prior);
+            }
             patches.push({name,id:value.id,index,value});
           });
         }

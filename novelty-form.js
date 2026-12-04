@@ -152,6 +152,7 @@ async function save(event){
     const date=new Date(data.fechaNovedad+'T'+data.horaNovedad+':00-05:00'),meta=mark();
     if(!/^\d{4}-\d{2}-\d{2}$/.test(data.fechaNovedad)||!/^\d{2}:\d{2}$/.test(data.horaNovedad)||!Number.isFinite(date.getTime()))throw new Error('Selecciona la fecha y hora de la novedad.');
     const novelty={...meta,...data,occurredAt:date.toISOString(),fechaLocal:date.toLocaleDateString('es-CO',{timeZone:'America/Bogota'}),horaLocal:date.toLocaleTimeString('es-CO',{timeZone:'America/Bogota'})};
+    window.SKRecordLimits?.check(novelty);
     novelty.datedNovelty=true;
     const author=window.SKAdminAuth?.user?.();
     if(author?.username){novelty.registeredBy=author.username;novelty.registeredByName=author.name||author.username;}
@@ -228,7 +229,8 @@ function installAssetPicker(){
  const summary=document.createElement('div');
  summary.className='novSelectedAsset wideField';summary.hidden=true;
  const selectedLabel=document.createElement('strong');
- summary.append(selectedLabel);
+ const selectedData=document.createElement('span');selectedLabel.textContent='Activo seleccionado';
+ summary.append(selectedLabel,selectedData);
  form.prepend(classField,assetField,results,summary);
  form.setAttribute('data-asset-picker','');
  const style=document.createElement('style');style.textContent=`
@@ -275,7 +277,7 @@ function installAssetPicker(){
   form.toggleAttribute('data-asset-selected',Boolean(asset));
   form.toggleAttribute('data-asset-picker',!asset);
   summary.hidden=!asset;
-  selectedLabel.textContent=asset?'Activo seleccionado · '+label(asset)+(isRetiredState(asset.estado)?' · Dado de baja':''):'';
+  selectedData.textContent=asset?' · '+label(asset)+(isRetiredState(asset.estado)?' · Dado de baja':''):'';
  };
  const choose=asset=>{if(![...select.options].some(option=>option.value===asset.id))select.add(new Option(label(asset),asset.id));select.value=asset.id;classes.value=asset.clase;input.value=label(asset);input.setCustomValidity('');status.textContent='Activo seleccionado.';close();showSelected(asset);select.dispatchEvent(new Event('change',{bubbles:true}))};
  const columns=['Clase','Modelo / fabricante','Marca','N.º de clase / marca','Serial','Mina propietaria','Ubicación','Estado'];

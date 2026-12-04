@@ -38,10 +38,17 @@ async function all(name){
 function countStore(s){return new Promise((ok,no)=>{const r=db.transaction(s).objectStore(s).count();r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}function put(s,o){if(s==='personal'&&!String(o?.id??'').trim())o={...o,id:uuid(),createdAt:o?.createdAt||now(),updatedAt:now(),syncState:'pending'};if(o?.syncState==='pending')window.SKAdminAuth?.requireActive?.();return new Promise((ok,no)=>{
  const affectsProfile=s==='assets'||assetEventStores.includes(s);
  const tx=db.transaction(s==='assets'?assetProfileTables:affectsProfile?[s,assetProfileStore]:s,'readwrite'),table=tx.objectStore(s);let failure=null;
+ // Los datos sincronizados o de semilla se leen íntegros. Solo se validan escrituras locales.
+ function valid(previous){
+  if(o.syncState!=='pending')return true;
+  try{window.SKRecordLimits?.check(o,previous);return true}
+  catch(error){failure=error;tx.abort();return false}
+ }
  if(affectsProfile&&(s==='assets'||o.assetId))tx.objectStore(assetProfileStore).delete(s==='assets'?o.id:o.assetId);
  if(s==='assets'){
   const read=table.getAll();read.onsuccess=()=>{
    const rows=read.result,old=rows.find(row=>row.id===o.id),rules=window.SKAssetRules;
+   if(!valid(old))return;
    if(old?.deleted&&!o.deleted){failure=new Error('Este activo fue eliminado. Sincroniza y revisa el listado.');tx.abort();return;}
    if(o.syncState==='pending'&&String(o.nuevaMarca||'').trim().toUpperCase()!==String(old?.nuevaMarca||'').trim().toUpperCase()){
     failure=new Error('La marca nueva solo puede cambiarla la base central. Usa Solicitar marca nueva o Corregir marca duplicada.');tx.abort();return;
@@ -66,10 +73,11 @@ function countStore(s){return new Promise((ok,no)=>{const r=db.transaction(s).ob
     }else table.put(o);
    }).catch(error=>{failure=error;tx.abort()});
   };
- }else if(s==='personal'&&o.syncState==='pending'){
+ }else if(o.syncState==='pending'){
   const read=table.get(o.id);
   read.onsuccess=()=>{
-   if(read.result?.deleted&&!o.deleted){failure=new Error('Este funcionario ya fue eliminado. Vuelve a consultar Personal.');tx.abort();return;}
+   if(!valid(read.result))return;
+   if(s==='personal'&&read.result?.deleted&&!o.deleted){failure=new Error('Este funcionario ya fue eliminado. Vuelve a consultar Personal.');tx.abort();return;}
    table.put(o);
   };
  }else table.put(o);

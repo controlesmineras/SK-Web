@@ -196,7 +196,7 @@ report.onsubmit=async event=>{
     const previous=editing?.rev;$('save').disabled=true;report.inert=true;
     savingReport=access(common.owner,local=>{
       sessionPolicy.requireActive(s.token);
-      for(const row of rows)FrontStore.save(local,row,previous);
+      for(const row of rows){window.SKRecordLimits?.check(row);FrontStore.save(local,row,previous);}
     });
     const saved=await savingReport;
     if(session!==s)return;state=saved;reset();render();
