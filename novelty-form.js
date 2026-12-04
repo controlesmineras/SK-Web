@@ -286,13 +286,13 @@ function installAssetPicker(){
  const columns=['Clase','Modelo / fabricante','Marca','N.º de clase / marca','Serial','Mina propietaria','Ubicación','Estado'];
  const draw=()=>{
   const matches=filtered(input.value),query=window.SKAssetSearch.query(input.value);
-  results.replaceChildren();
+  const list=document.createDocumentFragment();
   if(matches.length){
    const header=document.createElement('div');header.className='novResultColumns novResultHeader';header.setAttribute('aria-hidden','true');
    for(const title of columns){const cell=document.createElement('span');cell.textContent=title;header.append(cell)}
-   results.append(header);
+   list.append(header);
   }
-  for(const {asset,content,external} of matches.slice(0,30)){
+  for(const {asset,content,external} of matches){
    const button=document.createElement('button');button.type='button';
    const rules=window.SKAssetRules,fields=window.SKAssetFields?.canonical(asset);
    const column=rules.isColumn(asset),equipment=column||/^yt(?:\b|\d)/i.test(norm(asset.clase));
@@ -308,8 +308,9 @@ function installAssetPicker(){
     values.map((value,index)=>'<span><span class="novResultA11y">'+columns[index]+': </span>'+query.html(value&&norm(value)!=='no aplica'?value:'—')+'</span>').join('')+
     (detail?'<small class="novResultDetail">'+query.html(detail)+'</small>':'')+'</span>';
    button.classList.toggle('novRetired',isRetiredState(asset.estado));
-   button.addEventListener('click',()=>choose(asset));results.append(button);
+   button.addEventListener('click',()=>choose(asset));list.append(button);
   }
+  results.replaceChildren(list);
   status.textContent=matches.length?matches.length+' activos encontrados. Selecciona uno.':'No hay coincidencias. Revisa la clase, el serial o la marca.';
   results.hidden=false;input.setAttribute('aria-expanded','true');
  };
