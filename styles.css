@@ -496,7 +496,7 @@ body:has(.adminHomeMenuOverlay) > #adminBack{display:none}
 #changeAdminAsset {width:auto;min-height:2rem;padding:.22rem .6rem;border:1px solid #7798ad;background:white;color:#173d59}
 @media(min-width:1000px){
   .assetPickerRows .assetListHeader,.assetPickerRows .assetListFields {
-    display:grid;grid-template-columns:1fr 1.05fr .95fr .65fr .56fr .56fr .95fr .92fr 1.35fr 1fr .86fr;
+    display:grid;grid-template-columns:1fr 1.05fr .95fr .65fr .56fr .56fr .95fr .86fr .92fr 1.35fr 1fr;
     gap:.48rem;align-items:start;
   }
   .assetPickerRows .assetListHeader {
@@ -567,3 +567,23 @@ body:has(#novelties.active > #noveltyForm[data-asset-picker],#assets.active #ass
 }
 #noveltyForm .assetPickerRows[hidden],#noveltyForm .assetPickerMeta[hidden],
 #noveltyForm[data-asset-picker]:has(.assetPickerRows:not([hidden])) ~ :is(.sectionHead,#noveltyList,#noveltySaveStatus,#noveltyShowSaved) {display:none}
+
+/* En la tabla de escritorio, Volver cabe en el margen lateral. */
+@media(min-width:1000px){
+  body:has(#assetQuery.active > #assetQueryPicker:not([hidden])) {
+    padding-bottom:env(safe-area-inset-bottom,0px);
+  }
+  body:has(#assetQuery.active > #assetQueryPicker:not([hidden])) > main {
+    flex:1 1 0;min-height:0;margin-block:.35rem;padding-block:.55rem;
+  }
+  #assetQuery.active:has(> #assetQueryPicker:not([hidden])),
+  #assetQuery.active > #assetQueryPicker:not([hidden]) {
+    flex:1 1 auto;min-height:0;
+  }
+  #assetQueryPicker > #assetQueryList {
+    position:relative;flex:1 1 6rem;min-height:6rem;height:auto;
+  }
+  body:has(#assetQuery.active > #assetQueryPicker:not([hidden])) > #adminBack:not([hidden]) {
+    right:max(4px,env(safe-area-inset-right));width:44px;height:44px;min-height:44px;
+  }
+}
