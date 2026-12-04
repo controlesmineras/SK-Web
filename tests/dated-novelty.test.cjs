@@ -17,7 +17,7 @@ function service(extra={}){
  const api=vm.createContext({LockService:{getScriptLock:()=>({waitLock(){},releaseLock(){}})}});
  vm.runInContext(source,api);
  Object.assign(api,{findFile_:()=> 'file',readFile_:()=>copy(cloud),writeFile_:(_,data)=>cloud=copy(data),json_:copy});
- return {get:()=>cloud,sync:(rows,role='owner',assets=[])=>api.adminSyncAuthorized_(copy({novelties:rows,assets}),'',{username:'test',role})};
+ return {get:()=>cloud,edit:(request,role='admin')=>api.adminEditNovelty_(copy(request),{role,username:'editor',name:'Ana'}),sync:(rows,role='owner',assets=[])=>api.adminSyncAuthorized_(copy({novelties:rows,assets}),'',{username:'test',role})};
 }
 test('el navegador y el servicio ejecutan el mismo cálculo de la ficha',()=>{
  const module=read('asset-history.js').split('function createAssetHistory()')[1].split('\nif(typeof module')[0].trim();
@@ -232,7 +232,7 @@ test('la baja fija ubicación y disponibilidad, admite reversión y respeta la f
  s.sync([event('retired','2026-11-16','11:00',{descripcion:'Dado de baja',ubicacion:'Taller',estado:'Operativo/a'})]);
  const current=s.get().assets[0];
  assert.equal(current.ubicacion,'Desechado/a');assert.equal(current.disponibleEntrega,'No');
- s.sync([], 'owner',[{...yt,assetDetailsOnly:true,serial:'SN-nuevo',syncState:'pending',updatedAt:'2026-12-01T10:00:00Z'}]);
+ s.sync([], 'owner',[{...yt,assetDetailsOnly:true,serial:'SN-nuevo',syncState:'pending',updatedAt:new Date(Date.parse(current.updatedAt)+1000).toISOString()}]);
  const edited=s.get().assets[0];assert.equal(edited.serial,'SN-nuevo');assert.equal(edited.currentNoveltyId,'retired');assert.equal(edited.ubicacion,'Desechado/a');assert.equal(edited.disponibleEntrega,'No');
  assert.equal(edited.assetDetailsOnly,undefined);
  s.sync([cancel(s.get().novelties.find(row=>row.id==='retired'))]);
@@ -325,4 +325,64 @@ test('un auxiliar recupera la confirmación perdida de la eliminación y luego e
  await syncDevice(s,device,'assistant');
  assert.equal(s.get().assets[0].currentNoveltyId,next.id);
  assert.deepEqual(history.timeline(s.get()).map(entry=>entry.raw.id),[next.id]);
+});
+
+function correction(row,values,id='edit-1'){
+ return {id:row.id,assetId:row.assetId,baseRevision:row.updatedAt||row.createdAt||'',operationId:id,values};
+}
+test('editar conserva el ID, la autoría y la fecha de captura; valida rol, revisión y reintentos',()=>{
+ const s=service();
+ s.sync([event('original','2026-11-16','12:00',{estado:'Averiado/a',registeredBy:'user-1',registeredByName:'Luis'})]);
+ const original=copy(s.get().novelties[0]);
+ const req=correction(original,{horaNovedad:'12:35',estado:'Operativo/a',observaciones:'Verificado',registeredBy:'otro',assetId:'otro'});
+ assert.throws(()=>s.edit(req,'assistant'),/Administrador/);
+ const first=s.edit(req);
+ assert.equal(first.novelty.registeredBy,'user-1');assert.equal(first.novelty.registeredByName,'Luis');
+ assert.equal(first.novelty.editedBy,'editor');assert.equal(first.novelty.editedByName,'Ana');
+ assert.equal(first.novelty.createdAt,original.createdAt);assert.equal(first.novelty.assetId,yt.id);
+ assert.equal(first.asset.horaNovedad,'12:35');assert.equal(first.asset.estado,'Operativo/a');
+ assert.deepEqual(s.edit(req),first);assert.equal(s.get().novelties.length,1);
+ assert.throws(()=>s.edit({...req,operationId:'stale'}),/cambió/);
+ s.sync([original]);assert.equal(s.get().novelties[0].observaciones,'Verificado');
+ s.sync([cancel(first.novelty)]);assert.equal(s.get().assets[0].fechaNovedad,yt.fechaNovedad);
+ assert.throws(()=>s.edit(req),/disponible/);
+});
+test('corregir una novedad anterior respeta la ficha y el ingreso posteriores',()=>{
+ const s=service();s.sync([event('old','2026-11-16','10:00',{estado:'En reparación'})]);
+ s.sync([event('now','2026-11-17','10:00',{estado:'Operativo/a'})]);const base=copy(s.get().assets[0]);
+ const row=s.get().novelties.find(n=>n.id==='old');
+ s.edit(correction(row,{observaciones:'Acta revisada',estado:'Averiado/a'}));assert.deepEqual(s.get().assets[0],base);
+ s.get().blendingIncomes=[{id:'movement',assetId:yt.id,createdAt:'2026-11-20T15:00:00Z',receivedState:'Operativo/a'}];
+ s.edit(correction(s.get().novelties.find(n=>n.id==='now'),{horaNovedad:'09:00'}));
+ const shown=history.project(s.get().assets[0],s.get());
+ assert.equal(shown.latest.raw.id,'movement');assert.equal(shown.asset.fechaNovedad,'2026-11-20');
+});
+test('mover la última novedad detrás de una anterior restaura la anterior y permite corregir actas',()=>{
+ const docs=[{id:'acta-1',tipo:'ACTA',consecutivo:'1',enlace:'https://example.com/1'},{id:'acta-2',tipo:'ACTA',sinNumero:true,enlace:'https://example.com/2'}];
+ const s=service({actas:docs});
+ s.sync([event('first','2026-11-16','10:00',{estado:'Operativo/a'})]);
+ s.sync([event('last','2026-11-17','11:00',{descripcion:'Dada de baja mediante acta',actaId:'acta-1'})]);
+ const before=s.get().novelties.find(n=>n.id==='last');
+ assert.throws(()=>s.edit(correction(before,{actaId:'ausente'})),/acta/);
+ const fixed=s.edit(correction(before,{actaId:'acta-2'}));
+ assert.equal(fixed.novelty.actaEnlace,docs[1].enlace);assert.equal(fixed.novelty.actaNumero,undefined);
+ assert.equal(fixed.novelty.actaSinNumero,true);assert.equal(fixed.asset.ubicacion,'Desechado/a');
+ const past=s.edit(correction(fixed.novelty,{fechaNovedad:'2026-11-10'},'mover-fecha'));
+ assert.equal(past.novelty.historyOnly,true);assert.equal(past.asset.currentNoveltyId,'first');
+ assert.equal(past.asset.estado,'Operativo/a');
+});
+test('edita una novedad antigua sin atribuirle al editor la creación',()=>{
+ const legacy={id:'legacy',assetId:yt.id,descripcion:'Revisión',createdAt:'2026-11-10T12:00:00Z',notes:'antiguo'};
+ const s=service({novelties:[legacy]});
+ const fixed=s.edit(correction(legacy,{fechaNovedad:'2026-11-10',horaNovedad:'07:00',observaciones:'corregido'}));
+ assert.equal(fixed.novelty.registeredBy,undefined);assert.equal(fixed.novelty.editedBy,'editor');
+ assert.equal(fixed.novelty.notes,undefined);assert.equal(fixed.novelty.observaciones,'corregido');assert.deepEqual(fixed.asset,yt);
+});
+test('al revertir la posterior se recupera el antecedente corregido',()=>{
+ const s=service();s.sync([event('a','2026-11-16','10:00',{estado:'En reparación'})]);
+ s.sync([event('b','2026-11-17','10:00',{estado:'Operativo/a'})]);
+ s.edit(correction(s.get().novelties.find(n=>n.id==='a'),{estado:'Averiado/a'}));
+ assert.equal(s.get().assets[0].estado,'Operativo/a');
+ s.sync([cancel(s.get().novelties.find(n=>n.id==='b'))]);
+ assert.equal(s.get().assets[0].currentNoveltyId,'a');assert.equal(s.get().assets[0].estado,'Averiado/a');
 });

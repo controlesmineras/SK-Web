@@ -45,7 +45,7 @@ const CLOUD_FILE='sk-web-central.json';
 const PLAZA_READ=['warehouseQuantityHistory','personal','assets','inventoryCriteria','inventoryStock','blendingIncomes','blendingDeliveries'];
 const PLAZA_WRITE=['blendingIncomes','blendingDeliveries'];
 function doGet(){return json_({ok:true,service:'SK Web Sync',time:new Date().toISOString()})}
-function doPost(e){try{const q=JSON.parse(e.postData.contents||'{}');if(q.action==='laborLogin')return laborLogin_(q);if(q.action==='laborRoleDirectory')return laborRoleDirectory_(q);if(q.action==='workFrontSync')return workFrontSync_(q);if(q.action==='productionLogin')return productionLogin_(q);if(q.action==='productionSync')return productionSync_(q);if(q.action==='productionWarehouseSync')return productionWarehouseSync_(q);if(q.action==='plazaLogin')return plazaLogin_(q);if(q.action==='plazaSync')return plazaSync_(q);if(q.action==='plazaCollaborator')return plazaCollaborator_(q);if(q.action==='adminStatus')return adminStatus_();if(q.action==='adminLogin')return adminLogin_(q);if(q.action==='accessInvitationInfo')return accessInvitationInfo_(q);if(q.action==='accessInvitationAccept')return accessInvitationAccept_(q);const expected=PropertiesService.getScriptProperties().getProperty('SK_SYNC_KEY');if(q.action==='adminBootstrap'){if(!expected||q.key!==expected)throw new Error('Acceso no autorizado');return adminBootstrap_(q)}const configured=adminUsers_().length>0,auth=configured?verifyAdminToken_(q.token):{username:'legacy-owner',name:'Administrador principal',role:'owner'};if(!configured&&(!expected||q.key!==expected))throw new Error('Acceso no autorizado');if(q.action==='entryConfigure')return entryConfigure_(q,auth);if(q.action==='adminCargoSearch')return adminCargoSearch_(q,auth);if(q.action==='adminCargoAdd')return adminCargoAdd_(q,auth);if(q.action==='adminProductionMovements')return adminProductionMovements_(q);if(q.action==='adminWhoAmI')return json_({ok:true,user:{username:auth.username,name:auth.name,role:auth.role,...(auth.document?{document:auth.document}:{})}});if(q.action==='productionWarehouseConfigure'){requireAdmin_(auth);return productionWarehouseConfigure_(q)}if(q.action==='productionUsers'||q.action==='productionDisable'){requireAdmin_(auth);return productionAccessAdmin_(q)}if(q.action==='changeAppActiveRole'){requireAdmin_(auth);return changeAppActiveRole_(q)}if(q.action==='appRolesForPerson'){requireAdmin_(auth);return appRolesForPerson_(q)}if(q.action==='laborChangeActiveRole'){requireAdmin_(auth);return laborChangeActiveRole_(q)}if(q.action==='laborUsers'||q.action==='laborDisable'){requireAdmin_(auth);return laborAccessAdmin_(q)}if(q.action==='adminUsersList'){requireAdmin_(auth);return adminUsersList_()}if(q.action==='accessInvitationCreate'){requireAdmin_(auth);return accessInvitationCreate_(q)}if(q.action==='adminUserSave'){requireAdmin_(auth);return adminUserSave_(q)}if(q.action==='adminUserDisable'){requireAdmin_(auth);return adminUserDisable_(q)}if(q.action==='plazaUserAdmin'){requireAdmin_(auth);return plazaUserAdmin_(q)}if(q.action==='plazaChangeActiveRole'){requireAdmin_(auth);return plazaChangeActiveRole_(q)}if(q.action==='adminWarehouseQuantityV1')return adminWarehouseQuantity_(q,auth);if(q.action==='adminSetInventoryQuantity')return adminSetInventoryQuantity_(q,auth);if(q.action==='adminReleaseLegacyMark')return adminReleaseLegacyMark_(q,auth);if(q.action==='adminCorrectAssetMark')return adminCorrectAssetMark_(q,auth);if(q.action==='adminReverseMovement'||q.action==='adminReverseMovementV2'){requireAdmin_(auth);return adminReverseMovement_(q)}if(q.action==='adminDeleteMovement'){requireAdmin_(auth);return adminDeleteMovement_(q)}if(!['sync','syncDatedNovelties','syncNoveltyChanges','syncPersonDeletion','syncLegacyAssets'].includes(q.action)||!q.data)throw new Error('Solicitud no válida');return adminSyncAuthorized_(q.data,q.since,auth,q.productionBalanceVersions)}catch(e){return json_({ok:false,error:String(e&&e.message||e)})}}
+function doPost(e){try{const q=JSON.parse(e.postData.contents||'{}');if(q.action==='laborLogin')return laborLogin_(q);if(q.action==='laborRoleDirectory')return laborRoleDirectory_(q);if(q.action==='workFrontSync')return workFrontSync_(q);if(q.action==='productionLogin')return productionLogin_(q);if(q.action==='productionSync')return productionSync_(q);if(q.action==='productionWarehouseSync')return productionWarehouseSync_(q);if(q.action==='plazaLogin')return plazaLogin_(q);if(q.action==='plazaSync')return plazaSync_(q);if(q.action==='plazaCollaborator')return plazaCollaborator_(q);if(q.action==='adminStatus')return adminStatus_();if(q.action==='adminLogin')return adminLogin_(q);if(q.action==='accessInvitationInfo')return accessInvitationInfo_(q);if(q.action==='accessInvitationAccept')return accessInvitationAccept_(q);const expected=PropertiesService.getScriptProperties().getProperty('SK_SYNC_KEY');if(q.action==='adminBootstrap'){if(!expected||q.key!==expected)throw new Error('Acceso no autorizado');return adminBootstrap_(q)}const configured=adminUsers_().length>0,auth=configured?verifyAdminToken_(q.token):{username:'legacy-owner',name:'Administrador principal',role:'owner'};if(!configured&&(!expected||q.key!==expected))throw new Error('Acceso no autorizado');if(q.action==='entryConfigure')return entryConfigure_(q,auth);if(q.action==='adminCargoSearch')return adminCargoSearch_(q,auth);if(q.action==='adminCargoAdd')return adminCargoAdd_(q,auth);if(q.action==='adminProductionMovements')return adminProductionMovements_(q);if(q.action==='adminWhoAmI')return json_({ok:true,user:{username:auth.username,name:auth.name,role:auth.role,...(auth.document?{document:auth.document}:{})}});if(q.action==='productionWarehouseConfigure'){requireAdmin_(auth);return productionWarehouseConfigure_(q)}if(q.action==='productionUsers'||q.action==='productionDisable'){requireAdmin_(auth);return productionAccessAdmin_(q)}if(q.action==='changeAppActiveRole'){requireAdmin_(auth);return changeAppActiveRole_(q)}if(q.action==='appRolesForPerson'){requireAdmin_(auth);return appRolesForPerson_(q)}if(q.action==='laborChangeActiveRole'){requireAdmin_(auth);return laborChangeActiveRole_(q)}if(q.action==='laborUsers'||q.action==='laborDisable'){requireAdmin_(auth);return laborAccessAdmin_(q)}if(q.action==='adminUsersList'){requireAdmin_(auth);return adminUsersList_()}if(q.action==='accessInvitationCreate'){requireAdmin_(auth);return accessInvitationCreate_(q)}if(q.action==='adminUserSave'){requireAdmin_(auth);return adminUserSave_(q)}if(q.action==='adminUserDisable'){requireAdmin_(auth);return adminUserDisable_(q)}if(q.action==='plazaUserAdmin'){requireAdmin_(auth);return plazaUserAdmin_(q)}if(q.action==='plazaChangeActiveRole'){requireAdmin_(auth);return plazaChangeActiveRole_(q)}if(q.action==='adminWarehouseQuantityV1')return adminWarehouseQuantity_(q,auth);if(q.action==='adminSetInventoryQuantity')return adminSetInventoryQuantity_(q,auth);if(q.action==='adminReleaseLegacyMark')return adminReleaseLegacyMark_(q,auth);if(q.action==='adminCorrectAssetMark')return adminCorrectAssetMark_(q,auth);if(q.action==='adminReverseMovement'||q.action==='adminReverseMovementV2'){requireAdmin_(auth);return adminReverseMovement_(q)}if(q.action==='adminEditNovelty')return adminEditNovelty_(q,auth);if(q.action==='adminDeleteMovement'){requireAdmin_(auth);return adminDeleteMovement_(q)}if(!['sync','syncDatedNovelties','syncNoveltyChanges','syncPersonDeletion','syncLegacyAssets'].includes(q.action)||!q.data)throw new Error('Solicitud no válida');return adminSyncAuthorized_(q.data,q.since,auth,q.productionBalanceVersions)}catch(e){return json_({ok:false,error:String(e&&e.message||e)})}}
 
 // Frentes de trabajo: la ficha nueva y su reporte se confirman en la misma escritura.
 function frontDocument_(value){
@@ -1268,6 +1268,83 @@ function adminReverseMovement_(q){
   rows.push(reversal);cloud[type]=rows;cloud.updatedAt=nextRevision_(cloud.updatedAt);
   writeFile_(id,cloud);
   return json_({ok:true,data:cloud,movement:reversal});
+ }finally{lock.releaseLock()}
+}
+
+// Corrige un registro confirmado bajo el mismo bloqueo que la sincronización general.
+function adminEditNovelty_(q,auth){
+ requireAdmin_(auth);
+ if(!q.id||!q.assetId||!q.operationId||typeof q.baseRevision!=='string'||!q.values)
+  throw new Error('Solicitud de edición incompleta.');
+ const lock=LockService.getScriptLock();lock.waitLock(30000);
+ try{
+  const file=findFile_(),cloud=file&&readFile_(file,lock);
+  const original=cloud&&(cloud.novelties||[]).find(row=>row.id===q.id);
+  const asset=cloud&&(cloud.assets||[]).find(row=>row.id===q.assetId&&!row.deleted);
+  if(!asset||!original||original.assetId!==asset.id||original.deleted||original.reversed||original.reversedAt||original.reversado)
+   throw new Error('La novedad ya no está disponible para edición. Sincroniza el historial.');
+  if(original.lastEditId===q.operationId&&original.editedBy===auth.username)
+   return json_({ok:true,novelty:original,asset:asset});
+  if((original.updatedAt||original.createdAt||'')!==q.baseRevision)
+   throw new Error('La novedad cambió desde que la abriste. Sincroniza y vuelve a abrirla.');
+  const keys=['fechaNovedad','horaNovedad','descripcion','areaAsignada','estado','ubicacion','estadoVisor','observaciones','actaId',
+   'responsableId','responsableNombre','documentoResponsable','bodegueroId','bodegueroNombre','documentoBodeguero'];
+  const candidate=Object.assign({},original,{datedNovelty:true,syncState:'pending'});
+  for(const key of keys){
+   if(!Object.prototype.hasOwnProperty.call(q.values,key))continue;
+   if(typeof q.values[key]!=='string')throw new Error('Valor de edición inválido.');
+   const value=q.values[key].trim();if(value)candidate[key]=value;else delete candidate[key];
+  }
+  // Reemplaza también los alias de registros antiguos al editar explícitamente el campo.
+  for(const [field,alias] of [['responsableNombre','nombreResponsable'],['bodegueroNombre','nombreBodeguero'],['observaciones','notes']]){
+   if(Object.prototype.hasOwnProperty.call(q.values,field))delete candidate[alias];
+  }
+  if(!String(candidate.descripcion||'').trim())throw new Error('Selecciona la novedad.');
+  for(const key of ['historyOnly','assetBefore','assetAfter','estadoVisorAnterior','actaNumero','actaSinNumero','actaEnlace'])delete candidate[key];
+  const history={personal:cloud.personal||[]};
+  for(const store of ['novelties','blendingIncomes','blendingDeliveries'])history[store]=(cloud[store]||[]).filter(row=>row.assetId===asset.id);
+  const rules=createAssetHistory(),current=rules.project(asset,history),target=current.events.find(entry=>entry.kind==='novelty'&&entry.raw.id===original.id);
+  const wasCurrent=!original.historyOnly&&target&&
+   (current.asset.currentNoveltyId===original.id||(!current.asset.currentNoveltyId&&current.latest?.key===target.key&&
+    current.asset.fechaNovedad===target.date&&current.asset.horaNovedad===target.time));
+  const base=wasCurrent?rules.restoreNovelty(asset,original,history):asset;
+  const view=Object.assign({},history,{assets:[base],actas:cloud.actas,novelties:history.novelties.filter(row=>row.id!==original.id)});
+  const prepared=prepareAdminNovelties_({novelties:[candidate]},view,auth);
+  const edited=prepared.novelties[0],updated=prepared.assets[0]||base;
+  const stamp=nextRevision_([cloud.updatedAt,asset.updatedAt,original.updatedAt,original.createdAt].filter(Boolean).sort().pop());
+  // Una reversión posterior debe recuperar el antecedente corregido que el registro tenía como base.
+  // Los campos que otro movimiento ya había cambiado quedan a cargo de ese movimiento.
+  if(original.assetBefore&&original.assetAfter){
+   const before=original.assetBefore;
+   const corrected=rules.applyDatedNovelty(before,Object.assign({},edited,{historyOnly:false}));
+   const children=history.novelties.filter(row=>row.id!==edited.id&&row.assetBefore?.currentNoveltyId===original.id);
+   let precedesChild=false;
+   for(const child of children){
+    const childTime=rules.localTime(child.occurredAt||child.createdAt);
+    const earlier=edited.fechaNovedad+' '+edited.horaNovedad<(child.fechaNovedad||childTime.date)+' '+(child.horaNovedad||childTime.time);
+    const replacement=earlier&&corrected?rules.snapshot(corrected):before;
+    const snapshot=Object.assign({},child.assetBefore);
+    for(const key of new Set(Object.keys(original.assetAfter).concat(Object.keys(replacement)))){
+     if(JSON.stringify(snapshot[key])!==JSON.stringify(original.assetAfter[key]))continue;
+     if(key in replacement)snapshot[key]=replacement[key];else delete snapshot[key];
+    }
+    if(JSON.stringify(snapshot)!==JSON.stringify(child.assetBefore)){
+     child.assetBefore=snapshot;child.updatedAt=stamp;
+    }
+    if(earlier&&corrected&&!child.deleted&&!child.reversed&&!child.reversedAt)precedesChild=true;
+   }
+   if(edited.historyOnly&&precedesChild){
+    edited.historyOnly=false;edited.assetBefore=before;edited.assetAfter=rules.snapshot(corrected);
+   }
+  }
+  const occurred=new Date(edited.occurredAt);
+  Object.assign(edited,{fechaLocal:occurred.toLocaleDateString('es-CO',{timeZone:'America/Bogota'}),
+   horaLocal:occurred.toLocaleTimeString('es-CO',{timeZone:'America/Bogota'}),updatedAt:stamp,editedAt:stamp,
+   editedBy:auth.username,editedByName:auth.name||auth.username,lastEditId:q.operationId,syncState:'synced'});
+  if(updated!==asset){updated.updatedAt=stamp;updated.syncState='synced';cloud.assets[cloud.assets.indexOf(asset)]=updated;}
+  cloud.novelties[cloud.novelties.indexOf(original)]=edited;
+  cloud.updatedAt=stamp;writeFile_(file,cloud);
+  return json_({ok:true,novelty:edited,asset:updated});
  }finally{lock.releaseLock()}
 }
 

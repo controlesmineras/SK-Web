@@ -30,6 +30,7 @@
  function actionButtons(entry){
   if(entry.kind!=='novelty'||!window.SKAdminAuth?.isAdmin?.())return '';
   return '<div class="noveltyActions">'+
+   (!entry.reversed&&!entry.pending?'<button type="button" data-novelty-action="edit" data-novelty-id="'+escape(entry.raw.id)+'">Editar novedad</button>':'')+
    (entry.reversed?'':'<button type="button" data-novelty-action="revert" data-novelty-id="'+escape(entry.raw.id)+'">Revertir novedad</button>')+
    '<button type="button" class="dangerBtn" data-novelty-action="delete" data-novelty-id="'+escape(entry.raw.id)+'">Eliminar novedad</button></div>';
  }
@@ -40,7 +41,7 @@
   const row=entry.raw,stamp=entry.date?entry.date.split('-').reverse().join('/')+' · '+entry.time+' (Colombia)':'Fecha no registrada';
   const recorder=registeredByLines(entry,'Doc. ');
   const recordedLine=recorder.length?'<small>Registrado por: <strong>'+escape(recorder.join(' · '))+'</strong></small>':'';
-  return `<article class="assetHistoryEntry${entry.reversed?' isReversed':''}"><b>${escape(entry.title)}${entry.reversed?' · REVERTIDO':''}</b><small>${escape(stamp)} · ${entry.source==='novelties'?'SK Web':'Plaza Blending'}${row.historyOnly?' · Solo historial':''}${entry.pending?' · Pendiente de sincronización':''}</small>${asset?`<small>${escape(label(asset))}</small>`:''}${mineDestination}<small>${escape(responsibleLabel)}: <strong>${escape(identity(entry.responsible))}</strong></small><small>${escape(warehouseLabel)}: <strong>${escape(identity(entry.warehouse))}</strong></small>${recordedLine}<small>${escape([entry.location,entry.state].filter(Boolean).join(' · '))}</small>${row.areaAsignada?`<small>Asignada a: ${escape(row.areaAsignada)}</small>`:''}${row.notes||row.observaciones?`<small>${escape(row.notes||row.observaciones)}</small>`:''}${window.SKNoveltyForm?.actaHTML?.(row,acta)||''}${row.estadoVisor?`<small>Color del visor: ${row.estadoVisorAnterior?escape(row.estadoVisorAnterior)+' → ':''}${escape(row.estadoVisor)}</small>`:''}${editable?actionButtons(entry):''}</article>`;
+  return `<article class="assetHistoryEntry${entry.reversed?' isReversed':''}"><b>${escape(entry.title)}${entry.reversed?' · REVERTIDO':''}</b><small>${escape(stamp)} · ${entry.source==='novelties'?'SK Web':'Plaza Blending'}${row.historyOnly?' · Solo historial':''}${entry.pending?' · Pendiente de sincronización':''}</small>${asset?`<small>${escape(label(asset))}</small>`:''}${mineDestination}<small>${escape(responsibleLabel)}: <strong>${escape(identity(entry.responsible))}</strong></small><small>${escape(warehouseLabel)}: <strong>${escape(identity(entry.warehouse))}</strong></small>${recordedLine}${row.editedAt?`<small>Última edición: <strong>${escape(row.editedByName||row.editedBy)} · ${escape(window.SKDateCalendar.displayDate(window.SKAssetHistory.localTime(row.editedAt).date))} · ${escape(window.SKAssetHistory.localTime(row.editedAt).time)}</strong></small>`:''}<small>${escape([entry.location,entry.state].filter(Boolean).join(' · '))}</small>${row.areaAsignada?`<small>Asignada a: ${escape(row.areaAsignada)}</small>`:''}${row.notes||row.observaciones?`<small>${escape(row.notes||row.observaciones)}</small>`:''}${window.SKNoveltyForm?.actaHTML?.(row,acta)||''}${row.estadoVisor?`<small>Color del visor: ${row.estadoVisorAnterior?escape(row.estadoVisorAnterior)+' → ':''}${escape(row.estadoVisor)}</small>`:''}${editable?actionButtons(entry):''}</article>`;
  }
  function panel(target){
   const id=target==='asset'?'assetHistory':'noveltyAssetHistory';let box=document.getElementById(id);if(box)return box;
@@ -71,7 +72,7 @@
   const current=document.querySelector(target==='asset'?'#assetForm [name="id"]':'#novAsset')?.value;if(current!==id)return;
   const asset=assets.find(row=>row.id===id&&!row.deleted);show(target,asset,window.SKAssetHistory.timeline(data,id),actas);
  }
- let listVersion=0;
+ let listVersion=0,expandedAsset='';
  async function renderList(_rows,assets,savedId=''){
   const ticket=++listVersion;
   const [data,actas]=await Promise.all([read(),all('actas')]);
@@ -86,9 +87,11 @@
   const events=window.SKAssetHistory.timeline(data);
   const selectedId=document.querySelector('#novAsset')?.value||'';
   const heading=document.querySelector('#novRecentTitle');
-  if(heading)heading.textContent=selectedId?'Últimas 10 novedades del activo':'Últimos 10 registros';
+  if(expandedAsset!==selectedId)expandedAsset='';
+  const expanded=Boolean(selectedId&&expandedAsset===selectedId);
+  if(heading)heading.textContent=expanded?'Historial del activo':selectedId?'Últimas 10 novedades del activo':'Últimos 10 registros';
   const relevant=selectedId?events.filter(entry=>entry.assetId===selectedId):events;
-  const recent=relevant.slice(0,10);
+  const recent=expanded?relevant:relevant.slice(0,10);
   const saved=savedId&&relevant.find(entry=>entry.kind==='novelty'&&entry.raw.id===savedId);
   if(saved&&!recent.includes(saved))recent.splice(9,1,saved);
   list.innerHTML=recent.map(entry=>{
@@ -100,6 +103,13 @@
     ${status?`<small>${escape(status)}</small>`:''}</summary>
     ${eventHTML(entry,asset,actaMap.get(entry.raw.actaId),true)}</details>`;
   }).join('')||'<p class="hint">Todavía no hay novedades registradas.</p>';
+  if(selectedId&&relevant.length>10){
+   const more=document.createElement('button');more.type='button';
+   more.textContent=expanded?'Mostrar últimas 10':'Ver las '+relevant.length+' novedades';
+   more.setAttribute('aria-expanded',String(expanded));
+   more.onclick=()=>{expandedAsset=expanded?'':selectedId;renderList(null,assets).catch(console.error)};
+   list.append(more);
+  }
   const counter=document.querySelector('#nCount');if(counter)counter.textContent=events.filter(entry=>!entry.reversed).length;
   if(saved)document.getElementById('saved-novelty-'+savedId)?.scrollIntoView({block:'nearest'});
   await selectCurrent();
@@ -154,7 +164,8 @@
   const button=event.target.closest?.('[data-novelty-action]');
   if(!button)return;
   button.disabled=true;
-  changeNovelty(button.dataset.noveltyId,button.dataset.noveltyAction).catch(error=>alert(error.message)).finally(()=>button.disabled=false);
+  const task=button.dataset.noveltyAction==='edit'?window.SKNoveltyEdit.open(button.dataset.noveltyId):changeNovelty(button.dataset.noveltyId,button.dataset.noveltyAction);
+  task.catch(error=>alert(error.message)).finally(()=>button.disabled=false);
  });
  window.SKAssetHistoryUI={read,show,select,renderList,showSaved,changeNovelty,registeredByLines};
  window.addEventListener('load',()=>{

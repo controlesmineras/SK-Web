@@ -422,3 +422,24 @@ body:has(.adminHomeMenuOverlay) > #adminBack{display:none}
   font-weight:400;min-width:0;overflow-wrap:anywhere;
 }
 #assetAdminList .assetListContext .assetListValue {font-size:.78rem}
+
+#noveltyEditDialog{box-sizing:border-box;width:min(44rem,calc(100% - 2rem));max-height:90dvh;overflow:auto;border:1px solid #cbd7df;border-radius:12px;padding:1rem 1.2rem;color:#18374a}
+#noveltyEditDialog::backdrop{background:rgb(12 35 49 / .55)}
+#noveltyEditDialog h2,#noveltyEditDialog .editAsset{margin:0 0 .55rem}
+#noveltyEditDialog form{display:block;padding:0}
+#noveltyEditDialog .editFields,#noveltyEditDialog .editActions{display:grid;gap:.65rem .85rem;grid-template-columns:repeat(2,minmax(0,1fr))}
+#noveltyEditDialog .editFields label:has(textarea){grid-column:1/-1}
+#noveltyEditDialog .editFields label[hidden]{display:none}
+#noveltyEditDialog .editActions{margin-top:.8rem}
+@media(max-width:720px){#noveltyEditDialog .editFields{grid-template-columns:minmax(0,1fr)}}
+@media(min-width:721px){
+  #noveltyForm{row-gap:.65rem}
+  #noveltyForm label,#noveltyEditDialog label{gap:.25rem}
+  #noveltyForm :is(input:not([type="hidden"],.skCalendarSource,.skCalendarEditor,.skCalendarPicker),select),
+  #noveltyForm #novDescriptionButton,#noveltyEditDialog :is(input:not(.skCalendarSource,.skCalendarEditor,.skCalendarPicker),select){
+    min-height:2.5rem;padding-block:.42rem
+  }
+  #noveltyForm .skCalendarControls,#noveltyEditDialog .skCalendarControls{min-height:2.5rem}
+  :is(#noveltyForm,#noveltyEditDialog) :is(.skCalendarText,.skCalendarIcon,.skCalendarEditor){height:calc(2.5rem - 2px);min-height:0}
+  #noveltyForm textarea{padding-block:.45rem}
+}
