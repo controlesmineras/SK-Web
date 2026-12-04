@@ -31,13 +31,12 @@ test('la tabla enlaza el acta vigente de cada baja y admite novedades histórica
  for(const id of ['eliminada','invalida','oficio']){asset(id);notice(id,id)}
  const window={addEventListener(){},SKAssetHistory:history,
   SKAssetHistoryUI:{read:async()=>({personal:[],novelties})},
-  SKAssetFields:{canonical:()=>({})},SKAssetOwnership:{isSK:()=>true,label:a=>a.clase},
-  SKAssetRules:{serialStatusLabel:()=>'',searchSerial:()=>''},SKAssetSearch:{indexText:()=>''}};
+  SKAssetSearch:{indexText:()=>''}};
  const ctx=vm.createContext({window,URL,document:{getElementById:()=>null,querySelector:()=>null,readyState:'loading',addEventListener(){}},
   all:async()=>assets,idbResult:async row=>row,
   db:{transaction:()=>({objectStore:()=>({get:id=>{reads.push(id);return docs.get(id)}})})}});
  const source=file=>fs.readFileSync(path.join(__dirname,'..',file),'utf8');
- vm.runInContext(source('actas-admin.js'),ctx);
+ for(const file of ['asset-record-rules.js','asset-field-compat.js','asset-list-order.js','actas-admin.js'])vm.runInContext(source(file),ctx);
  vm.runInContext(source('asset-query.js').replace('window.SKAssetQuery={mount,render,prepare}','window.SKAssetQuery={readList}'),ctx);
  const {list}=await window.SKAssetQuery.readList();
  const links=Object.fromEntries(list.map(row=>[row.asset.id,row.values.acta]));

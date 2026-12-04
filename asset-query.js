@@ -7,16 +7,13 @@
  let rows=[],filtered=[],visible=[],data={},selectedId='',version=0;
  let refreshFrame=0;
  let revision=0;
- const columns=[
-  {key:'label',title:'Clase',width:22},{key:'model',title:'Modelo',width:18},
-  {key:'number',title:'#',width:8},{key:'serial',title:'Serial',width:19},
-  {key:'mark',title:'Marca',width:12},{key:'mine',title:'Mina propietaria',width:20},
-  {key:'state',title:'Estado',width:19},{key:'location',title:'Ubicación',width:25},
-  {key:'acta',title:'Enlace',width:25}
- ];
- let shownColumns=columns;
+ // Anchos de Excel (caracteres) y del PDF horizontal (puntos).
+ const widths={label:[22,73],model:[18,64],manufacturer:[20,67],mark:[12,47],markNumber:[13,43],number:[13,43],
+  serial:[19,76],mine:[20,73],location:[30,95],state:[22,77],arrival:[17,70],acta:[45,54]};
+ let shownColumns=[];
  const sortCriteria=[];
  const collator=new Intl.Collator('es',{numeric:true,sensitivity:'base'});
+ const classKey=value=>text(value).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
  const clean=value=>/^no aplica$/i.test(text(value))?'':text(value);
  const find=id=>document.getElementById(id);
  function classModel(asset){
@@ -38,33 +35,41 @@
   const main=document.querySelector('main');if(!main)return;
   const section=document.createElement('section');section.id='assetQuery';section.className='view';
   section.innerHTML=`<div class="sectionHead"><h2>Consultar activos fijos</h2></div>
-   <div class="assetQueryLayout"><aside class="assetQueryFilters">
-    <label for="assetQueryClass">Clase</label>
-    <select id="assetQueryClass"><option value="">Todas las clases</option></select>
-    <label for="assetQuerySearch">Buscar activo fijo</label>
-    <input id="assetQuerySearch" type="search" autocomplete="off" placeholder="Clase, modelo, número, serial o marca…">
-    <p id="assetQueryCount" role="status" aria-live="polite"></p>
-    <button type="button" id="assetQueryExcel" disabled>Descargar Excel</button>
-   </aside><div class="assetQueryResults">
+   <div id="assetQueryPicker">
+    <div class="assetPickerFilters">
+     <div class="assetPickerClass"><label for="assetQueryClassInput">Clase</label>
+      <input id="assetQueryClassInput" type="search" autocomplete="off" aria-expanded="false" aria-controls="assetQueryClasses" placeholder="Mostrando todas las clases — elige o busca">
+      <select id="assetQueryClass" hidden aria-label="Clase seleccionada"><option value="">Todas las clases</option></select>
+      <div id="assetQueryClasses" hidden></div>
+     </div>
+     <label for="assetQuerySearch">Activo<input id="assetQuerySearch" type="search" autocomplete="off" aria-controls="assetQueryList" aria-describedby="assetQueryCount" placeholder="Clase, modelo, fabricante, número, marca, serial o fecha…"></label>
+    </div>
+    <div class="assetPickerMeta"><small id="assetQueryCount" role="status"></small>
+     <div class="assetQueryExports"><button type="button" id="assetQueryExcel" disabled>Descargar Excel</button><button type="button" id="assetQueryPdf" disabled>Descargar PDF</button></div>
+    </div>
     <div id="assetQueryOrder" role="group" aria-label="Orden de los resultados" hidden>
      <select id="assetQueryAddOrder" aria-label="Agregar criterio de orden"></select>
      <div id="assetQueryPriorities" role="group" aria-label="Prioridad de los criterios"></div>
     </div>
-    <div id="assetQueryList" class="assetOverviewTable" role="region" aria-label="Activos encontrados" tabindex="0" hidden>
-     <table><thead><tr></tr></thead><tbody></tbody></table>
+    <div id="assetQueryList" class="assetPickerRows" role="region" aria-label="Activos encontrados" tabindex="0">
+     <table><thead><tr class="assetListHeader"></tr></thead><tbody></tbody></table>
     </div>
-    <div id="assetQueryDetail" hidden></div>
-   </div></div>`;
+   </div><div id="assetQueryDetail" hidden></div>`;
   main.append(section);
+  const search=find('assetQuerySearch'),classInput=find('assetQueryClassInput');
   function filterChanged(){
-   selectedId=''; draw();
-   find('assetQueryList').scrollTop=0;
+   selectedId='';draw();find('assetQueryList').scrollTop=0;
   }
-  find('assetQueryClass').addEventListener('change',filterChanged);
-  find('assetQuerySearch').addEventListener('input',filterChanged);
-  find('assetQueryAddOrder').addEventListener('change',event=>{
-   changeSort(event.target.value,'toggle');
+  window.SKAssetOwnership.bindClassFilter(classInput.parentElement,classInput,find('assetQueryClasses'),find('assetQueryClass'),()=>{
+   search.value='';filterChanged();search.focus();
   });
+  search.addEventListener('input',filterChanged);
+  search.addEventListener('keydown',event=>{
+   const first=find('assetQueryList').querySelector('.assetQueryLink');
+   if(event.key==='ArrowDown'&&first){event.preventDefault();first.focus()}
+   if(event.key==='Enter'&&visible.length===1){event.preventDefault();first?.click()}
+  });
+  find('assetQueryAddOrder').addEventListener('change',event=>changeSort(event.target.value,'toggle'));
   section.addEventListener('click',event=>{
    const button=event.target.closest('button[data-sort-key]');
    if(!button)return;
@@ -76,35 +81,24 @@
     host.querySelector(`button[data-sort-key="${sortKey}"]`)||find('assetQueryAddOrder');
    focus.focus({preventScroll:true});
   });
-  find('assetQueryExcel').addEventListener('click',()=>{
-   if(!visible.length||!window.SKAdminAuth.canView('assetQuery'))return;
-   const name=find('assetQueryClass').value?(visible[0].clase||'Sin clase'):'Todas las clases';
-   const filename='Activos - '+name.replace(/[\\/:*?"<>|]/g,'-')+'.xlsx';
-   const values=visible.map(row=>shownColumns.map(col=>row.values[col.key]));
-   window.SKDownloadTableExcel([shownColumns.map(col=>col.title),...values],filename,false,'Activos',shownColumns.map(col=>col.width));
-  });
+  find('assetQueryExcel').addEventListener('click',()=>exportResults('xlsx'));
+  find('assetQueryPdf').addEventListener('click',()=>exportResults('pdf'));
   find('assetQueryList').addEventListener('click',event=>{
    if(event.target.closest('a[href]'))return;
    const row=event.target.closest('tr[data-query-asset-id]');if(!row)return;
-   selectedId=row.dataset.queryAssetId; showSelection();
+   selectedId=row.dataset.queryAssetId;showSelection();
    find('assetQueryTitle')?.focus();
   });
   find('assetQueryDetail').addEventListener('click',event=>{
    if(!event.target.closest('[data-back-to-assets]'))return;
    const id=selectedId;selectedId='';showSelection();
-   find('assetQueryList').querySelector('tr[data-query-asset-id="'+CSS.escape(id)+'"] button')?.focus();
+   find('assetQueryList').querySelector('tr[data-query-asset-id="'+CSS.escape(id)+'"] button')?.focus({preventScroll:true});
   });
   const style=document.createElement('style');style.textContent=`
    #assetQuery .sectionHead{gap:12px;flex-wrap:wrap}
-   .assetQueryLayout{display:grid;grid-template-columns:minmax(13rem,18rem) minmax(0,1fr);gap:1.25rem;align-items:start;margin-top:1rem}
-   .assetQueryFilters{display:grid;align-content:start;min-width:0;gap:.4rem}
-   .assetQueryFilters label{color:#f5f9fc}
-   .assetQueryFilters select,.assetQueryFilters input{width:100%;min-width:0;margin:0 0 .6rem}
-   .assetQueryResults{min-width:0}
    #assetQueryList tbody tr{cursor:pointer}
-   #assetQueryList tbody tr:hover,#assetQueryList tbody tr:focus-within{background:#e6f1f7}
-   #assetQueryList .assetQueryLink{background:none;border:0;padding:0;color:#15547a;text-decoration:underline;text-underline-offset:.17em;text-align:left;font:inherit;font-weight:650}
-   #assetQueryList tr.external td:first-child{border-left:3px solid #c28b24}
+   #assetQueryList .assetQueryLink{background:none;border:0;padding:0;color:#15547a;text-align:left;font:inherit}
+   #assetQueryList a.assetQueryLink{text-decoration:underline}
    #assetQuery button:focus-visible{outline:3px solid #3981aa;outline-offset:2px}
    #assetQueryDetail[hidden]{display:none}
    #assetQuery .assetQueryCard{border:1px solid #cdd9e2;border-radius:14px;background:#fff;padding:20px;overflow-wrap:anywhere}
@@ -115,9 +109,27 @@
    #assetQuery dd{margin:0;white-space:pre-wrap;line-height:1.45}
    #assetQuery .assetQueryWide{grid-column:1/-1}
    #assetQuery .assetHistory{margin:20px 0 0}
-   @media(max-width:800px){#assetQuery .assetQueryLayout{grid-template-columns:minmax(0,1fr)}}
    @media(max-width:420px){#assetQuery dl{grid-template-columns:minmax(0,1fr)}#assetQuery .assetQueryCard{padding:16px}}
   `;document.head.append(style);
+ }
+
+ function exportResults(format){
+  if(!visible.length||!window.SKAdminAuth?.canView?.('assetQuery'))return;
+  const name=find('assetQueryClass').value||'Todas las clases';
+  const filename='Activos - '+name.replace(/[\\/:*?"<>|]/g,'-');
+  const headers=shownColumns.map(col=>col.title);
+  const values=visible.map(row=>shownColumns.map(col=>clean(row.values[col.key])));
+  if(format==='xlsx'){
+   window.SKDownloadTableExcel([headers,...values],filename+'.xlsx',false,'Activos',shownColumns.map(col=>widths[col.key][0]));
+   return;
+  }
+  const links=[],linkColumn=shownColumns.findIndex(col=>col.key==='acta');
+  if(linkColumn>=0)values.forEach((cells,index)=>{
+   const url=cells[linkColumn];
+   if(url){links[index]={[linkColumn]:url};cells[linkColumn]='Ver acta'}
+  });
+  window.SKDownloadTablePdf({title:'Consultar activos fijos',rangeTitle:visible.length===1?'1 activo encontrado':visible.length+' activos encontrados',
+   headers,widths:shownColumns.map(col=>widths[col.key][1]),values,links},filename+'.pdf');
  }
 
  function drawDetail(projection){
@@ -132,12 +144,12 @@
   const singleMark=!!text(a.nuevaMarca)&&text(a.nuevaMarca).toLowerCase()!=='no aplica'&&!/^(yt(?:\b|\d)|columnas?\b)/i.test(text(a.clase));
   const previousMark=[a.marcaPrevia,canonical.marcaActual].find(value=>text(value)&&text(value).toLowerCase()!=='no aplica'&&text(value).toLowerCase()!==text(a.nuevaMarca).toLowerCase());
   host.innerHTML=`<article class="assetQueryCard" aria-labelledby="assetQueryTitle">
-   <button type="button" data-back-to-assets>Volver al listado</button>
+   <button type="button" data-back-to-assets>Cambiar activo</button>
    <h3 id="assetQueryTitle" tabindex="-1">${esc(window.SKAssetOwnership.label(a))}</h3>
    ${group('Información principal',[
     field('Clase',identity.clase),field('Modelo',a.modelo||(identity.equipment?identity.label.slice(identity.clase.length+1):'')),
     column&&window.SKAssetOwnership.isSK(a)?'':field('Serial',a.serial||window.SKAssetRules?.serialStatusLabel(a)),
-    field('Marca comercial',a.fabricante),field('Número de clase',canonical.numeroClase||a.orden),
+    field('Fabricante',a.fabricante||a.marcaComercial),field('Número de clase',canonical.numeroClase||a.orden),
     field('Marca actual',(singleMark?a.nuevaMarca:canonical.marcaActual)||(a.marcaInternaNoRegistra?'No registra':'')),
     singleMark?(previousMark?field('MARCA ANTERIOR',previousMark):''):field('No. de marca actual',canonical.numeroMarcaActual)+field('Nueva marca',a.nuevaMarca)+field('Marca anterior',a.marcaPrevia),
     column||text(a.largo)?field('Largo (ft)',a.largo):'',
@@ -218,36 +230,35 @@
       ? 'Trasladado a Mina ' + current : '';
     if (origin && !clean(asset.minaOrigen)) projection.asset={...asset,minaOrigen:origin};
     projection.transferLabel=transferLabel;
-    const fields = window.SKAssetFields.canonical(asset);
-    const {clase,label,model,equipment}=classModel(asset);
-    const key = 'clase:' + clase.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-    const currentMark = clean(fields.marcaActual), newMark = clean(asset.nuevaMarca);
-    const values={label,model,number:clean(fields.numeroClase)||clean(asset.orden),
-      serial:clean(asset.serial)||window.SKAssetRules.serialStatusLabel(asset),
-      mark:equipment?currentMark||newMark||clean(fields.numeroMarcaActual):newMark||currentMark,
-      mine:clean(asset.mina),state:clean(asset.estado),location:[clean(asset.ubicacion),transferLabel].filter(Boolean).join(' · ')};
+    const {clase,label}=classModel(asset);
+    const values=window.SKAssetOwnership.pickerValues(asset);
+    values.location=[clean(values.location),transferLabel].filter(Boolean).join(' · ');
     const external=!window.SKAssetOwnership.isSK(asset);
-    const searchText=[...Object.values({...values,serial:window.SKAssetRules.searchSerial(asset.serial)}),origin,window.SKAssetOwnership.label(asset),external?'externo externa externos externas transitorio':''].join(' ');
+    const searchText=[...Object.values({...values,serial:window.SKAssetRules.searchSerial(asset.serial)}),origin,label,window.SKAssetOwnership.label(asset),external?'externo externa externos externas transitorio':''].join(' ');
     const searchIndex=window.SKAssetSearch.indexText(asset,searchText);
     values.acta='';
-    return {asset,key,clase,values,searchIndex,external,projection};
+    return {asset,clase:clase||'Sin clase',values,searchIndex,external,projection};
   }
 
  function updateClasses(){
   const filter=find('assetQueryClass'),selected=filter.value,classes=new Map();
-  for(const {key,clase} of rows){
-   if(!classes.has(key))classes.set(key,{name:clase||'Sin clase',count:0});
+  for(const {clase} of rows){
+   const key=classKey(clase);
+   if(!classes.has(key))classes.set(key,{name:clase,count:0});
    classes.get(key).count++;
   }
   filter.replaceChildren(new Option('Todas las clases',''));
-  for(const [key,group] of classes)filter.add(new Option(group.name+' ('+group.count+')',key));
-  filter.value=classes.has(selected)?selected:'';
+  for(const {name,count} of [...classes.values()].sort((a,b)=>collator.compare(a.name,b.name))){
+   filter.add(new Option(name+' ('+count+')',name));
+  }
+  filter.value=classes.get(classKey(selected))?.name||'';
+  const input=find('assetQueryClassInput');if(document.activeElement!==input)input.value=filter.value;
  }
 
  function showSelection(){
   const row=selectedId&&visible.find(row=>row.asset.id===selectedId);
   if(!row)selectedId='';
-  find('assetQueryList').hidden=!!row||!visible.length;
+  find('assetQueryPicker').hidden=!!row;
   find('assetQueryOrder').hidden=!!row||!visible.length;
   find('assetQueryDetail').hidden=!row;
   drawDetail(row ? row.projection : null);
@@ -304,16 +315,18 @@
 
  function draw({reorder=false}={}){
   const query=window.SKAssetSearch.query(find('assetQuerySearch').value),key=find('assetQueryClass').value;
-  if(!reorder)filtered=rows.filter(row=>(!key||row.key===key)&&query.matchesIndex(row.searchIndex));
+  if(!reorder)filtered=rows.filter(row=>(!key||collator.compare(row.clase,key)===0)&&query.matchesIndex(row.searchIndex));
   const table=find('assetQueryList').querySelector('table');
   const body=table.tBodies[0];
   const nodes=reorder?new Map(visible.map((row,index)=>[row,body.children[index]])):null;
-  shownColumns=filtered.some(row=>row.values.model)?columns:columns.filter(col=>col.key!=='model');
+  shownColumns=Object.entries(window.SKAssetOwnership.pickerColumns).map(([key,title])=>({key,title}));
+  if(filtered.some(row=>window.SKAssetHistory.isRetiredState(row.values.state)))shownColumns.push({key:'acta',title:'Enlace'});
   const criteria=visibleCriteria();
   visible=criteria.length?filtered.slice():filtered;
   if(criteria.length)visible.sort((left,right)=>{
    for(const {key,dir} of criteria){
-    const a=left.values[key],b=right.values[key];
+    const a=key==='arrival'?window.SKDateCalendar.isoDate(left.values.arrival):left.values[key];
+    const b=key==='arrival'?window.SKDateCalendar.isoDate(right.values.arrival):right.values[key];
     if(Boolean(a)!==Boolean(b))return a?-1:1;
     const difference=collator.compare(a||'',b||'');
     if(difference)return dir*difference;
@@ -335,28 +348,27 @@
   body.innerHTML=visible.map(({asset,values,external})=>{
    const title='Abrir ficha de '+[values.label,values.number,values.serial,values.mark].filter(Boolean).join(' · ');
    const link='<button type="button" class="assetQueryLink" aria-controls="assetQueryDetail" aria-label="'+esc(title)+'">'+highlight(values.label||'Sin clase')+'</button>';
-   return '<tr data-query-asset-id="'+esc(asset.id)+'"'+(external?' class="external" title="Activo externo"':'')+'><td>'+link+'</td>'+
-     shownColumns.slice(1).map(col=>{
-      if(col.key==='acta'){
-       if(!values.acta)return '<td>'+(window.SKAssetHistory.isRetiredState(values.state)?'Sin enlace':'—')+'</td>';
-       const label='Ver acta de baja de '+[values.label,values.number].filter(Boolean).join(' #');
-       return '<td><a class="assetQueryLink" href="'+esc(values.acta)+'" target="_blank" rel="noopener noreferrer" aria-label="'+esc(label)+'">Ver acta</a></td>';
-      }
-      const badge=external&&col.key==='mine'?' <span class="externalBadge">'+highlight('EXTERNO')+'</span>':'';
-      return '<td>'+highlight(values[col.key]||'—')+badge+'</td>';
-     }).join('')+'</tr>';
+   const retired=window.SKAssetHistory.isRetiredState(values.state);
+   const detail=[external?'EXTERNO · TRANSITORIO':'',query.extra(asset,Object.values(values).join(' '))].filter(Boolean).join(' · ');
+   const cells=shownColumns.map(col=>{
+    let value=highlight(clean(values[col.key])||'—');
+    if(col.key==='label')value=link;
+    if(col.key==='acta')value=values.acta
+     ?'<a class="assetQueryLink" href="'+esc(values.acta)+'" target="_blank" rel="noopener noreferrer">Ver acta</a>'
+     :retired?'Sin enlace':'—';
+    return '<td class="assetListField"><span class="assetListCaption">'+col.title+'</span><span class="assetListValue">'+value+'</span>'+(col.key==='label'&&detail?'<small>'+highlight(detail)+'</small>':'')+'</td>';
+   });
+   return '<tr class="assetListFields assetRow'+(external?' assetRowExternal':'')+(retired?' assetRowRetired':'')+'" data-query-asset-id="'+esc(asset.id)+'">'+cells.join('')+'</tr>';
   }).join('');
   find('assetQueryCount').textContent=visible.length===1?'1 activo encontrado':visible.length+' activos encontrados';
-  find('assetQueryExcel').disabled=!visible.length;
+  find('assetQueryExcel').disabled=find('assetQueryPdf').disabled=!visible.length;
   showSelection();
  }
 
  async function readList(){
   const [assets,history]=await Promise.all([all('assets'),window.SKAssetHistoryUI.read({assetsOnly:true})]);
   const project=window.SKAssetHistory.batchProjector(history);
-  const list=assets.filter(asset=>!asset.deleted).map(asset=>describe(project(asset))).sort((a,b)=>
-   collator.compare(a.clase,b.clase)||collator.compare(a.values.number,b.values.number)||
-   collator.compare(clean(a.asset.modelo),clean(b.asset.modelo))||collator.compare(a.values.serial,b.values.serial));
+  const list=assets.filter(asset=>!asset.deleted).map(asset=>describe(project(asset))).sort((a,b)=>window.SKAssetOwnership.compare(a.asset,b.asset));
   const linked=[];
   for(const row of list){
    const source=retirementSource(row.projection);

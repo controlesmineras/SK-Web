@@ -219,6 +219,7 @@ function downloadTableExcel(rows,filename,mergeRange=false,sheetName='Consumos',
 const productionDates=()=>window.SKProductionDates;
 const dateInputAttrs=()=>productionDates()?'type="text" inputmode="numeric" placeholder="DD/MM/AAAA" maxlength="10"':'type="date"';
 window.SKDownloadTableExcel=downloadTableExcel;
+window.SKDownloadTablePdf=(options,filename)=>downloadFile(window.SKConsumptionPdf(options),filename);
 window.SKDownloadPurchaseExcel=({rows,origin,period,from,to})=>{
  const blob=window.SKPurchaseWorkbook.build({rows,origin,period,downloadedAt:new Date(),
   lastSyncAt:state.lastSyncAt,offline:!navigator.onLine},{xml,col,zipStore});
