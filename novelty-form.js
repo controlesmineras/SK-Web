@@ -315,46 +315,10 @@ function installAssetPicker(){
   results.hidden=false;input.setAttribute('aria-expanded','true');
  };
  const load=async()=>{if(typeof db==='undefined'||!db)return;const token=++version,next=(await all('assets')).filter(asset=>!asset.deleted);if(token!==version)return;rows=next;const current=classes.value,values=[...new Set(rows.map(asset=>asset.clase).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'es'));classes.replaceChildren(new Option('Todas las clases',''),...values.map(value=>new Option(value,value)));classes.value=values.includes(current)?current:'';const selected=rows.find(asset=>asset.id===select.value);if(selected){input.value=label(selected);input.setCustomValidity('');status.textContent='Activo seleccionado.'}else if(!results.hidden)draw()};
- const closeClasses=()=>{
-  classOptions.hidden=true;
-  classSearch.setAttribute('aria-expanded','false');
-  classSearch.value=classes.value;
- };
- const chooseClass=value=>{
-  const changed=classes.value!==value;
-  classes.value=value;closeClasses();
-  if(!changed)return;
+ const closeClasses=window.SKAssetOwnership.bindClassFilter(classField,classSearch,classOptions,classes,()=>{
   select.value='';input.value='';input.setCustomValidity('Selecciona un activo de la lista.');
   update().catch(console.error);draw();
- };
- const confirmClass=()=>{
-  const exact=[...classes.options].find(option=>option.value===classSearch.value);
-  if(exact)chooseClass(exact.value);
- };
- const drawClasses=(query='')=>{
-  classOptions.replaceChildren();
-  for(const option of classes.options){
-   if(!norm(option.textContent).includes(norm(query)))continue;
-   const button=document.createElement('button');
-   button.type='button';button.textContent=option.textContent;
-   button.addEventListener('click',()=>chooseClass(option.value));
-   classOptions.append(button);
-  }
-  if(!classOptions.children.length)classOptions.textContent='No hay clases que coincidan.';
-  classOptions.hidden=false;
-  classSearch.setAttribute('aria-expanded','true');
- };
- classSearch.addEventListener('focus',()=>{drawClasses();classSearch.select()});
- classSearch.addEventListener('click',()=>{if(classOptions.hidden)drawClasses()});
- classSearch.addEventListener('input',()=>drawClasses(classSearch.value));
- classField.addEventListener('keydown',event=>{
-  if(event.key==='Escape'){event.preventDefault();closeClasses();}
-  if(event.target!==classSearch)return;
-  if(event.key==='ArrowDown'){event.preventDefault();classOptions.querySelector('button')?.focus();}
-  if(event.key==='Enter'){event.preventDefault();confirmClass();}
  });
- document.addEventListener('pointerdown',event=>{if(!classOptions.hidden&&!classField.contains(event.target)){confirmClass();closeClasses()}});
- classField.addEventListener('focusout',event=>{if(!classField.contains(event.relatedTarget)){confirmClass();closeClasses()}});
  input.addEventListener('input',()=>{select.value='';input.setCustomValidity('Selecciona un activo de la lista.');update();draw()});
  input.addEventListener('focus',()=>{load().then(draw).catch(console.error)});input.addEventListener('click',draw);
  input.addEventListener('keydown',event=>{if(event.key==='Escape')close();if(event.key==='ArrowDown'){event.preventDefault();draw();results.querySelector('button')?.focus()}if(event.key==='Enter'&&!select.value){event.preventDefault();const matches=filtered(input.value);if(matches.length===1)choose(matches[0].asset)}});
