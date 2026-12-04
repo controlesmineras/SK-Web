@@ -73,6 +73,36 @@
   const asset=assets.find(row=>row.id===id&&!row.deleted);show(target,asset,window.SKAssetHistory.timeline(data,id),actas);
  }
  let listVersion=0,expandedAsset='';
+ const pageSize=10;
+ let generalLimit=pageSize,moreObserver=null;
+ function pageRecentList(list,events,start,saved,entryHTML){
+  // Un registro guardado con fecha anterior puede estar abierto al final de la página inicial.
+  let cursor=list.children[start-1];
+  const more=document.createElement('button');
+  more.type='button';more.textContent='Ver más registros';
+  list.append(more);
+  function appendPage(){
+   if(more.parentNode!==list)return;
+   const end=Math.min(start+pageSize,events.length);
+   for(const entry of events.slice(start,end)){
+    if(entry===saved)cursor.after(document.getElementById('saved-novelty-'+saved.raw.id));
+    else cursor.insertAdjacentHTML('afterend',entryHTML(entry));
+    cursor=cursor.nextElementSibling;
+   }
+   start=end;generalLimit=end;
+   moreObserver?.unobserve(more);
+   if(end===events.length){more.remove();return}
+   moreObserver?.observe(more);
+  }
+  more.onclick=appendPage;
+  if(window.IntersectionObserver){
+   moreObserver=new IntersectionObserver(entries=>{
+    if(entries.some(entry=>entry.isIntersecting))appendPage();
+   },{root:list,rootMargin:'0px 0px 48px'});
+   moreObserver.observe(more);
+  }
+ }
+
  async function renderList(_rows,assets,savedId=''){
   const ticket=++listVersion;
   const [data,actas]=await Promise.all([read(),all('actas')]);
@@ -89,12 +119,18 @@
   const heading=document.querySelector('#novRecentTitle');
   if(expandedAsset!==selectedId)expandedAsset='';
   const expanded=Boolean(selectedId&&expandedAsset===selectedId);
-  if(heading)heading.textContent=expanded?'Historial del activo':selectedId?'Últimas 10 novedades del activo':'Últimos 10 registros';
+  moreObserver?.disconnect();moreObserver=null;
+  if(selectedId)generalLimit=pageSize;
+  if(heading)heading.textContent=expanded?'Historial del activo':selectedId?'Últimas 10 novedades del activo':'Registros recientes';
   const relevant=selectedId?events.filter(entry=>entry.assetId===selectedId):events;
-  const recent=expanded?relevant:relevant.slice(0,10);
+  const limit=selectedId?pageSize:generalLimit;
+  const recent=expanded?relevant:relevant.slice(0,limit);
   const saved=savedId&&relevant.find(entry=>entry.kind==='novelty'&&entry.raw.id===savedId);
-  if(saved&&!recent.includes(saved))recent.splice(9,1,saved);
-  list.innerHTML=recent.map(entry=>{
+  if(saved&&!recent.includes(saved)){
+   if(selectedId)recent[recent.length-1]=saved;
+   else recent.push(saved);
+  }
+  const entryHTML=entry=>{
    const asset=assetMap.get(entry.assetId),date=entry.date?entry.date.split('-').reverse().join('/')+' · '+entry.time:'Sin fecha';
    const status=entry.reversed?'Revertida':entry.pending?'Pendiente de sincronización':'';
    const id=entry.kind==='novelty'?' id="saved-novelty-'+escape(entry.raw.id)+'"':'';
@@ -102,8 +138,10 @@
     <span>${escape(date)}</span><strong>${escape(entry.title)}</strong><span>${escape(asset?label(asset):'Activo sin ficha')}</span>
     ${status?`<small>${escape(status)}</small>`:''}</summary>
     ${eventHTML(entry,asset,actaMap.get(entry.raw.actaId),true)}</details>`;
-  }).join('')||'<p class="hint">Todavía no hay novedades registradas.</p>';
-  if(selectedId&&relevant.length>10){
+  };
+  list.innerHTML=recent.map(entryHTML).join('')||'<p class="hint">Todavía no hay novedades registradas.</p>';
+  if(!selectedId&&relevant.length>limit)pageRecentList(list,relevant,limit,saved,entryHTML);
+  if(selectedId&&relevant.length>pageSize){
    const more=document.createElement('button');more.type='button';
    more.textContent=expanded?'Mostrar últimas 10':'Ver las '+relevant.length+' novedades';
    more.setAttribute('aria-expanded',String(expanded));
