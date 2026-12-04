@@ -1,6 +1,6 @@
 // Sincronización automática local-first. Una falla de red nunca impide registrar.
 (()=>{
-  const config=()=>window.SK_SYNC_CONFIG||{};let running=false,timer=0,activePromise=null,queued=false,collaboratorRevisionApi='',retryAfter=0,discarding=false,changingActa=false;
+  const config=()=>window.SK_SYNC_CONFIG||{};let running=false,timer=0,activePromise=null,queued=false,collaboratorRevisionApi='',retryAfter=0,discarding=false,changingRecord=false;
   const configured=()=>/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec(?:\?.*)?$/.test(config().apiUrl||'');
   const ui=state=>window.SKAdminSyncUI?.setState?.(state);const buttonText=value=>{const button=document.querySelector('#updateAppBtn');if(button){button.setAttribute('aria-label',value);button.title=value}};
   function buttonStart(){const b=document.querySelector('#updateAppBtn');if(!b||b.dataset.busy==='true')return null;b.disabled=true;b.dataset.autoSync='true';b.classList.add('isSyncing');buttonText('Sincronizando datos');return b}
@@ -185,9 +185,9 @@
     catch(error){return error.message}
   }
   async function applyConfirmedActaChange(prepare,confirmed){
-    if(changingActa||discarding)throw new Error('Hay otra operación en curso. Intenta nuevamente en un momento.');
+    if(changingRecord||discarding)throw new Error('Hay otra operación en curso. Intenta nuevamente en un momento.');
     if(!window.writeSyncedSnapshot)throw new Error('Actualiza la app para aplicar la confirmación central.');
-    changingActa=true;
+    changingRecord=true;
     try{
       if(activePromise)await activePromise;
       const row=await prepare();
@@ -197,7 +197,43 @@
         throw new Error('La base central no confirmó el cambio. Sincroniza para comprobar el estado del acta.');
       await window.writeSyncedSnapshot({actas:rows});
       window.dispatchEvent(new Event('skweb-documents-changed'));
-    }finally{changingActa=false;schedule(300)}
+    }finally{changingRecord=false;schedule(300)}
+  }
+  async function editNovelty(request){
+    if(!window.SKAdminAuth?.isAdmin?.())throw new Error('Solo un administrador puede editar novedades.');
+    window.SKAdminAuth.requireActive();
+    if(!navigator.onLine)throw new Error('Conéctate para guardar la corrección.');
+    if(changingRecord||discarding)throw new Error('Hay otra operación en curso. Intenta nuevamente en un momento.');
+    changingRecord=true;
+    try{
+      if(activePromise)await activePromise;
+      const local=await idbResult(db.transaction('novelties').objectStore('novelties').get(request.id));
+      if(!local||local.deleted||local.reversed||local.syncState==='pending')
+        throw new Error('Sincroniza la novedad antes de editarla.');
+      let result;
+      try{result=await window.SKAdminAuth.request('adminEditNovelty',request)}
+      catch(error){
+        if(error.message==='Solicitud no válida')throw new Error('Para editar, actualiza Code.gs y publica la nueva versión de Apps Script.');
+        throw error;
+      }
+      if(result.novelty?.id!==request.id||result.novelty.lastEditId!==request.operationId||result.asset?.id!==request.assetId)
+        throw new Error('Sincroniza el historial para comprobar si se guardó la corrección.');
+      // Solo se escriben las dos filas confirmadas. Se respetan pendientes de otras pestañas.
+      await new Promise((resolve,reject)=>{
+        const tx=db.transaction(['assets','novelties',assetProfileStore],'readwrite');
+        for(const [name,row] of [['assets',result.asset],['novelties',result.novelty]]){
+          const table=tx.objectStore(name),get=table.get(row.id);
+          get.onsuccess=()=>{
+            const cached=get.result;
+            if(cached?.syncState!=='pending'&&!(Date.parse(cached?.updatedAt)>Date.parse(row.updatedAt)))table.put(row);
+          };
+        }
+        tx.objectStore(assetProfileStore).delete(request.assetId);
+        tx.oncomplete=resolve;tx.onabort=()=>reject(new Error('La corrección se guardó en la base central. Sincroniza para verla aquí.'));
+      });
+      window.dispatchEvent(new Event('skweb-local-change'));
+      return result.novelty;
+    }finally{changingRecord=false;schedule(300)}
   }
   function deleteActa(id,reviewed){
     return applyConfirmedActaChange(async()=>{
@@ -380,7 +416,7 @@
     }finally{running=false;buttonStop(b)}
   }
   function sync(options={}){
-    if(discarding||changingActa)return Promise.resolve(false);
+    if(discarding||changingRecord)return Promise.resolve(false);
     if(!configured()||!navigator.onLine||!window.SKAdminAuth?.ready?.())return Promise.resolve(false);
     if(activePromise){queued=true;return activePromise}
     clearTimeout(timer);if(!options.silent)retryAfter=0;
@@ -390,7 +426,7 @@
   function resumeSync(){if(!document.hidden&&!activePromise)schedule(300)}
   let readyToken='';
   function accessReady(){const next=window.SKAdminAuth?.ready?.()?window.SKAdminAuth.token():'';if(next!==readyToken){readyToken=next;if(next)resumeSync()}}
-  window.skSyncApi={configured,sync,schedule,pendingRecords,discardPending,actaDeletionBlock,deleteActa,saveArchiveDate};
+  window.skSyncApi={configured,sync,schedule,pendingRecords,discardPending,actaDeletionBlock,deleteActa,saveArchiveDate,editNovelty};
   document.addEventListener?.('visibilitychange',resumeSync);
   for(const event of ['pageshow','focus'])window.addEventListener(event,resumeSync);
   window.addEventListener('skadmin-permissions',accessReady);
