@@ -74,7 +74,7 @@ function bindClassFilter(classField,classSearch,classOptions,classes,onChange){
 }
 let rowsForPicker=[];
 const classFilter=()=>document.querySelector('#assetClassFilter');
-const columns=['Clase','Modelo','Fabricante','Marca','N.º de marca','N.º de clase','Serial','Mina propietaria','Ubicación','Estado','Fecha de ingreso'];
+const pickerColumns={label:'Clase',model:'Modelo',manufacturer:'Fabricante',mark:'Marca',markNumber:'N.º de marca',number:'N.º de clase',serial:'Serial',mine:'Mina propietaria',location:'Ubicación',state:'Estado',arrival:'Fecha de ingreso'};
 function fillPickerClasses(options,rows){
  const selected=options.value;
  const values=new Map();
@@ -92,7 +92,8 @@ function updateClassOptions(rows){
  const input=document.querySelector('#assetListClass');
  if(document.activeElement!==input)input.value=options.value;
 }
-function listFields(asset,external,query){
+function pickerValues(asset){
+ const external=!isSK(asset);
  const rules=window.SKAssetRules,canonical=window.SKAssetFields?.canonical(asset);
  const column=rules?.isColumn(asset),yt=/^yt(?:\b|\d)/.test(norm(asset.clase));
  const equipment=yt||column;
@@ -103,12 +104,16 @@ function listFields(asset,external,query){
  const markNumber=equipment&&(canonical?.numeroMarcaActual||asset.numeroMarcaActual||asset.marcaAnterior);
  const model=[asset.modelo,column&&asset.largo&&asset.largo+' ft'].filter(Boolean).join(' · ');
  const serial=column&&!external?'':(rules?.searchSerial(asset.serial)??clean(asset.serial));
- const values=[asset.clase,model,asset.fabricante||asset.marcaComercial,mark,markNumber,classNumber,serial,
-  asset.mina,asset.ubicacion,asset.estado,arrivalDate(asset)];
+ return {label:asset.clase,model,manufacturer:asset.fabricante||asset.marcaComercial,mark,markNumber:markNumber||'',
+  number:classNumber,serial,mine:asset.mina,location:asset.ubicacion,state:asset.estado,arrival:arrivalDate(asset)};
+}
+function listFields(asset,external,query){
+ const values=pickerValues(asset),column=window.SKAssetRules?.isColumn(asset);
  const detail=[external?'EXTERNO · TRANSITORIO':'',column&&asset.minaOrigen?'Origen: '+asset.minaOrigen:'',
-  query.extra(asset,values.join(' '))].filter(Boolean).join(' · ');
- const cells=values.map((value,index)=>{
-  const caption=columns[index]==='Marca'&&!equipment&&!asset.nuevaMarca?'Marca anterior':columns[index];
+  query.extra(asset,Object.values(values).join(' '))].filter(Boolean).join(' · ');
+ const cells=Object.entries(pickerColumns).map(([key,title])=>{
+  const value=values[key];
+  const caption=key==='mark'&&!column&&!/^yt(?:\b|\d)/.test(norm(asset.clase))&&!asset.nuevaMarca?'Marca anterior':title;
   return `<span class="assetListField"><span class="assetListCaption">${caption}</span><span class="assetListValue">${query.html(value&&norm(value)!=='no aplica'?value:'—')}</span></span>`;
  }).join('');
  return '<span class="assetListFields">'+cells+'</span>'+(detail?'<small>'+query.html(detail)+'</small>':'');
@@ -116,7 +121,7 @@ function listFields(asset,external,query){
 function renderPickerRows(box,status,rows,value,selectedClass){
  const query=window.SKAssetSearch.query(value),filter=norm(selectedClass);
  const hits=matchingEntries(filter?rows.filter(asset=>norm(asset.clase)===filter):rows,query);
- const heading=hits.length?'<div class="assetListHeader" aria-hidden="true">'+columns.map(name=>'<span>'+name+'</span>').join('')+'</div>':'';
+ const heading=hits.length?'<div class="assetListHeader" aria-hidden="true">'+Object.values(pickerColumns).map(name=>'<span>'+name+'</span>').join('')+'</div>':'';
  box.innerHTML=heading+hits.map(({asset})=>{
   const external=!isSK(asset),retired=window.SKAssetHistory?.isRetiredState(asset.estado);
   return `<button type="button" class="assetRow${external?' assetRowExternal':''}${retired?' assetRowRetired':''}" data-id="${window.SKAssetSearch.escape(asset.id)}">${listFields(asset,external,query)}</button>`;
@@ -166,5 +171,5 @@ function setupPicker(){
 async function rerender(){if(typeof all!=='function')return;render(await all('assets'))}
 window.addEventListener('load',setupPicker);
 window.addEventListener('skweb-assets-normalized',rerender);
-window.SKAssetOwnership={isSK,compare,search,results,label,render,rerender,showPicker,showEditor,bindClassFilter,fillPickerClasses,renderPickerRows};
+window.SKAssetOwnership={isSK,compare,search,results,label,render,rerender,showPicker,showEditor,bindClassFilter,fillPickerClasses,renderPickerRows,pickerColumns,pickerValues};
 })();

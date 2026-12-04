@@ -26,3 +26,22 @@ test('offline consumption PDF repeats headings, preserves rows and has valid byt
   assert.ok(pdf.startsWith(id+' 0 obj\n',offset),'referencia '+id);
  }
 });
+
+test('el PDF vincula las actas a la celda de su página y solo admite enlaces web',async()=>{
+ const context={window:{},Blob};
+ vm.runInNewContext(fs.readFileSync('produccion/consumption-pdf.js','utf8'),context);
+ const values=Array.from({length:60},(_,i)=>['Activo '+i,'Ver acta']);
+ const links={0:{1:'https://example.org/acta(1)'},2:{1:'javascript:void(0)'},59:{1:'https://example.org/ultima'}};
+ const blob=context.window.SKConsumptionPdf({title:'Activos',rangeTitle:'Consulta',headers:['Clase','Enlace'],widths:[600,182],values,links});
+ const pdf=await blob.text();
+ const pages=[...pdf.matchAll(/\d+ 0 obj\n(<< \/Type \/Page \/Parent[^\n]+)/g)].map(m=>m[1]);
+ assert.ok(pages.length>2);
+ function urlOn(page){
+  const annotation=page.match(/\/Annots \[(\d+) 0 R\]/)[1];
+  return pdf.split('\n'+annotation+' 0 obj\n')[1].split('\nendobj')[0];
+ }
+ assert.ok(urlOn(pages[0]).includes('/URI (https://example.org/acta\\(1\\))'));
+ assert.ok(urlOn(pages.at(-1)).includes('/URI (https://example.org/ultima)'));
+ assert.equal((pdf.match(/\/Subtype \/Link/g)||[]).length,2);
+ assert.ok(!pdf.includes('javascript:'));
+});
