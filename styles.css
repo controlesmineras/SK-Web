@@ -515,7 +515,7 @@ body:has(.adminHomeMenuOverlay) > #adminBack{display:none}
 @media (min-width:64rem) {
   #assetForm .assetDetailRow {display:flex}
   .assetDetailRow>section {flex:1 1 0}
-  .assetDetailRow>#assetLatestSummary,.assetDetailRow>.assetNotes {flex-grow:1.2}
-  .assetDetailRow>#assetLatestSummary:not([hidden])~.assetNotes {flex-grow:1.7}
+  .assetDetailRow>.assetNotes {flex-grow:1.2}
+  #assetForm:has(> #assetLatestSummary:not([hidden])) .assetNotes {flex-grow:1.7}
   .assetDetailRow .assetNotes textarea {min-height:3.3rem;height:3.3rem;resize:vertical}
 }
