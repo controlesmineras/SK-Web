@@ -17,7 +17,7 @@
   const cells=[
    [date,entry.time], [title],
    [entry.title,...flags,notes].filter(Boolean),
-   [entry.location], personLines(entry.responsible), personLines(entry.warehouse), personLines(entry.registeredBy)
+   [entry.location], personLines(entry.responsible), personLines(entry.warehouse), window.SKAssetHistoryUI.registeredByLines(entry)
   ];
   const text=[...cells.flat(),entry.date,asset?.numeroClase,asset?.numeroYT,asset?.modelo,asset?.fabricante,
    asset?.marcaActual,asset?.marcaInterna,asset?.marcaAnterior,asset?.marcaPrevia,asset?.nuevaMarca,window.SKAssetRules.searchSerial(asset?.serial)].filter(Boolean).join(' ');
