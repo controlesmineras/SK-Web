@@ -303,6 +303,7 @@ body:has(.adminHomeMenuOverlay) > #adminBack{display:none}
 }
 #assetQueryPicker .assetPickerMeta {margin:.35rem 0}
 .assetQueryExports button {min-height:2.1rem;padding:.24rem .65rem;border:0;color:white}
+#assetQueryAutoWidth,.assetColumnGrip {display:none}
 #assetQueryExcel {background:#236c48}
 #assetQueryPdf {background:#c62828}
 #assetQueryPdf:enabled:is(:hover,:focus-visible) {background:#a91f1f}
@@ -494,9 +495,8 @@ body:has(.adminHomeMenuOverlay) > #adminBack{display:none}
 .assetPickerSummary>div {min-width:0;overflow-wrap:anywhere;font-weight:400}
 #changeAdminAsset {width:auto;min-height:2rem;padding:.22rem .6rem;border:1px solid #7798ad;background:white;color:#173d59}
 @media(min-width:1000px){
-  #assetQueryList:has(th:nth-child(12)) {--asset-acta-column:.65fr}
   .assetPickerRows .assetListHeader,.assetPickerRows .assetListFields {
-    display:grid;grid-template-columns:1fr 1.05fr .95fr .65fr .56fr .56fr .95fr .92fr 1.35fr 1fr .86fr var(--asset-acta-column,);
+    display:grid;grid-template-columns:1fr 1.05fr .95fr .65fr .56fr .56fr .95fr .92fr 1.35fr 1fr .86fr;
     gap:.48rem;align-items:start;
   }
   .assetPickerRows .assetListHeader {
@@ -504,6 +504,28 @@ body:has(.adminHomeMenuOverlay) > #adminBack{display:none}
   }
   .assetPickerRows .assetRow {min-height:1.8rem;padding:.2rem .55rem}
   .assetPickerRows .assetListCaption {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+}
+
+@media(min-width:1000px){
+  #assetQueryAddOrder,#assetQueryOrder:has(#assetQueryPriorities:empty):not([hidden]) {display:none}
+  #assetQueryAutoWidth {display:inline-block;min-height:1.8rem;padding:.2rem .55rem;background:white;color:#173d59;border:1px solid #aac1cf}
+  #assetQueryAutoWidth:disabled {opacity:.55}
+  #assetQueryList table {display:grid;width:max-content;grid-template-columns:var(--asset-query-columns,none)}
+  #assetQueryList :is(thead,tbody,.assetListHeader,.assetListFields) {
+    display:grid;width:auto;grid-column:1/-1;grid-template-columns:subgrid;gap:0;padding:0
+  }
+  #assetQueryList .assetListHeader {position:static}
+  #assetQueryList .assetListFields {align-items:center}
+  #assetQueryList :is(th,td) {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:.2rem .55rem}
+  #assetQueryList th {position:relative;padding:.34rem .85rem .34rem .55rem}
+  #assetQueryList th button {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #assetQueryList .assetRow small {display:inline;margin:0 0 0 .5rem}
+  #assetQueryList .assetColumnGrip {
+    display:grid;place-items:center;position:absolute;inset:0 0 0 auto;width:.65rem;cursor:col-resize;
+    touch-action:none;user-select:none
+  }
+  #assetQueryList .assetColumnGrip::after {content:"";width:1px;height:75%;background:#9bb3c2}
+  #assetQueryList .assetColumnGrip:is(:hover,:focus-visible)::after {width:3px;background:#397696}
 }
 
 #assetForm .assetDetailRow {

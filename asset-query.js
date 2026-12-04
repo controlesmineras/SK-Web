@@ -11,6 +11,8 @@
  const widths={label:[22,73],model:[18,64],manufacturer:[20,67],mark:[12,47],markNumber:[13,43],number:[13,43],
   serial:[19,76],mine:[20,73],location:[30,95],state:[22,77],arrival:[17,70],acta:[45,54]};
  let shownColumns=[];
+ const manualWidths=new Map();
+ const minColumnWidth=48;
  const sortCriteria=[];
  const collator=new Intl.Collator('es',{numeric:true,sensitivity:'base'});
  const classKey=value=>text(value).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
@@ -30,6 +32,57 @@
  const field=(name,value,wide=false)=>`<div${wide?' class="assetQueryWide"':''}><dt>${esc(name)}</dt><dd>${esc(text(value)||'No registrado')}</dd></div>`;
  const group=(name,fields)=>`<section class="assetQueryGroup"><h4>${esc(name)}</h4><dl>${fields}</dl></section>`;
 
+ function applyColumnWidths(table){
+  // max-content mide el encabezado y todas las filas filtradas, incluso fuera de la ventana.
+  const tracks=shownColumns.map(({key})=>manualWidths.has(key)?manualWidths.get(key)+'px':'max-content');
+  table.style.setProperty('--asset-query-columns',tracks.join(' '));
+ }
+
+ function bindColumnWidths(list){
+  const table=list.querySelector('table');
+  const currentWidth=grip=>Math.round(grip.parentElement.getBoundingClientRect().width);
+  function resize(grip,value){
+   const width=Math.max(minColumnWidth,Math.round(value));
+   manualWidths.set(grip.dataset.widthKey,width);
+   applyColumnWidths(table);
+   grip.setAttribute('aria-valuenow',width);
+   grip.setAttribute('aria-valuetext',width+' píxeles');
+  }
+  list.addEventListener('focusin',event=>{
+   const grip=event.target.closest('[data-width-key]');
+   if(grip){
+    const width=currentWidth(grip);
+    grip.setAttribute('aria-valuenow',width);
+    grip.setAttribute('aria-valuetext',width+' píxeles');
+   }
+  });
+  list.addEventListener('keydown',event=>{
+   const grip=event.target.closest('[data-width-key]');
+   if(!grip||!['ArrowLeft','ArrowRight'].includes(event.key))return;
+   event.preventDefault();
+   resize(grip,currentWidth(grip)+(event.key==='ArrowRight'?12:-12));
+  });
+  list.addEventListener('pointerdown',event=>{
+   const grip=event.target.closest('[data-width-key]');
+   if(!grip||event.button!==0||!event.isPrimary)return;
+   event.preventDefault();
+   grip.focus({preventScroll:true});
+   const startWidth=currentWidth(grip),startX=event.clientX,id=event.pointerId;
+   grip.setPointerCapture(id);
+   function move(pointer){
+    if(pointer.pointerId===id)resize(grip,startWidth+pointer.clientX-startX);
+   }
+   function finish(){
+    grip.removeEventListener('pointermove',move);
+   }
+   grip.addEventListener('pointermove',move);
+   grip.addEventListener('lostpointercapture',finish,{once:true});
+  });
+  find('assetQueryAutoWidth').addEventListener('click',()=>{
+   manualWidths.clear();applyColumnWidths(table);
+  });
+ }
+
  function mount(){
   if(document.getElementById('assetQuery'))return;
   const main=document.querySelector('main');if(!main)return;
@@ -47,7 +100,9 @@
       <div class="assetQueryExports"><button type="button" id="assetQueryExcel" disabled>Descargar Excel</button><button type="button" id="assetQueryPdf" disabled>Descargar PDF</button></div>
      </div>
     </div>
-    <div class="assetPickerMeta"><small id="assetQueryCount" role="status"></small></div>
+    <div class="assetPickerMeta"><small id="assetQueryCount" role="status"></small>
+     <button type="button" id="assetQueryAutoWidth" aria-controls="assetQueryList" title="Ajustar cada columna a su encabezado y al dato más ancho de los resultados" disabled>Autoajustar columnas</button>
+    </div>
     <div id="assetQueryOrder" role="group" aria-label="Orden de los resultados" hidden>
      <select id="assetQueryAddOrder" aria-label="Agregar criterio de orden"></select>
      <div id="assetQueryPriorities" role="group" aria-label="Prioridad de los criterios"></div>
@@ -58,6 +113,7 @@
    </div><div id="assetQueryDetail" hidden></div>`;
   main.append(section);
   const search=find('assetQuerySearch'),classInput=find('assetQueryClassInput');
+  bindColumnWidths(find('assetQueryList'));
   function filterChanged(){
    selectedId='';draw();find('assetQueryList').scrollTop=0;
   }
@@ -79,7 +135,9 @@
    changeSort(sortKey,sortAction);
    const host=find(fromHeader?'assetQueryList':'assetQueryPriorities');
    const focus=host.querySelector(`button[data-sort-key="${sortKey}"][data-sort-action="${sortAction}"]`)||
-    host.querySelector(`button[data-sort-key="${sortKey}"]`)||find('assetQueryAddOrder');
+    host.querySelector(`button[data-sort-key="${sortKey}"]`)||
+    (find('assetQueryAddOrder').getClientRects().length?find('assetQueryAddOrder'):
+     find('assetQueryList').querySelector(`th button[data-sort-key="${sortKey}"]`));
    focus.focus({preventScroll:true});
   });
   find('assetQueryExcel').addEventListener('click',()=>exportResults('xlsx'));
@@ -310,7 +368,8 @@
    const aria=index===0?' aria-sort="'+(entry.dir===1?'ascending':'descending')+'"':'';
    const mark=entry?(entry.dir===1?'↑':'↓')+'<sup>'+(index+1)+'</sup>':'↕';
    const hint=entry?'Prioridad '+(index+1)+'. '+toggleHint(entry):'Ordenar por '+title+' en orden ascendente';
-   return '<th scope="col"'+aria+'>'+button(key,'toggle',hint,title+' <span aria-hidden="true">'+mark+'</span>')+'</th>';
+   const grip='<span class="assetColumnGrip" role="separator" tabindex="0" aria-orientation="vertical" aria-controls="assetQueryList" aria-label="Ancho de '+title+'" aria-valuemin="'+minColumnWidth+'" data-width-key="'+key+'" title="Arrastra o usa las flechas para ajustar el ancho"></span>';
+   return '<th scope="col"'+aria+'>'+button(key,'toggle',hint,title+' <span aria-hidden="true">'+mark+'</span>')+grip+'</th>';
   }).join('');
  }
 
@@ -322,6 +381,7 @@
   const nodes=reorder?new Map(visible.map((row,index)=>[row,body.children[index]])):null;
   shownColumns=Object.entries(window.SKAssetOwnership.pickerColumns).map(([key,title])=>({key,title}));
   if(filtered.some(row=>window.SKAssetHistory.isRetiredState(row.values.state)))shownColumns.push({key:'acta',title:'Enlace'});
+  applyColumnWidths(table);
   const criteria=visibleCriteria();
   visible=criteria.length?filtered.slice():filtered;
   if(criteria.length)visible.sort((left,right)=>{
@@ -362,7 +422,7 @@
    return '<tr class="assetListFields assetRow'+(external?' assetRowExternal':'')+(retired?' assetRowRetired':'')+'" data-query-asset-id="'+esc(asset.id)+'">'+cells.join('')+'</tr>';
   }).join('');
   find('assetQueryCount').textContent=visible.length===1?'1 activo encontrado':visible.length+' activos encontrados';
-  find('assetQueryExcel').disabled=find('assetQueryPdf').disabled=!visible.length;
+  find('assetQueryAutoWidth').disabled=find('assetQueryExcel').disabled=find('assetQueryPdf').disabled=!visible.length;
   showSelection();
  }
 
