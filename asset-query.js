@@ -42,11 +42,12 @@
       <select id="assetQueryClass" hidden aria-label="Clase seleccionada"><option value="">Todas las clases</option></select>
       <div id="assetQueryClasses" hidden></div>
      </div>
-     <label for="assetQuerySearch">Activo<input id="assetQuerySearch" type="search" autocomplete="off" aria-controls="assetQueryList" aria-describedby="assetQueryCount" placeholder="Clase, modelo, fabricante, número, marca, serial o fecha…"></label>
+     <div class="assetQuerySearchActions">
+      <label for="assetQuerySearch">Activo<input id="assetQuerySearch" type="search" autocomplete="off" aria-controls="assetQueryList" aria-describedby="assetQueryCount" placeholder="Clase, modelo, fabricante, número, marca, serial o fecha…"></label>
+      <div class="assetQueryExports"><button type="button" id="assetQueryExcel" disabled>Descargar Excel</button><button type="button" id="assetQueryPdf" disabled>Descargar PDF</button></div>
+     </div>
     </div>
-    <div class="assetPickerMeta"><small id="assetQueryCount" role="status"></small>
-     <div class="assetQueryExports"><button type="button" id="assetQueryExcel" disabled>Descargar Excel</button><button type="button" id="assetQueryPdf" disabled>Descargar PDF</button></div>
-    </div>
+    <div class="assetPickerMeta"><small id="assetQueryCount" role="status"></small></div>
     <div id="assetQueryOrder" role="group" aria-label="Orden de los resultados" hidden>
      <select id="assetQueryAddOrder" aria-label="Agregar criterio de orden"></select>
      <div id="assetQueryPriorities" role="group" aria-label="Prioridad de los criterios"></div>
