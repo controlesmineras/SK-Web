@@ -12,23 +12,29 @@
   const row=entry.raw;
   const date=entry.date.split('-').reverse().join('/');
   const title=asset?window.SKAssetOwnership.label(asset):row.assetLabel||row.itemName||entry.assetId;
-  const notes=[entry.state,row.notes||row.observaciones].filter(Boolean).join(' · ');
+  const notes=row.notes||row.observaciones||'';
   const flags=[entry.reversed&&'Revertido',row.historyOnly&&'Solo historial',entry.pending&&'Pendiente de sincronización'].filter(Boolean);
   const cells=[
    [date,entry.time], [title],
-   [entry.title,...flags,notes].filter(Boolean),
+   [entry.title,...flags,entry.state].filter(Boolean),
    [entry.location], personLines(entry.responsible), personLines(entry.warehouse), window.SKAssetHistoryUI.registeredByLines(entry)
   ];
-  const text=[...cells.flat(),entry.date,asset?.numeroClase,asset?.numeroYT,asset?.modelo,asset?.fabricante,
+  const text=[...cells.flat(),notes,entry.date,asset?.numeroClase,asset?.numeroYT,asset?.modelo,asset?.fabricante,
    asset?.marcaActual,asset?.marcaInterna,asset?.marcaAnterior,asset?.marcaPrevia,asset?.nuevaMarca,window.SKAssetRules.searchSerial(asset?.serial)].filter(Boolean).join(' ');
-  return {cells,text};
+  return {cells,text,notes};
+ }
+ function observation(text,query){
+  if(!text)return '';
+  if(text.length<=150)return '<small>'+query.html(text)+'</small>';
+  const excerpt=Array.from(text.slice(0,115)).slice(0,110).join('').trimEnd();
+  return '<details class="novNote"><summary><span class="novNoteExcerpt">'+query.html(excerpt)+'… </span><span class="novNoteMore">Ver más</span><span class="novNoteLess">Ver menos</span></summary><small>'+query.html(text)+'</small></details>';
  }
  function draw(){
   const query=window.SKAssetSearch.query(search.value);
   const visible=rows.filter(row=>query.matches(row.text));
-  body.innerHTML=visible.map(({cells})=>'<tr>'+cells.map(lines=>{
+  body.innerHTML=visible.map(({cells,notes})=>'<tr>'+cells.map((lines,index)=>{
    const [first,...rest]=lines;
-   return '<td>'+(first?query.html(first):'—')+rest.map(line=>'<small>'+query.html(line)+'</small>').join('')+'</td>';
+   return '<td>'+(first?query.html(first):'—')+rest.map(line=>'<small>'+query.html(line)+'</small>').join('')+(index===2?observation(notes,query):'')+'</td>';
   }).join('')+'</tr>').join('');
   table.hidden=!visible.length;
   count.textContent=visible.length?(visible.length===1?'1 novedad':visible.length+' novedades')

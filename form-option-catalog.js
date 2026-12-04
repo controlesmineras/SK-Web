@@ -97,6 +97,7 @@ async function changeOption(key,previous,value){
       else current[index]=value;
       const time=new Date().toISOString();
       saved={...old,id:RECORD_ID,recordType:'formOptions',options,deleted:true,active:false,createdAt:old?.createdAt||time,updatedAt:time,syncState:'pending'};
+      try{window.SKRecordLimits?.check(saved,old)}catch(error){failure=error;tx.abort();return}
       table.put(saved);
     };
     tx.oncomplete=()=>resolve(saved);

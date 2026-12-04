@@ -30,6 +30,7 @@
   });
  }
  async function queue(account,row,authorize){
+  globalThis.SKRecordLimits?.check(row);
   const db=await database;authorize?.();
   return new Promise((resolve,reject)=>{
    const tx=db.transaction('pending','readwrite');tx.objectStore('pending').add({...row,account});

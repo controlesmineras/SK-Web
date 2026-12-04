@@ -96,6 +96,8 @@
     values[idField]=person?.id||'';values[nameField]=person?.nombre||'';values[docField]=person?.documento||'';
    }
    Object.assign(values,{estado:state.value,estadoVisor:color.disabled?'':color.value,actaId:acta.disabled?'':acta.value});
+   if(values.observaciones===(original.observaciones||original.notes||''))delete values.observaciones;
+   try{window.SKRecordLimits?.check(values,original)}catch(error){feedback.hidden=false;feedback.textContent=error.message;return;}
    const draft=JSON.stringify(values);
    if(draft!==lastDraft){operationId=uuid();lastDraft=draft;}
    saving=true;form.inert=true;cancel.disabled=save.disabled=true;feedback.hidden=false;feedback.textContent='Guardando corrección…';

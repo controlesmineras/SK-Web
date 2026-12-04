@@ -432,14 +432,33 @@ body:has(.adminHomeMenuOverlay) > #adminBack{display:none}
 #noveltyEditDialog .editFields label[hidden]{display:none}
 #noveltyEditDialog .editActions{margin-top:.8rem}
 @media(max-width:720px){#noveltyEditDialog .editFields{grid-template-columns:minmax(0,1fr)}}
+/* Las etiquetas conservan su énfasis. Los valores, incluso los de solo lectura, tienen peso normal. */
+:is(#noveltyForm,#noveltyEditDialog) :is(input,select,option,textarea,.skCalendarMirror,.assetPersonDetails,.novSelectedAsset span){font-weight:400!important}
+#novAssetSearchStatus:empty{display:none}
+#assetNoveltyQuery .novNote{overflow-wrap:anywhere}
+#assetNoveltyQuery .novNote summary{cursor:pointer;color:#235777;font-size:.8rem}
+#assetNoveltyQuery :is(.novNoteMore,.novNoteLess){text-decoration:underline}
+#assetNoveltyQuery .novNoteExcerpt{color:#536778}
+#assetNoveltyQuery .novNote[open] .novNoteExcerpt{display:none}
+#assetNoveltyQuery .novNote:not([open]) .novNoteLess,#assetNoveltyQuery .novNote[open] .novNoteMore{display:none}
 @media(min-width:721px){
-  #noveltyForm{row-gap:.65rem}
-  #noveltyForm label,#noveltyEditDialog label{gap:.25rem}
+  #novelties>.sectionHead{margin-block:.35rem}
+  #novelties>.sectionHead :is(h2,h3){margin-block:.2rem}
+  #novelties #noveltyList{padding:.4rem;gap:.2rem;margin-top:.25rem}
+  #novelties #noveltyList .novRecentRow summary{padding:.23rem .6rem;line-height:1.25}
+  #novelties #noveltyForm{row-gap:.35rem;padding:.6rem .8rem}
+  #noveltyForm label,#noveltyEditDialog label{gap:.13rem;line-height:1.2}
   #noveltyForm :is(input:not([type="hidden"],.skCalendarSource,.skCalendarEditor,.skCalendarPicker),select),
   #noveltyForm #novDescriptionButton,#noveltyEditDialog :is(input:not(.skCalendarSource,.skCalendarEditor,.skCalendarPicker),select){
-    min-height:2.5rem;padding-block:.42rem
+    min-height:2.1rem;padding-block:.25rem
   }
-  #noveltyForm .skCalendarControls,#noveltyEditDialog .skCalendarControls{min-height:2.5rem}
-  :is(#noveltyForm,#noveltyEditDialog) :is(.skCalendarText,.skCalendarIcon,.skCalendarEditor){height:calc(2.5rem - 2px);min-height:0}
-  #noveltyForm textarea{padding-block:.45rem}
+  #noveltyForm .skCalendarControls,#noveltyEditDialog .skCalendarControls{min-height:2.1rem}
+  :is(#noveltyForm,#noveltyEditDialog) :is(.skCalendarText,.skCalendarIcon,.skCalendarEditor){height:calc(2.1rem - 2px);min-height:0}
+  #noveltyForm textarea{min-height:3.1rem;height:3.1rem;padding-block:.28rem;resize:vertical}
+  #noveltyForm .adminFormActions{margin-top:.25rem;gap:.55rem}
+  #noveltyForm .adminFormActions button{min-height:2.5rem!important;padding-block:.4rem!important}
+  #novelties #noveltyForm .novSelectedAsset{align-self:center;padding:.32rem .65rem;line-height:1.25}
+  #novelties #noveltyForm #novAssetSearchResults{margin-top:.15rem;grid-auto-rows:max-content}
+  #novelties #noveltyForm #novAssetSearchResults button{min-height:1.8rem;padding-block:.16rem}
+  #novelties #novAssetSearchResults .novResultHeader{padding-block:.25rem;line-height:1.15}
 }

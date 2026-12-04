@@ -443,6 +443,7 @@ async function saveStock(event,{form:stockForm,kind}){
  if(kind==='adjustment')record.baseQuantity=stockFor(part,record.origen);
  saving=true;stockForm.inert=true;stockForm.querySelector('button[type=submit]').disabled=true;
  try{
+  window.SKRecordLimits?.check(record);
   const fresh=await changeState(active.user.document,current=>{
    const pending=current.pending||[];
    if(kind==='initial'){
@@ -1139,7 +1140,7 @@ async function queueCount(action,note){
 countForm.onsubmit=event=>{event.preventDefault();queueCount('save')};
 byId('submitCount').onclick=()=>queueCount('submit');
 byId('approveCount').onclick=()=>{if(confirm('¿Confirmar el cierre con las existencias físicas registradas?'))queueCount('approve')};
-byId('returnCount').onclick=()=>{const note=prompt('OBSERVACIÓN PARA CORRECCIÓN');if(note?.trim())queueCount('return',note)};
+byId('returnCount').onclick=()=>{const note=prompt('OBSERVACIÓN PARA CORRECCIÓN');if(note?.trim()){if(note.trim().length>150){alert('La observación admite hasta 150 caracteres.');return}queueCount('return',note)}};
 byId('discardCount').onclick=async()=>{
  const active=session,id=countSelection;
  if(countSaving||!active||!confirm('¿Descartar el cambio pendiente y recuperar la versión sincronizada?'))return;
@@ -1259,6 +1260,7 @@ form.onsubmit=async event=>{
   if(!shared.fechaISO){fields.fechaISO.reportValidity();return}
   if(!shared.responsableId)throw new Error('Selecciona el mecánico o responsable de la reparación.');
   const records=lines.map(row=>({...shared,...row,syncState:'pending',registradoPorNombre:active.user.name,registradoPor:active.user.document,registradoPorId:active.user.personId,id:crypto.randomUUID(),createdAt:new Date().toISOString()}));
+  for(const row of records)window.SKRecordLimits?.check(row);
   form.inert=true;
   const fresh=await changeState(active.user.document,current=>({...current,pending:[...(current.pending||[]),...records]}));
   if(session===active){
