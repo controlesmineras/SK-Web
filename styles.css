@@ -333,8 +333,6 @@ body:has(.adminHomeMenuOverlay) > #adminBack{display:none}
 #assetLatestSummary dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));gap:.45rem .8rem;margin:.5rem 0 0}
 #assetLatestSummary dt{font-size:.78rem;font-weight:650;color:#526777}
 #assetLatestSummary dd{margin:.1rem 0 0;overflow-wrap:anywhere}
-#assetAdminList .assetRow{font-size:.91rem}
-#assetAdminList .assetRow small{font-size:.8rem}
 #assetForm > .assetCompactCheck {
   min-width: 0;
   min-height: var(--control-height, 2.5rem);
@@ -378,9 +376,6 @@ body:has(.adminHomeMenuOverlay) > #adminBack{display:none}
     height:calc(var(--control-height) - 2px);min-height:0;
   }
   #assetForm .skCalendarMirror,#assetForm .skCalendarEditor{padding-inline:.5rem}
-  #assetAdminList{margin-top:.3rem}
-  #assetAdminList .assetRow{min-height:42px;padding:.35rem .55rem;line-height:1.18}
-  #assetAdminList .assetRow small{margin-top:.12rem;line-height:1.15}
 }
 
 :is(#assetDeleteDialog, #actaDeleteDialog) {
@@ -403,20 +398,6 @@ body:has(.adminHomeMenuOverlay) > #adminBack{display:none}
 :is(#assetDeleteDialog, #actaDeleteDialog) .dangerBtn:disabled { opacity: .45; cursor: wait; }
 
 #assets .assetHeaderActions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
-
-#assetAdminList .assetListFields {
-  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 8px;
-}
-#assetAdminList .assetListField {
-  display:grid;grid-template-columns: minmax(0,.85fr) minmax(0,1fr);gap:4px;align-items:baseline;
-}
-#assetAdminList .assetListCaption {
-  font-size:.72rem;font-weight:600;color:#526977;overflow-wrap:anywhere;
-}
-#assetAdminList .assetListValue {
-  font-weight:400;min-width:0;overflow-wrap:anywhere;
-}
-#assetAdminList .assetListContext .assetListValue {font-size:.78rem}
 
 #noveltyEditDialog{box-sizing:border-box;width:min(44rem,calc(100% - 2rem));max-height:90dvh;overflow:auto;border:1px solid #cbd7df;border-radius:12px;padding:1rem 1.2rem;color:#18374a}
 #noveltyEditDialog::backdrop{background:rgb(12 35 49 / .55)}
@@ -453,9 +434,6 @@ body:has(.adminHomeMenuOverlay) > #adminBack{display:none}
   #noveltyForm .adminFormActions{margin-top:.25rem;gap:.55rem}
   #noveltyForm .adminFormActions button{min-height:2.5rem!important;padding-block:.4rem!important}
   #novelties #noveltyForm .novSelectedAsset{align-self:center;padding:.32rem .65rem;line-height:1.25}
-  #novelties #noveltyForm #novAssetSearchResults{margin-top:.15rem;grid-auto-rows:max-content}
-  #novelties #noveltyForm #novAssetSearchResults button{min-height:1.8rem;padding-block:.16rem}
-  #novelties #novAssetSearchResults .novResultHeader{padding-block:.25rem;line-height:1.15}
 }
 
 #noveltyForm .novEventTime{
@@ -474,20 +452,45 @@ body:has(.adminHomeMenuOverlay) > #adminBack{display:none}
 
 #assets .assetWorkspace {display:block}
 #assets .assetWorkspace>[hidden],#assetListClasses[hidden] {display:none!important}
-#assetPicker .assetPickerFilters {
+#assetForm .assetPersonField.hasSelection input {font-weight:400}
+.assetPickerFilters {
   display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));gap:.45rem .7rem;align-items:start;
 }
-#assetPicker label {display:grid;gap:.15rem;font-weight:650;text-transform:uppercase}
-#assetPicker input {width:100%;min-height:2.1rem;padding:.3rem .55rem;font-weight:400}
-#assetPicker .assetPickerClass {display:grid;gap:.15rem;min-width:0}
-#assetListClasses:not([hidden]) {display:grid;max-height:12rem;overflow-y:auto}
-#assetListClasses button {text-align:left;background:#fff;color:#173d59;border:1px solid #ccd8e0;padding:.36rem .6rem;font-weight:400}
-#assetForm .assetPersonField.hasSelection input {font-weight:400}
-#assetMatchCount {display:block;margin:.35rem 0;color:#526977;font-weight:400}
-#assetAdminList {max-height:min(42vh,20rem);overflow:auto}
-#assetAdminList .assetRowRetired {background:#f2f4f6}
-#assetAdminList .assetRow:is(:hover,:focus-visible),#assetListClasses button:is(:hover,:focus-visible) {background:#e5f0f7}
-#assetAdminList .assetListHeader {display:none}
+:is(#assetPicker,#noveltyForm[data-asset-picker]) .assetPickerFilters label {
+  display:grid;gap:.15rem;font-weight:650;text-transform:uppercase;line-height:1.2;
+}
+:is(#assetPicker,#noveltyForm[data-asset-picker]) .assetPickerFilters input {width:100%;min-height:2.1rem;padding:.3rem .55rem;font-weight:400}
+.assetPickerClass {display:grid;gap:.15rem;min-width:0}
+:is(#assetListClasses,#novClassOptions):not([hidden]) {display:grid;max-height:12rem;overflow-y:auto}
+:is(#assetListClasses,#novClassOptions) button {
+  text-align:left;background:white;color:#173d59;border:1px solid #ccd8e0;padding:.36rem .6rem;
+  font-weight:400!important;text-transform:none!important;letter-spacing:normal;
+}
+.assetPickerMeta:not([hidden]) {
+  min-height:1.8rem;display:flex;align-items:center;justify-content:space-between;gap:.3rem .6rem;flex-wrap:wrap;
+  color:#526977;
+}
+.assetPickerMeta small {font-size:.85rem;font-weight:400}
+#noveltyForm .assetPickerMeta button {
+  width:auto;min-height:0;padding:.1rem .4rem;background:white;color:#173d59;text-decoration:underline;
+  font:inherit;font-size:.84rem;font-weight:500!important;text-transform:none!important;letter-spacing:normal;
+}
+.assetPickerRows {margin:0;min-width:0;overflow:auto}
+.assetPickerRows .assetRow {
+  width:100%;text-align:left;white-space:normal;overflow-wrap:anywhere;background:white;color:#263744;
+  border:0;border-bottom:1px solid #e1e7ec;border-radius:0;padding:.35rem .55rem;
+  font:400 .91rem/1.2 system-ui,sans-serif!important;text-transform:none!important;letter-spacing:normal;
+}
+.assetPickerRows .assetRowRetired {background:#f2f4f6}
+.assetPickerRows .assetRowExternal {box-shadow:inset 3px 0 #b7791f}
+.assetPickerRows .assetRow:is(:hover,:focus-visible),:is(#assetListClasses,#novClassOptions) button:is(:hover,:focus-visible) {background:#e5f0f7}
+.assetPickerRows .assetRow:focus-visible {outline:2px solid #397696;outline-offset:-2px}
+.assetPickerRows .assetListFields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.25rem .65rem}
+.assetListField {display:block;min-width:0}
+.assetListCaption {display:block;font-size:.75rem;font-weight:600;color:#526977}
+.assetListValue {font-weight:400;overflow-wrap:anywhere}
+.assetPickerRows .assetListHeader {display:none}
+.assetPickerRows .assetRow small {display:block;margin-top:.12rem;font-size:.8rem;font-weight:400;color:#526977}
 #assetEditor .assetPickerSummary {
   display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.35rem .7rem;
   background:#e3eff7;color:#173d59;padding:.35rem .65rem;margin-bottom:.45rem;border-radius:8px;
@@ -495,16 +498,15 @@ body:has(.adminHomeMenuOverlay) > #adminBack{display:none}
 .assetPickerSummary>div {min-width:0;overflow-wrap:anywhere;font-weight:400}
 #changeAdminAsset {width:auto;min-height:2rem;padding:.22rem .6rem;border:1px solid #7798ad;background:white;color:#173d59}
 @media(min-width:1000px){
-  #assetAdminList .assetListHeader,#assetAdminList .assetListFields {
-    display:grid;grid-template-columns:1fr 1fr .8fr .65fr .65fr .9fr 1fr 1.25fr 1fr;gap:.55rem;
+  .assetPickerRows .assetListHeader,.assetPickerRows .assetListFields {
+    display:grid;grid-template-columns:1fr 1.05fr .95fr .65fr .56fr .56fr .95fr .92fr 1.35fr 1fr .86fr;
+    gap:.48rem;align-items:start;
   }
-  #assetAdminList .assetListHeader {
+  .assetPickerRows .assetListHeader {
     position:sticky;top:0;z-index:1;padding:.38rem .55rem;background:#e3eff7;color:#173d59;font-size:.76rem;font-weight:650;
   }
-  #assetAdminList .assetRow {min-height:1.8rem;padding:.2rem .55rem}
-  #assetAdminList .assetListField {display:block}
-  #assetAdminList .assetListCaption {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-  #assetAdminList .assetListContext .assetListValue {font-size:inherit}
+  .assetPickerRows .assetRow {min-height:1.8rem;padding:.2rem .55rem}
+  .assetPickerRows .assetListCaption {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 }
 
 #assetForm .assetDetailRow {
@@ -520,16 +522,28 @@ body:has(.adminHomeMenuOverlay) > #adminBack{display:none}
   .assetDetailRow .assetNotes textarea {min-height:3.3rem;height:3.3rem;resize:vertical}
 }
 
-/* El listado aprovecha el espacio que dejan la cabecera y los filtros. */
-body:has(#novelties.active > #noveltyForm[data-asset-picker]) {
+/* Ambos buscadores usan el espacio que dejan la cabecera y sus filtros. */
+body:has(#novelties.active > #noveltyForm[data-asset-picker],#assets.active #assetPicker:not([hidden])) {
   display:flex;flex-direction:column;height:100vh;height:100dvh;
 }
-body:has(#novelties.active > #noveltyForm[data-asset-picker]) > main {
+body:has(#novelties.active > #noveltyForm[data-asset-picker],#assets.active #assetPicker:not([hidden])) > main {
   display:flex;flex-direction:column;flex:1 0 auto;max-width:none;
 }
-#novelties.active:has(> #noveltyForm[data-asset-picker]) {
-  display:flex;flex-direction:column;flex:1 0 auto;
+#novelties.active:has(> #noveltyForm[data-asset-picker]),
+#assets.active:has(#assetPicker:not([hidden])),
+#assets.active .assetWorkspace:has(> #assetPicker:not([hidden])) {
+  display:flex;flex-direction:column;align-items:stretch;flex:1 0 auto;
 }
+:is(#novelties.active:has(#noveltyForm[data-asset-picker]),#assets.active:has(#assetPicker:not([hidden])))>.sectionHead {margin-block:.35rem}
+:is(#novelties.active:has(#noveltyForm[data-asset-picker]),#assets.active:has(#assetPicker:not([hidden])))>.sectionHead :is(h2,h3) {margin-block:.2rem}
+#assets.active #assetPicker:not([hidden]),#novelties.active #noveltyForm[data-asset-picker] {
+  display:flex;flex-direction:column;gap:0;min-width:0;padding:.6rem .8rem;
+}
+#assets.active #assetPicker:not([hidden]),
+#noveltyForm[data-asset-picker]:has(.assetPickerRows:not([hidden])) {flex:1 0 auto}
+#assetPicker .assetPickerRows,#noveltyForm[data-asset-picker] .assetPickerRows,
 #novelties.active:has(> #noveltyForm[data-asset-picker]) > #noveltyList {
-  flex:1 0 9rem;height:9rem;overflow-y:auto;align-content:start;grid-auto-rows:max-content;
+  flex:1 0 9rem;height:9rem;max-height:none;margin-top:0;overflow:auto;align-content:start;grid-auto-rows:max-content;
 }
+#noveltyForm .assetPickerRows[hidden],#noveltyForm .assetPickerMeta[hidden],
+#noveltyForm[data-asset-picker]:has(.assetPickerRows:not([hidden])) ~ :is(.sectionHead,#noveltyList,#noveltySaveStatus,#noveltyShowSaved) {display:none}
