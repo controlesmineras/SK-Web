@@ -294,10 +294,18 @@ body:has(.adminHomeMenuOverlay) > #adminBack{display:none}
 #assetQueryPicker {background:white;color:#172b38;border:1px solid #d5e0e7;border-radius:14px}
 #assetQueryPicker[hidden] {display:none}
 .assetQueryExports,#assetQueryOrder:not([hidden]),#assetQueryPriorities {display:flex;align-items:center;flex-wrap:wrap;gap:.4rem}
+.assetQuerySearchActions {display:contents}
+.assetQueryExports {grid-column:1/-1;justify-content:flex-end}
+@media (min-width:60rem) {
+  #assetQueryPicker .assetPickerFilters {grid-template-columns:repeat(2,minmax(0,1fr)) max-content}
+  .assetQuerySearchActions {display:grid;grid-column:2/-1;grid-template-columns:subgrid;align-items:end}
+  .assetQueryExports {grid-column:auto}
+}
 #assetQueryPicker .assetPickerMeta {margin:.35rem 0}
-.assetQueryExports button {min-height:2rem;padding:.24rem .65rem;border:0;color:white}
+.assetQueryExports button {min-height:2.1rem;padding:.24rem .65rem;border:0;color:white}
 #assetQueryExcel {background:#236c48}
-#assetQueryPdf {background:#174b66}
+#assetQueryPdf {background:#c62828}
+#assetQueryPdf:enabled:is(:hover,:focus-visible) {background:#a91f1f}
 .assetQueryExports button:disabled {opacity:.55}
 #assetQueryOrder:not([hidden]) {margin-bottom:.35rem}
 #assetQueryAddOrder {width:auto;max-width:100%;min-height:2rem;padding:.22rem .5rem;font-size:.88rem;font-weight:400}
