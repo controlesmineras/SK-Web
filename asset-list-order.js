@@ -74,7 +74,7 @@ function bindClassFilter(classField,classSearch,classOptions,classes,onChange){
 }
 let rowsForPicker=[];
 const classFilter=()=>document.querySelector('#assetClassFilter');
-const pickerColumns={label:'Clase',model:'Modelo',manufacturer:'Fabricante',mark:'Marca',markNumber:'N.º de marca',number:'N.º de clase',serial:'Serial',mine:'Mina propietaria',location:'Ubicación',state:'Estado',arrival:'Fecha de ingreso'};
+const pickerColumns={label:'Clase',model:'Modelo',manufacturer:'Fabricante',mark:'Marca',markNumber:'N.º de marca',number:'N.º de clase',serial:'Serial',arrival:'Fecha de ingreso',mine:'Mina propietaria',location:'Ubicación',state:'Estado'};
 function fillPickerClasses(options,rows){
  const selected=options.value;
  const values=new Map();
