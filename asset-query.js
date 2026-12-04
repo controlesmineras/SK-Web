@@ -99,9 +99,9 @@
       <label for="assetQuerySearch">Activo<input id="assetQuerySearch" type="search" autocomplete="off" aria-controls="assetQueryList" aria-describedby="assetQueryCount" placeholder="Clase, modelo, fabricante, número, marca, serial o fecha…"></label>
       <div class="assetQueryExports"><button type="button" id="assetQueryExcel" disabled>Descargar Excel</button><button type="button" id="assetQueryPdf" disabled>Descargar PDF</button></div>
      </div>
-    </div>
-    <div class="assetPickerMeta"><small id="assetQueryCount" role="status"></small>
-     <button type="button" id="assetQueryAutoWidth" aria-controls="assetQueryList" title="Ajustar cada columna a su encabezado y al dato más ancho de los resultados" disabled>Autoajustar columnas</button>
+     <div class="assetPickerMeta"><small id="assetQueryCount" role="status"></small>
+      <button type="button" id="assetQueryAutoWidth" aria-controls="assetQueryList" title="Ajustar cada columna a su encabezado y al dato más ancho de los resultados" disabled>Autoajustar columnas</button>
+     </div>
     </div>
     <div id="assetQueryOrder" role="group" aria-label="Orden de los resultados" hidden>
      <select id="assetQueryAddOrder" aria-label="Agregar criterio de orden"></select>
