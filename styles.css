@@ -519,3 +519,17 @@ body:has(.adminHomeMenuOverlay) > #adminBack{display:none}
   #assetForm:has(> #assetLatestSummary:not([hidden])) .assetNotes {flex-grow:1.7}
   .assetDetailRow .assetNotes textarea {min-height:3.3rem;height:3.3rem;resize:vertical}
 }
+
+/* El listado aprovecha el espacio que dejan la cabecera y los filtros. */
+body:has(#novelties.active > #noveltyForm[data-asset-picker]) {
+  display:flex;flex-direction:column;height:100vh;height:100dvh;
+}
+body:has(#novelties.active > #noveltyForm[data-asset-picker]) > main {
+  display:flex;flex-direction:column;flex:1 0 auto;max-width:none;
+}
+#novelties.active:has(> #noveltyForm[data-asset-picker]) {
+  display:flex;flex-direction:column;flex:1 0 auto;
+}
+#novelties.active:has(> #noveltyForm[data-asset-picker]) > #noveltyList {
+  flex:1 0 9rem;height:9rem;overflow-y:auto;align-content:start;grid-auto-rows:max-content;
+}
