@@ -8,7 +8,7 @@
   if(!form)return null;if(states.has(form))return states.get(form);
   const section=document.createElement('section');section.className='assetAccessories';section.hidden=true;
   section.innerHTML='<h3>ACCESORIOS <small>Opcional</small></h3><label>¿TRAE ACCESORIOS?<select data-accessory-choice aria-label="¿Trae accesorios?"><option value="">Sin especificar</option><option value="yes">Sí</option><option value="no">No</option></select></label><div data-accessory-details hidden><div data-accessory-list></div><button type="button" data-accessory-add>+ Agregar accesorio</button></div>';
-  const anchor=form.querySelector('[name="observaciones"]')?.closest('label')||form.querySelector('#assetSaveBtn');
+  const anchor=form.querySelector('.assetFormActions');
   if(anchor)anchor.before(section);else form.append(section);
   const state={section,choice:section.querySelector('[data-accessory-choice]'),details:section.querySelector('[data-accessory-details]'),list:section.querySelector('[data-accessory-list]'),key:text(form.elements.id?.value),readOnly:false};
   states.set(form,state);
