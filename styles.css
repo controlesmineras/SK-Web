@@ -462,3 +462,17 @@ body:has(.adminHomeMenuOverlay) > #adminBack{display:none}
   #novelties #noveltyForm #novAssetSearchResults button{min-height:1.8rem;padding-block:.16rem}
   #novelties #novAssetSearchResults .novResultHeader{padding-block:.25rem;line-height:1.15}
 }
+
+#noveltyForm .novEventTime{
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr));
+  gap:.35rem .7rem;align-items:end;min-width:0
+}
+#noveltyForm .novEventTime label{min-width:0}
+#noveltyForm .novSelectedAsset:not([hidden]){
+  display:flex;align-items:center;justify-content:space-between;gap:.35rem .65rem;flex-wrap:wrap
+}
+#noveltyForm .novSelectedAsset>div{flex:1 1 12rem;min-width:0;overflow-wrap:anywhere}
+#noveltyForm .novChangeAsset{
+  width:auto;flex:none;min-height:2rem;padding:.22rem .6rem;border:1px solid #7798ad;border-radius:.45rem;
+  background:white;color:#173d59;font:inherit;font-size:.85rem;font-weight:600;text-transform:none
+}
