@@ -506,3 +506,16 @@ body:has(.adminHomeMenuOverlay) > #adminBack{display:none}
   #assetAdminList .assetListCaption {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   #assetAdminList .assetListContext .assetListValue {font-size:inherit}
 }
+
+#assetForm .assetDetailRow {
+  display:grid;grid-template-columns:minmax(0,1fr);gap:.55rem .8rem;align-items:start;
+}
+.assetDetailRow>section {min-width:0}
+#assetForm .assetDetailRow .formSection {margin:0 0 .4rem}
+@media (min-width:64rem) {
+  #assetForm .assetDetailRow {display:flex}
+  .assetDetailRow>section {flex:1 1 0}
+  .assetDetailRow>#assetLatestSummary {flex-grow:1.7}
+  .assetDetailRow>.assetNotes {flex-grow:1.2}
+  .assetDetailRow .assetNotes textarea {min-height:3.3rem;height:3.3rem;resize:vertical}
+}
