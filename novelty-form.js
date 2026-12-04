@@ -230,7 +230,10 @@ function installAssetPicker(){
  summary.className='novSelectedAsset wideField';summary.hidden=true;
  const selectedLabel=document.createElement('strong');
  const selectedData=document.createElement('span');selectedLabel.textContent='Activo seleccionado';
- summary.append(selectedLabel,selectedData);
+ const description=document.createElement('div');description.append(selectedLabel,selectedData);
+ const changeAsset=document.createElement('button');changeAsset.type='button';changeAsset.className='novChangeAsset';
+ changeAsset.textContent='Cambiar activo';changeAsset.setAttribute('aria-controls',input.id);
+ summary.append(description,changeAsset);
  form.prepend(classField,assetField,results,summary);
  form.setAttribute('data-asset-picker','');
  const style=document.createElement('style');style.textContent=`
@@ -355,7 +358,28 @@ function installAssetPicker(){
  input.addEventListener('focus',()=>{load().then(draw).catch(console.error)});input.addEventListener('click',draw);
  input.addEventListener('keydown',event=>{if(event.key==='Escape')close();if(event.key==='ArrowDown'){event.preventDefault();draw();results.querySelector('button')?.focus()}if(event.key==='Enter'&&!select.value){event.preventDefault();const matches=filtered(input.value);if(matches.length===1)choose(matches[0].asset)}});
  results.addEventListener('pointerdown',event=>event.preventDefault());document.addEventListener('pointerdown',event=>{if(!assetField.contains(event.target)&&!results.contains(event.target))close()});
- form.addEventListener('reset',()=>{showSelected(null);setTimeout(()=>{select.value='';classes.value='';closeClasses();input.value='';input.setCustomValidity('');status.textContent='';close();load().catch(console.error)},0)});
+ let draftChanged=false,returnToClass=null;
+ function markDraft(event){
+  if(form.hasAttribute('data-asset-selected')&&!event.target.closest('.novPickerField,.novSelectedAsset'))draftChanged=true;
+ }
+ form.addEventListener('input',markDraft);
+ form.addEventListener('change',markDraft);
+ changeAsset.addEventListener('click',()=>{
+  if(saving||!select.value)return;
+  if(draftChanged&&!confirm('¿Descartar la novedad sin guardar y volver al buscador?'))return;
+  returnToClass=classes.value;
+  form.reset();
+ });
+ form.addEventListener('reset',()=>{
+  const filter=returnToClass;
+  returnToClass=null;draftChanged=false;showSelected(null);
+  setTimeout(()=>{
+   select.value='';classes.value=filter||'';closeClasses();
+   input.value='';input.setCustomValidity('');status.textContent='';close();
+   if(filter!==null)input.focus();
+   else load().catch(console.error);
+  },0);
+ });
  new MutationObserver(()=>load().catch(console.error)).observe(select,{childList:true});
  select.addEventListener('change',()=>{showSelected(rows.find(row=>row.id===select.value));load().catch(console.error)});
  window.addEventListener('skweb-synced',()=>load().catch(console.error));window.addEventListener('skweb-db-ready',()=>load().catch(console.error));load().catch(console.error);
