@@ -149,10 +149,6 @@ form #novResponsibleLive button {font-weight:400!important}
 #cqOrders .orderAction{display:inline-grid;place-items:center;box-sizing:border-box;width:34px;height:34px;min-width:0;min-height:0;padding:0;background:#fff;color:#173d59;border:2px solid #aeb8c1;border-radius:6px}
 #cqOrders .firstOrderIcon{display:inline-flex;transform:scaleX(-1)}
 #cqOrders button:focus-visible{outline:2px solid #245e80;outline-offset:1px}
-#assetListClasses{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
-#assetListClasses button{flex:1 0 auto;width:auto;min-height:36px;padding:4px 6px;border:1px solid #b7c9d4;border-radius:7px;background:#eff4f7;color:#173d59;font-size:.76rem;font-weight:700;line-height:1.2}
-#assetListClasses button[aria-pressed="true"]{background:#173d59;border-color:#173d59;color:white}
-#assetListClasses button:focus-visible{outline:2px solid #397696;outline-offset:2px}
 
 .assetPersonField{position:relative;min-width:0;align-self:start;grid-column:1/-1}
 @media(min-width:901px){.assetPersonField{grid-column:span 2}}
@@ -360,7 +356,6 @@ body:has(.adminHomeMenuOverlay) > #adminBack{display:none}
   overflow-wrap: anywhere;
 }
 @media(min-width:721px){
-  #assets .adminSplit{grid-template-columns:minmax(0,34%) minmax(0,1fr);gap:.65rem}
   #assets .adminSplit>aside,#assets .editor{padding:.6rem}
   #assetForm{
     --control-height:2.25rem;
@@ -475,4 +470,39 @@ body:has(.adminHomeMenuOverlay) > #adminBack{display:none}
 #noveltyForm .novChangeAsset{
   width:auto;flex:none;min-height:2rem;padding:.22rem .6rem;border:1px solid #7798ad;border-radius:.45rem;
   background:white;color:#173d59;font:inherit;font-size:.85rem;font-weight:600;text-transform:none
+}
+
+#assets .assetWorkspace {display:block}
+#assets .assetWorkspace>[hidden],#assetListClasses[hidden] {display:none!important}
+#assetPicker .assetPickerFilters {
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));gap:.45rem .7rem;align-items:start;
+}
+#assetPicker label {display:grid;gap:.15rem;font-weight:650;text-transform:uppercase}
+#assetPicker input {width:100%;min-height:2.1rem;padding:.3rem .55rem;font-weight:400}
+#assetPicker .assetPickerClass {display:grid;gap:.15rem;min-width:0}
+#assetListClasses:not([hidden]) {display:grid;max-height:12rem;overflow-y:auto}
+#assetListClasses button {text-align:left;background:#fff;color:#173d59;border:1px solid #ccd8e0;padding:.36rem .6rem;font-weight:400}
+#assetForm .assetPersonField.hasSelection input {font-weight:400}
+#assetMatchCount {display:block;margin:.35rem 0;color:#526977;font-weight:400}
+#assetAdminList {max-height:min(42vh,20rem);overflow:auto}
+#assetAdminList .assetRowRetired {background:#f2f4f6}
+#assetAdminList .assetRow:is(:hover,:focus-visible),#assetListClasses button:is(:hover,:focus-visible) {background:#e5f0f7}
+#assetAdminList .assetListHeader {display:none}
+#assetEditor .assetPickerSummary {
+  display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.35rem .7rem;
+  background:#e3eff7;color:#173d59;padding:.35rem .65rem;margin-bottom:.45rem;border-radius:8px;
+}
+.assetPickerSummary>div {min-width:0;overflow-wrap:anywhere;font-weight:400}
+#changeAdminAsset {width:auto;min-height:2rem;padding:.22rem .6rem;border:1px solid #7798ad;background:white;color:#173d59}
+@media(min-width:1000px){
+  #assetAdminList .assetListHeader,#assetAdminList .assetListFields {
+    display:grid;grid-template-columns:1fr 1fr .8fr .65fr .65fr .9fr 1fr 1.25fr 1fr;gap:.55rem;
+  }
+  #assetAdminList .assetListHeader {
+    position:sticky;top:0;z-index:1;padding:.38rem .55rem;background:#e3eff7;color:#173d59;font-size:.76rem;font-weight:650;
+  }
+  #assetAdminList .assetRow {min-height:1.8rem;padding:.2rem .55rem}
+  #assetAdminList .assetListField {display:block}
+  #assetAdminList .assetListCaption {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  #assetAdminList .assetListContext .assetListValue {font-size:inherit}
 }
