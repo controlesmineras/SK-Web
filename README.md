@@ -61,9 +61,15 @@ En Admin, si el criterio de la clase tiene «Usa serial» desactivado, el alta y
 
 La misma condición se aplica al validar las altas del administrador y del auxiliar en el servidor. Para aceptar estos registros al sincronizar es necesario copiar la versión actual de `backend/apps-script/Code.gs` a Apps Script y actualizar su implementación web; la publicación de GitHub Pages por sí sola no despliega ese servidor. Las pruebas cubren criterios con/sin serial, el cambio de criterio y alta en un mismo envío, duplicados y rechazo de un criterio ajeno a la clase.
 
+## Herramientas inalámbricas
+
+En SK Web, abre el criterio de la clase (por ejemplo, Pulidora) y activa «Preguntar si es inalámbrica» en Información requerida. Guarda y sincroniza el criterio. En esa clase, «¿Es inalámbrica?» comienza en No al crear un activo en SK Web o Plaza Blending. Sí abre la captura opcional «¿Trae accesorios?». El criterio mantiene la configuración anterior de «Permite registrar accesorios» por si luego se desactiva la pregunta.
+
+La respuesta se guarda por activo, sin separar la numeración de la clase. Plaza aplica la pregunta en ACTIVO NUEVO y en el registro desde una salida. Los activos ya registrados se seleccionan sin volver a preguntar. Cambiar a No oculta la captura y conserva las descripciones previamente guardadas. Para retirarlas se usa el editor de accesorios. Los registros anteriores sin respuesta se mantienen sin clasificar al editar otros datos. La actualización no recorre las fichas ni modifica las colas de sincronización.
+
 ## Accesorios opcionales de activos fijos
 
-En Criterios de inventario, «Permite registrar accesorios» aparece solo al activar «Es activo fijo». Se deja desactivado inicialmente. Para una clase habilitada, la ficha de cada activo muestra «¿Trae accesorios?» con Sin especificar / Sí / No. Responder y describir accesorios es opcional. Sí permite añadir descripciones independientes con «+ Agregar accesorio» y quitarlas. Las filas vacías se omiten. Cada descripción conserva un ID propio dentro del activo; no crea activos ni saldos adicionales.
+En Criterios de inventario, «Permite registrar accesorios» aparece al activar «Es activo fijo» y dejar «Preguntar si es inalámbrica» en No. Se deja desactivado inicialmente. Para una clase habilitada, la ficha de cada activo muestra «¿Trae accesorios?» con Sin especificar / Sí / No. Responder y describir accesorios es opcional. Sí permite añadir descripciones independientes con «+ Agregar accesorio» y quitarlas. Las filas vacías se omiten. Cada descripción conserva un ID propio dentro del activo; no crea activos ni saldos adicionales.
 
 Funciona al crear y al editar activos existentes y se guarda en la misma operación local del activo. Consultar activos fijos muestra los accesorios registrados. Desactivar la opción del criterio oculta la captura sin borrar accesorios existentes; siguen disponibles en la consulta. Se mantienen los permisos actuales de edición de activos.
 

@@ -209,6 +209,7 @@
     field('Clase',identity.clase),field('Modelo',a.modelo||(identity.equipment?identity.label.slice(identity.clase.length+1):'')),
     column&&window.SKAssetOwnership.isSK(a)?'':field('Serial',a.serial||window.SKAssetRules?.serialStatusLabel(a)),
     field('Fabricante',a.fabricante||a.marcaComercial),field('Número de clase',canonical.numeroClase||a.orden),
+    typeof a.isCordless==='boolean'?field('¿Es inalámbrica?',a.isCordless?'Sí':'No'):'',
     field('Marca actual',(singleMark?a.nuevaMarca:canonical.marcaActual)||(a.marcaInternaNoRegistra?'No registra':'')),
     singleMark?(previousMark?field('MARCA ANTERIOR',previousMark):''):field('No. de marca actual',canonical.numeroMarcaActual)+field('Nueva marca',a.nuevaMarca)+field('Marca anterior',a.marcaPrevia),
     column||text(a.largo)?field('Largo (ft)',a.largo):'',

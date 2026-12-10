@@ -7,7 +7,7 @@ async function harness(){
  const typeButtons=Array.from(sourceText.matchAll(/data-spare-filter="([^"]+)"/g),m=>({dataset:{spareFilter:m[1]},attributes:{},setAttribute(k,v){this.attributes[k]=v},closest(){return this}}));
  const nodes=new Map();
  const node=s=>{if(!nodes.has(s))nodes.set(s,{dataset:{},handlers:{},value:'',innerHTML:'',textContent:'',querySelectorAll:()=>[],addEventListener(t,fn){this.handlers[t]=fn}});return nodes.get(s)};
- for(const key of ['allowAccessories','id','name','secondaryName','tertiaryName','referenceUrl','unit','containerUnit','spareEquipment','spareItemNumber','spareItemName','spareApplication','sparePartCode','isYtSpare','isFixedAsset','usesSerial','usesLength','usesModel','usesManufacturer','requiresInternalMark','isEpp','allowAssignment','allowLoan','allowTransfer','allowRemission','fractionable']){
+ for(const key of ['askCordless','allowAccessories','id','name','secondaryName','tertiaryName','referenceUrl','unit','containerUnit','spareEquipment','spareItemNumber','spareItemName','spareApplication','sparePartCode','isYtSpare','isFixedAsset','usesSerial','usesLength','usesModel','usesManufacturer','requiresInternalMark','isEpp','allowAssignment','allowLoan','allowTransfer','allowRemission','fractionable']){
   const label={hidden:false};elements[key]={value:'',checked:false,dataset:{},options:[{value:'Unidad'}],closest:()=>label,focus(){}};
  }
  const form={elements,dataset:{},addEventListener(){},reportValidity(){},scrollIntoView(){},closest:()=>form,querySelectorAll:()=>[],querySelector:()=>null,reset(){for(const field of Object.values(elements)){field.value='';field.checked=false;}}};
@@ -376,4 +376,20 @@ test('crear clase abre el criterio en borrador y solo lo registra al guardar las
  for(const key of ['isFixedAsset','usesSerial','usesModel','allowLoan'])assert.equal(item[key],true,key);
  assert.equal(item.syncState,'pending');
  assert.equal(h.events.filter(event=>event==='skweb-inventory-refresh').length,1);
+});
+
+test('preguntar si es inalámbrica actualiza una sola clase y conserva el permiso previo y las altas pendientes',async()=>{
+ const h=await harness(),f=h.form.elements;
+ const criterion={id:'p',name:'Pulidora',isFixedAsset:true,allowAccessories:true,unit:'Unidad'};
+ const pending={id:'old',clase:'Pulidora',serial:'P1',syncState:'pending',hasAccessories:true,accessories:[{id:'x',description:'Disco'}]};
+ await h.ctx.put('inventoryCriteria',criterion);await h.ctx.put('assets',pending);
+ const before=await h.ctx.all('assets');
+ await h.api.edit('p');assert.equal(f.askCordless.checked,false);
+ f.askCordless.checked=true;await h.save();
+ assert.equal((await h.ctx.all('inventoryCriteria')).length,1);
+ await h.api.edit('p');assert.equal(f.askCordless.checked,true);
+ assert.equal(f.allowAccessories.disabled,true);assert.equal(f.allowAccessories.checked,true);
+ f.askCordless.checked=false;await h.save();await h.api.edit('p');
+ assert.equal(f.askCordless.checked,false);assert.equal(f.allowAccessories.disabled,false);
+ assert.equal(f.allowAccessories.checked,true);assert.deepEqual(await h.ctx.all('assets'),before);
 });

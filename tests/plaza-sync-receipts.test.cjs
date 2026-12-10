@@ -272,3 +272,29 @@ test('el servidor conserva el estado del ingreso y bloquea la salida de un activ
  assert.equal(retired.sync({blendingIncomes:[income]}).acknowledgements.blendingIncomes[0].status,'rejected');
  assert.equal(retired.sync({blendingDeliveries:[delivery]}).acknowledgements.blendingDeliveries[0].status,'rejected');
 });
+
+test('Plaza reintenta altas antiguas y nuevas de una misma clase sin alterar respuestas ni duplicar ingresos',async()=>{
+ const c=client(),criterion={id:'p',name:'Pulidora',isFixedAsset:true,askCordless:true};
+ const b=backend({inventoryCriteria:[criterion]});
+ const accessories=[{id:'bat-1',description:'Batería 20 V'},{id:'ch-1',description:'Cargador'}];
+ const assets=[{},{isCordless:false},{isCordless:true,hasAccessories:true,accessories}].map((extra,i)=>({
+  id:'p'+i,criteriaId:criterion.id,clase:criterion.name,numeroClase:String(i+1),serial:'P-'+i,
+  markingPolicy:'letters-v1',markStatus:'pending',createdAt:row('a').createdAt,updatedAt:row('a').updatedAt,syncState:'pending',...extra
+ }));
+ const movements=assets.map(a=>row('in-'+a.id,{itemId:criterion.id,assetId:a.id,quantity:1}));
+ const original=clone(assets);
+ c.api.set({...snapshot(movements),inventoryCriteria:[criterion],assets});
+ c.api.post(async q=>{b.sync(q.data);throw Error('Respuesta perdida')});
+ assert.equal(await c.api.sync(true),false);
+ assert.deepEqual(JSON.parse(c.persisted()).assets,original);
+ c.api.post(async q=>b.sync(q.data));
+ assert.equal(await c.api.sync(true),true);
+ for(const data of [b.cloud(),JSON.parse(c.persisted())]){
+  assert.equal(data.assets.length,3);assert.equal(data.blendingIncomes.length,3);
+  const byId=id=>data.assets.find(a=>a.id===id);
+  assert.equal('isCordless' in byId('p0'),false);assert.equal(byId('p1').isCordless,false);
+  assert.equal(byId('p2').isCordless,true);assert.deepEqual(byId('p2').accessories,accessories);
+  assert.ok(data.assets.every(a=>a.syncState==='synced'));
+  assert.ok(data.blendingIncomes.every(m=>m.syncState==='synced'));
+ }
+});

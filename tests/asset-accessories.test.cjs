@@ -34,3 +34,15 @@ test('al actualizar el servidor distingue reintentos anteriores de ediciones de 
  const s=service(),row=asset('1',{hasAccessories:true,accessories:[{id:'b',description:'Batería'}]});s.sync([row],'assistant');s.legacyFingerprint(row);s.sync([row],'assistant');assert.equal(s.cloud().assets.length,1);
  s.sync([{...s.cloud().assets[0],accessories:[{id:'b',description:'Cambiada'}],updatedAt:'2026-10-22T00:00:00Z',syncState:'pending'}],'assistant');assert.equal(s.cloud().assets[0].accessories[0].description,'Cambiada');
 });
+
+test('Admin admite altas antiguas y respuestas Sí/No en el mismo envío y conserva cada lista al reintentar',()=>{
+ for(const role of ['owner','assistant']){
+  const s=service(),accessories=[{id:'battery',description:'Batería'}];
+  const rows=[asset('1'),asset('2',{isCordless:false}),asset('3',{isCordless:true,hasAccessories:true,accessories})];
+  s.sync(rows,role);s.sync(rows,role);
+  const saved=s.cloud().assets;
+  assert.equal(saved.length,3);assert.equal('isCordless' in saved[0],false);
+  assert.equal(saved[1].isCordless,false);assert.equal(saved[2].isCordless,true);
+  assert.deepEqual(saved[2].accessories,accessories);
+ }
+});

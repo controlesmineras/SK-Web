@@ -14,6 +14,10 @@ const uuid=()=>crypto.randomUUID?.()||`${Date.now()}-${Math.random()}`;
 const itemName=item=>clean(item?.name||item?.element||item?.nombre||item?.elemento||item?.CI_ELEMENTO);
 const flag=(item,key,legacy)=>{const value=item?.[key]??item?.[legacy];return value===true||['true','si','sí','1','yes'].includes(norm(value))};
 const isFixed=item=>flag(item,'isFixedAsset','CI_ES_A_FIJO')||flag(item,'esActivoFijo','fixedAsset');
+function configureAccessories(panel,item){
+ const criterion=isFixed(item)?{id:item.id,isFixedAsset:true,askCordless:flag(item,'askCordless'),allowAccessories:flag(item,'allowAccessories')}:null;
+ window.SKAssetAccessories?.configure(panel,criterion);
+}
 const isRepairClass=value=>/^(yt(?:\b|\d)|columnas?\b)/i.test(clean(value));
 const minePrefixes={'Providencia':'P','El Silencio':'S','Carla':'C','Alianza':'L'};
 const prefixFor=mine=>Object.entries(minePrefixes).find(([name])=>norm(name)===norm(mine))?.[1]||'';
@@ -143,6 +147,7 @@ function renderSelectedAsset(card,item,asset,originMine=''){
   ['Marca anterior',previous!==mark&&previous],
   ['Largo (ft)',fields.largo&&asset.largo],
   ['Fabricante',fields.fabricante&&(asset.fabricante||asset.marcaComercial)],
+  ['¿Es inalámbrica?',typeof asset.isCordless==='boolean'?(asset.isCordless?'Sí':'No'):''],
   ['Destinado a',asset.areaAsignada],
   ['Mina de origen',originMine]
  ];
@@ -195,6 +200,8 @@ function mount(){
    input.required=show&&requiredField(name,item);
    input.value=name==='numeroYT'&&automatic?nextClassNumber(itemName(item)):'';
   }
+  window.SKAssetAccessories?.reset(panel);
+  configureAccessories(panel,item);
   fillAssetArea(field(panel,'areaAsignada'));
   recentManufacturerControl(field(panel,'fabricante'),itemName(item));
   panel.scrollIntoView({behavior:'smooth',block:'nearest'});
@@ -206,6 +213,7 @@ function mount(){
  const saveNew=async()=>{if(savingNew||panel.hidden||panel.disabled)return;savingNew=true;saveButton.disabled=true;try{const item=selectedItem(),data=JSON.parse(JSON.stringify(window.SKPlaza?.getData?.()||null)),user=window.SKPlaza?.getUser?.();if(!item||!data||!isFixed(item))return;const getInput=name=>field(panel,name);
  if(automaticClassNumber(itemName(item)))getInput('numeroYT').value=nextClassNumber(itemName(item));
  const candidate=readAssetFields(visibleFields(item,true),getInput,itemName(item));
+ Object.assign(candidate,window.SKAssetAccessories?.read(panel));
  if(!validAssetForm(item,candidate,getInput))return;
  if(automaticClassNumber(candidate.clase))candidate.classNumberPolicy='auto-v1';candidate.areaAsignada=clean(field(panel,'areaAsignada').value);const found=duplicate(data.assets||[],candidate);if(found)return alert(`Este activo ya está registrado: ${assetLabel(found)}.`);const times=window.SKPlaza.movementTimes(form),assetId=uuid(),incomeId=uuid(),asset={id:assetId,mina:'Sandra K',...candidate,numeroClase:candidate.numeroYT,marcaActual:candidate.marcaInterna||'',criteriaId:item.id,ubicacion:'Bodega de Superficie',estado:'Operativo/a',disponibleEntrega:'Sí',fechaIngreso:initialArrivalDate(times.createdAt),...times,syncState:'pending',registeredFrom:'plaza-delivery',registeredBy:user?.documento||''},income={id:incomeId,syncEventId:incomeId,itemId:item.id,itemName:itemName(item),assetId,assetLabel:assetLabel(asset),quantity:1,notes:'Alta de activo fijo desde el menú Entregas',operatorId:user?.id||'',operatorDocument:user?.documento||'',operatorName:user?.nombre||'',...times,syncState:'pending'};if(asset.areaAsignada)asset.areaAsignadaRevision={value:asset.areaAsignada,at:asset.createdAt};Object.assign(asset,window.SKAssetMarking.prepare(asset));(data.assets||(data.assets=[])).push(asset);(data.blendingIncomes||(data.blendingIncomes=[])).push(income);form.inert=true;await window.SKPlaza.saveData(data);
  panel.hidden=true;panel.disabled=true;
@@ -256,6 +264,7 @@ function mountIncome(){
   panel.hidden=!fixed;quantityField.hidden=!!fixed;quantityField.style.display=fixed?'none':'';form.elements.quantity.disabled=!!fixed;form.elements.quantity.required=!fixed;if(fixed)form.elements.quantity.value='1';
   for(const button of panel.querySelectorAll('[data-income-mode]'))button.setAttribute('aria-pressed',String(button.dataset.incomeMode===mode));
   const editing=fixed&&isNew;
+  configureAccessories(panel,editing?item:null);
   panel.querySelector('.incomeAssetSearchField').hidden=isNew;
   search.disabled=!fixed||isNew;status.hidden=isNew||!!asset;results.hidden=isNew||!!asset;
   const areaControl=input('areaAsignada');
@@ -299,7 +308,7 @@ function mountIncome(){
    button.append(label,note);button.addEventListener('click',()=>choose(asset));results.append(button);
   });
  };
- const refresh=()=>{const id=form.elements.itemId.value;if(id!==lastItemId){lastItemId=id;mode='registered';newValues={};registeredId='';search.value='';incomeType.value='';originMine.value='';panel.querySelector('#incomeCondition').value=''}fillMines();configure();if(!registeredId)renderSearch()};
+ const refresh=()=>{const id=form.elements.itemId.value;if(id!==lastItemId){window.SKAssetAccessories?.reset(panel);lastItemId=id;mode='registered';newValues={};registeredId='';search.value='';incomeType.value='';originMine.value='';panel.querySelector('#incomeCondition').value=''}fillMines();configure();if(!registeredId)renderSearch()};
  panel.querySelector('[data-class-number-info]').addEventListener('click',()=>alert(CLASS_NUMBER_HELP));
  panel.querySelectorAll('[data-income-mode]').forEach(button=>button.addEventListener('click',()=>{rememberNew();mode=button.dataset.incomeMode;configure();if(mode==='registered'&&!registeredId)renderSearch()}));
  search.addEventListener('input',()=>{
@@ -323,6 +332,7 @@ function mountIncome(){
   context.receivedState=receivedState;
   if(mode==='registered'){const asset=selectedAsset();if(!asset){alert('Busca y selecciona el ACTIVO REGISTRADO.');return null}const reason=blockedReason(asset);if(reason){alert(reason);return null}return{assetId:asset.id,assetLabel:assetLabel(asset),...context}}
   rememberNew();if(automaticClassNumber(itemName(item)))input('numeroYT').value=nextClassNumber(itemName(item));const candidate=readAssetFields(incomeFields(item,true,markingContext()),input,itemName(item));
+  Object.assign(candidate,window.SKAssetAccessories?.read(panel));
   if(automaticClassNumber(candidate.clase))candidate.classNumberPolicy='auto-v1';candidate.areaAsignada=clean(input('areaAsignada').value);candidate.numeroClase=candidate.numeroYT;candidate.marcaActual=candidate.marcaInterna||'';
   if(special){const marking=markingContext();if(marking.incomeMarking&&marking.activoExterno&&!prefixFor(context.originMine)){alert('La mina seleccionada necesita un prefijo de marcación. Solicita al administrador que lo configure.');return null}Object.assign(candidate,{mina:context.incomeType==='TRASLADO'?'Sandra K':context.originMine,minaOrigen:context.originMine,tipoIngresoInicial:context.incomeType,activoExterno:marking.activoExterno,incomeMarking:marking.incomeMarking})}
   if(!validAssetForm(item,candidate,input))return null;
