@@ -3,7 +3,7 @@ const norm=v=>(v||'').toString().trim().toLowerCase(),txt=v=>(v??'').toString().
 const isYtOrColumn=form=>/^(yt(?:\b|\d)|columnas?\b)/i.test(txt(form.elements.clase?.value));
 const usesNewMarkForm=form=>!!txt(form.elements.nuevaMarca?.value)&&norm(form.elements.nuevaMarca?.value)!=='no aplica'&&!isYtOrColumn(form);
 const isPreviousMark=(value,current)=>!!txt(value)&&norm(value)!=='no aplica'&&norm(value)!==norm(current);
-const CLASS_NUMBER_HELP='El número de clase indica el orden de llegada de los activos fijos dentro de su categoría y mina propietaria. Por ejemplo, la categoría Motosierra lleva una numeración independiente de Pulidora, Rotomartillo y las demás categorías.';
+const CLASS_NUMBER_HELP='El número de clase indica el orden de llegada de los activos fijos dentro de su categoría y mina propietaria. Por ejemplo, la categoría Motosierra lleva una numeración independiente de Pulidora, Rotomartillo y las demás categorías. Las YT 28 y 29 comparten un consecutivo por mina. Al editar puedes usar un valor provisional como 5A sin cambiar la marca física.';
 const classKey=value=>norm(value).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ');
 const autoClassNumber=value=>/^taladros? inalambricos?$/.test(classKey(value));
 const nextDrillNumber=(rows,clase)=>String(rows.filter(row=>classKey(row.clase)===classKey(clase)).reduce((max,row)=>{const value=txt(row.numeroClase||row.numeroYT||row.orden);return /^\d+$/.test(value)?Math.max(max,Number(value)):max},0)+1);
@@ -199,13 +199,27 @@ function legacyMarkChoice(form,type){
  choice.closest('label').classList.toggle('criterion-disabled-field',editing?!choice.checked:!eligible);
  return choice.checked&&(editing||eligible);
 }
-function updateAssetFields(){const f=document.querySelector('#assetForm');if(!f)return;f.elements.disponibleEntrega.value=window.SKAssetHistory.operationStatus({estado:f.elements.estado.value});fillAssignedArea();const number=f.elements.numeroYT,numberEligible=window.SKAssetRules.automaticNumberEligible(f.elements.clase?.value),autoNumber=!f.elements.id.value&&numberEligible;number.closest('label').classList.toggle('criterion-disabled-field',autoNumber);number.disabled=autoNumber;number.required=!numberEligible;number.readOnly=numberEligible;number.placeholder=numberEligible?'Se asigna automáticamente al guardar':'';if(autoNumber)number.value='';const type=norm(f.elements.clase?.value),criterion=criteriaByClass.get(type),isColumn=window.SKAssetRules.isColumn(type),isYT=type==='yt',isSelfRescuer=type==='autorrescatador';f.classList.toggle('asset-is-column',isColumn);f.classList.toggle('asset-is-yt',isYT);f.classList.toggle('asset-is-yt-column',isYT||isColumn);f.classList.toggle('asset-is-autorrescatador',isSelfRescuer);const romanNumber=f.elements.marcaAnterior;if(romanNumber){romanNumber.closest('label').classList.toggle('criterion-disabled-field',!isYT&&!isColumn);romanNumber.disabled=!isYT&&!isColumn;romanNumber.required=false;}updateModelControl(f,type);updateManufacturerControl(f,type);updateClassOnlyOptions(type);criterionField(f,'serial',true,false);f.elements.serial.closest('label').classList.toggle('criterion-disabled-field',isColumn);criterionField(f,'largo',isColumn||!!criterion?.usesLength,!!criterion?.usesLength);criterionField(f,'modelo',true,isColumn||isYT||!!criterion?.usesModel);criterionField(f,'fabricante',(!isColumn&&!isYT)||!!criterion?.usesManufacturer,!!criterion?.usesManufacturer);const legacy=legacyMarkChoice(f,type),automatic=!legacy&&!f.elements.id.value&&window.SKAssetMarking?.eligible(type),protectedMark=automatic||f.dataset.autoMarkPolicy==='letters-v1';criterionField(f,'marcaInterna',usesNewMarkForm(f)||protectedMark||(!legacy&&!!criterion?.requiresInternalMark),!legacy&&!!criterion?.requiresInternalMark&&!protectedMark&&!usesNewMarkForm(f));f.elements.marcaInterna.readOnly=!!protectedMark;f.elements.marcaInterna.placeholder=automatic?'Se asigna automáticamente al sincronizar':'Marca o No registra';f.elements.nuevaMarca.readOnly=!!protectedMark;f.elements.nuevaMarca.placeholder=automatic?'Marca de tres letras al sincronizar':'';updateMarkFieldVisibility(f,type,automatic);if(f.elements.estadoVisor){f.elements.estadoVisor.required=isSelfRescuer;if(!isSelfRescuer)f.elements.estadoVisor.value=''}if(f.elements.estado)f.elements.estado.required=isSelfRescuer;applySuggestedMark();setAssetMode(!!f.elements.id.value)}
+function updateAssetFields(){
+ const f=document.querySelector('#assetForm');if(!f)return;
+ f.elements.disponibleEntrega.value=window.SKAssetHistory.operationStatus({estado:f.elements.estado.value});
+ fillAssignedArea();
+ const type=norm(f.elements.clase?.value),criterion=criteriaByClass.get(type),isColumn=window.SKAssetRules.isColumn(type),isYT=window.SKAssetRules.isYtClass(type),isSelfRescuer=type==='autorrescatador';
+ const number=f.elements.numeroYT,editing=!!f.elements.id.value;
+ const automaticNumber=window.SKAssetRules.automaticNumberEligible(type)&&!(editing&&isYT);
+ number.closest('label').classList.toggle('criterion-disabled-field',!editing&&automaticNumber);
+ number.disabled=!editing&&automaticNumber;
+ number.required=!automaticNumber;
+ number.readOnly=automaticNumber;
+ number.placeholder=automaticNumber?'Se asigna automáticamente al guardar':'';
+ if(number.disabled)number.value='';
+ f.classList.toggle('asset-is-column',isColumn);f.classList.toggle('asset-is-yt',isYT);f.classList.toggle('asset-is-yt-column',isYT||isColumn);f.classList.toggle('asset-is-autorrescatador',isSelfRescuer);const romanNumber=f.elements.marcaAnterior;if(romanNumber){romanNumber.closest('label').classList.toggle('criterion-disabled-field',!isYT&&!isColumn);romanNumber.disabled=!isYT&&!isColumn;romanNumber.required=false;}updateModelControl(f,type);updateManufacturerControl(f,type);updateClassOnlyOptions(type);criterionField(f,'serial',true,false);f.elements.serial.closest('label').classList.toggle('criterion-disabled-field',isColumn);criterionField(f,'largo',isColumn||!!criterion?.usesLength,!!criterion?.usesLength);criterionField(f,'modelo',true,isColumn||isYT||!!criterion?.usesModel);criterionField(f,'fabricante',(!isColumn&&!isYT)||!!criterion?.usesManufacturer,!!criterion?.usesManufacturer);const legacy=legacyMarkChoice(f,type),automatic=!legacy&&!f.elements.id.value&&window.SKAssetMarking?.eligible(type),protectedMark=automatic||f.dataset.autoMarkPolicy==='letters-v1';criterionField(f,'marcaInterna',usesNewMarkForm(f)||protectedMark||(!legacy&&!!criterion?.requiresInternalMark),!legacy&&!!criterion?.requiresInternalMark&&!protectedMark&&!usesNewMarkForm(f));f.elements.marcaInterna.readOnly=!!protectedMark;f.elements.marcaInterna.placeholder=automatic?'Se asigna automáticamente al sincronizar':'Marca o No registra';f.elements.nuevaMarca.readOnly=!!protectedMark;f.elements.nuevaMarca.placeholder=automatic?'Marca de tres letras al sincronizar':'';updateMarkFieldVisibility(f,type,automatic);if(f.elements.estadoVisor){f.elements.estadoVisor.required=isSelfRescuer;if(!isSelfRescuer)f.elements.estadoVisor.value=''}if(f.elements.estado)f.elements.estado.required=isSelfRescuer;applySuggestedMark();setAssetMode(!!f.elements.id.value)}
 const numberOf=a=>txt(window.SKAssetFields?.numero(a)||a.numeroClase||a.numeroYT||a.orden);function cleanLabel(a){
  if(window.SKAssetRules?.isColumn(a))return window.SKAssetRules.columnLabel(a);
  const type=norm(a.clase),yt=/^yt(?:\b|\d)/i.test(type),column=/^columnas?\b/i.test(type),present=value=>txt(value)&&norm(value)!=='no aplica';
  const parts=[txt(a.clase)];
  if(yt||column){
   if(yt&&['28','29'].includes(txt(a.modelo)))parts.push('Modelo '+txt(a.modelo));
+  if(yt&&numberOf(a))parts.push('N.º de clase: '+numberOf(a));
   if(column&&present(a.largo))parts.push(txt(a.largo)+' ft');
   const current=txt(window.SKAssetFields?.marca(a)||a.marcaActual||a.marcaInterna),number=txt(a.numeroMarcaActual||a.marcaAnterior);
   if(present(current))parts.push('MARCA: '+current);
@@ -308,7 +322,7 @@ async function saveAsset(e){
  if(e.currentTarget.dataset?.assetLoading)return alert('Espera a que termine de cargar la ficha antes de guardar. Si no carga, vuelve a abrir el activo.');
  if(!window.SKAdminAuth?.canView?.('assets'))return;
  if(!window.SKAdminAuth?.canManageAssets?.())return;
- assetSaving=true;let createdAsset=null;const f=e.currentTarget,button=document.querySelector('#assetSaveBtn');if(button)button.disabled=true;
+ assetSaving=true;let createdAsset=null,renumbered=null;const f=e.currentTarget,button=document.querySelector('#assetSaveBtn');if(button)button.disabled=true;
  try{
   const x=fd(f),rows=await all('assets'),editing=!!x.id,type=norm(x.clase),criterion=criteriaByClass.get(type),legacy=legacyMarkChoice(f,type),automatic=!editing&&!legacy&&window.SKAssetMarking?.eligible(x.clase);
   if(!editing&&legacy)x.legacyUnmarked=true;
@@ -322,7 +336,14 @@ async function saveAsset(e){
   if(!editing){x.estado=f.elements.estado?.value||'';x.ubicacion='Bodega de Superficie';x.disponibleEntrega=window.SKAssetHistory.operationStatus(x);}
   x.serialStatus='';
   x.serial=txt(x.serial);
-  if(window.SKAssetRules.automaticNumberEligible(x.clase)){x.numeroYT=window.SKAssetRules.classNumber(rows,x);x.classNumberPolicy='auto-v1';}
+  const yt=window.SKAssetRules.isYtClass(x.clase);
+  const prior=editing?rows.find(row=>row.id===x.id&&!row.deleted):null;
+  if(editing&&yt){
+   x.numeroYT=txt(x.numeroYT);
+   if(prior&&numberOf(prior)!==x.numeroYT)x.classNumberPolicy='manual-v1';
+  }else if(window.SKAssetRules.automaticNumberEligible(x.clase)){
+   x.numeroYT=window.SKAssetRules.classNumber(rows,x);x.classNumberPolicy='auto-v1';
+  }
   if(!txt(x.numeroYT))return alert('Ingresa el NÚMERO DE CLASE del activo.');
   if(!window.SKAssetRules.hasIdentity(x,criterion)){f.elements.serial?.focus();return alert('Ingresa el SERIAL o selecciona «No registra». La marca anterior no reemplaza el serial.');}
   if(isYtOrColumn(f)){
@@ -345,6 +366,12 @@ async function saveAsset(e){
   window.SKAssetRules.normalizeAssetIdentification(x);
   Object.assign(x,window.SKAssetAccessories?.read(f)||{});
   x.numeroClase=txt(x.numeroYT);x.marcaActual=txt(x.marcaInterna);x.numeroMarcaActual=txt(x.marcaAnterior);
+  // Corregir la clase con la marca oculta conserva los datos físicos originales.
+  if(prior&&yt&&f.elements.marcaInterna.disabled){
+   x.marcaActual=window.SKAssetFields.marca(prior);
+   x.marcaInterna=prior.marcaInterna??x.marcaActual;
+   if(prior.marcaInternaNoRegistra!==undefined)x.marcaInternaNoRegistra=prior.marcaInternaNoRegistra;
+  }
   // Ocultar marcas históricas no debe borrarlas ni copiarlas desde la nueva marca.
   if(editing&&usesNewMarkForm(f)){
    const stored=rows.find(a=>a.id===x.id&&!a.deleted);
@@ -360,10 +387,13 @@ async function saveAsset(e){
   if(dup)return alert(`ESTE ACTIVO YA ESTÁ REGISTRADO\n\nYa existe un activo con ${dup.field}: ${dup.value}.\n\nRegistro existente: ${cleanLabel(dup.found)}.\n\nRevisa nuevamente el buscador de activos.`);
   f.inert=true;
   if(editing){
-   const old=rows.find(a=>a.id===x.id&&!a.deleted);if(!old)return alert('No se encontró el activo.');
+   const old=prior;if(!old)return alert('No se encontró el activo.');
    const savedAt=now();
    if(txt(x.areaAsignada)!==txt(f.dataset.assignedAreaBefore??old.areaAsignada))x.areaAsignadaRevision={value:txt(x.areaAsignada),at:savedAt};
-   await put('assets',{...old,...x,assetDetailsOnly:true,updatedAt:savedAt,syncState:'pending'});alert('Activo actualizado.');
+   const updated={...old,...x,assetDetailsOnly:true,updatedAt:savedAt,syncState:'pending'};
+   await put('assets',updated);
+   if(numberOf(old)!==numberOf(updated))renumbered={old,updated};
+   alert('Activo actualizado.');
   }else{
    delete x.id;const record=window.SKAssetMarking.prepare({...x,...mark(),ubicacion:x.ubicacion||'Bodega de Superficie'});
    if(record.areaAsignada)record.areaAsignadaRevision={value:record.areaAsignada,at:record.createdAt};
@@ -372,7 +402,12 @@ async function saveAsset(e){
    createdAsset=record;
    if(!window.SKAssetMarking.saved([record]))alert(`Activo registrado: ${x.clase} ${x.numeroClase}`);
   }
-  f.reset();await refresh();if(window.refreshConsumptionMachines)await window.refreshConsumptionMachines();window.skSyncApi?.schedule?.(300);if(createdAsset)window.SKAssetMarking.syncSaved(createdAsset).catch(console.error);
+  f.reset();await refresh();
+  if(renumbered){
+   window.SKAssetOwnership.revealNumberChange(renumbered);
+   window.SKAssetQuery?.numberChanged?.(renumbered);
+  }
+  if(window.refreshConsumptionMachines)await window.refreshConsumptionMachines();window.skSyncApi?.schedule?.(300);if(createdAsset)window.SKAssetMarking.syncSaved(createdAsset).catch(console.error);
  }catch(error){console.error(error);alert('No se pudo completar el registro: '+(error.message||error));}
  finally{f.inert=false;assetSaving=false;if(button)button.disabled=false;}
 }

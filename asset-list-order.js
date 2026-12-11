@@ -3,8 +3,9 @@
 (()=>{
 const clean=v=>(v??'').toString().trim();
 const norm=v=>clean(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
-const isSK=a=>{const m=norm(a?.mina);return !m||m==='sandra k'||m==='sk'||m==='sk 3.7'};
-const num=a=>window.SKAssetFields?.numero?.(a)||clean(a?.numeroClase||a?.numeroYT);
+const isSK=a=>window.SKAssetRules.ownerMine(a)==='sandra k';
+const group=a=>window.SKAssetRules.isYtClass(a.clase)?'YT':clean(a.clase);
+const num=a=>window.SKAssetFields.numero(a)||clean(a.orden);
 const baseLabel=a=>window.SKAssetRules?.isColumn(a)?window.SKAssetRules.columnLabel(a):window.SKAssetListLabel?window.SKAssetListLabel(a):[a?.clase,num(a),window.SKAssetFields?.marca?.(a)||a?.marcaActual||a?.marcaInterna,window.SKAssetRules?.searchSerial(a?.serial),a?.modelo&&`Mod. ${a.modelo}`].filter(Boolean).join(' - ');
 const label=a=>{
  const summary=baseLabel(a).replace(/Marca actual:/gi,'MARCA:');
@@ -13,7 +14,7 @@ const label=a=>{
   ? [summary,'Serial: '+serial].filter(Boolean).join(' · ')
   : summary;
 };
-const compare=(a,b)=>{const pa=isSK(a)?0:1,pb=isSK(b)?0:1;if(pa!==pb)return pa-pb;const cls=clean(a.clase).localeCompare(clean(b.clase),'es',{numeric:true,sensitivity:'base'});if(cls)return cls;const na=num(a),nb=num(b);if(!!na!==!!nb)return na?-1:1;return na.localeCompare(nb,'es',{numeric:true,sensitivity:'base'})||label(a).localeCompare(label(b),'es',{numeric:true,sensitivity:'base'})};
+const compare=(a,b)=>{const pa=isSK(a)?0:1,pb=isSK(b)?0:1;if(pa!==pb)return pa-pb;const cls=group(a).localeCompare(group(b),'es',{numeric:true,sensitivity:'base'});if(cls)return cls;const na=num(a),nb=num(b);if(!!na!==!!nb)return na?-1:1;return na.localeCompare(nb,'es',{numeric:true,sensitivity:'base'})||label(a).localeCompare(label(b),'es',{numeric:true,sensitivity:'base'})};
 const arrivalDate=asset=>window.SKDateCalendar?.displayDate(asset.fechaIngreso)||'Sin registro';
 function matchingEntries(rows,query){
  const entries=query.rows(rows.filter(a=>!a.deleted),a=>[
@@ -79,7 +80,7 @@ function fillPickerClasses(options,rows){
  const selected=options.value;
  const values=new Map();
  for(const asset of rows){
-  const value=clean(asset.clase);
+  const value=group(asset);
   if(!asset.deleted&&value&&!values.has(norm(value)))values.set(norm(value),value);
  }
  const names=[...values.values()].sort((a,b)=>a.localeCompare(b,'es',{numeric:true}));
@@ -100,7 +101,7 @@ function pickerValues(asset){
  const mark=equipment
   ?canonical?.marcaActual||asset.marcaActual||asset.marcaInterna||asset.nuevaMarca
   :asset.nuevaMarca||asset.marcaPrevia||(!asset.markingPolicy&&(asset.marcaActual||asset.marcaInterna))||asset.marcaAnterior;
- const classNumber=canonical?.numeroClase||num(asset)||asset.orden;
+ const classNumber=num(asset);
  const markNumber=equipment&&(canonical?.numeroMarcaActual||asset.numeroMarcaActual||asset.marcaAnterior);
  const model=[asset.modelo,column&&asset.largo&&asset.largo+' ft'].filter(Boolean).join(' · ');
  const serial=column&&!external?'':(rules?.searchSerial(asset.serial)??clean(asset.serial));
@@ -120,7 +121,7 @@ function listFields(asset,external,query){
 }
 function renderPickerRows(box,status,rows,value,selectedClass){
  const query=window.SKAssetSearch.query(value),filter=norm(selectedClass);
- const hits=matchingEntries(filter?rows.filter(asset=>norm(asset.clase)===filter):rows,query);
+ const hits=matchingEntries(filter?rows.filter(asset=>norm(group(asset))===filter):rows,query);
  const heading=hits.length?'<div class="assetListHeader" aria-hidden="true">'+Object.values(pickerColumns).map(name=>'<span>'+name+'</span>').join('')+'</div>':'';
  box.innerHTML=heading+hits.map(({asset})=>{
   const external=!isSK(asset),retired=window.SKAssetHistory?.isRetiredState(asset.estado);
@@ -131,6 +132,22 @@ function renderPickerRows(box,status,rows,value,selectedClass){
 function drawList(){
  const box=document.querySelector('#assetAdminList');if(!box)return;
  renderPickerRows(box,document.querySelector('#assetMatchCount'),rowsForPicker,document.querySelector('#assetSearch')?.value,classFilter()?.value);
+}
+function revealRow(box,selector,id){
+ const row=Array.from(box.querySelectorAll(selector)).find(item=>(item.dataset.id||item.dataset.queryAssetId)===id);
+ if(!row)return;
+ row.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});
+ row.animate?.([{backgroundColor:'#c5ebff'},{backgroundColor:getComputedStyle(row).backgroundColor}],{duration:2200});
+}
+function revealNumberChange({old,updated}){
+ const box=document.querySelector('#assetAdminList'),input=document.querySelector('#assetSearch');
+ if(!box||!input||document.querySelector('#assetPicker')?.hidden)return;
+ if(classFilter().value&&norm(classFilter().value)!==norm(group(updated))){
+  classFilter().value='';document.querySelector('#assetListClass').value='';
+ }
+ if(input.value&&(norm(input.value)===norm(num(old))||!matchingEntries([updated],window.SKAssetSearch.query(input.value)).length))input.value='';
+ drawList();
+ revealRow(box,'button[data-id]',updated.id);
 }
 function render(rows){
  rowsForPicker=rows;updateClassOptions(rows);
@@ -171,5 +188,5 @@ function setupPicker(){
 async function rerender(){if(typeof all!=='function')return;render(await all('assets'))}
 window.addEventListener('load',setupPicker);
 window.addEventListener('skweb-assets-normalized',rerender);
-window.SKAssetOwnership={isSK,compare,search,results,label,render,rerender,showPicker,showEditor,bindClassFilter,fillPickerClasses,renderPickerRows,pickerColumns,pickerValues};
+window.SKAssetOwnership={isSK,compare,search,results,label,render,rerender,revealRow,revealNumberChange,showPicker,showEditor,bindClassFilter,fillPickerClasses,renderPickerRows,pickerColumns,pickerValues};
 })();

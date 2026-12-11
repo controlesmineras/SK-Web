@@ -3,19 +3,41 @@ function ownerMine(asset) {
   const key=value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ');
   return !key||/^(?:sandrak|sk|sk37)$/.test(key.replace(/[.\s-]/g,''))?'sandra k':key;
 }
+function isYtClass(value) {
+  return /^yt(?:[.\s-]*(?:28|29))?$/i.test(String(value??'').trim());
+}
+function ytClassNumber(row) {
+  const text=value=>String(value??'').trim();
+  const value=text(row.numeroClase)||text(row.numeroYT);
+  // Un consecutivo provisional como 5A tiene prioridad sobre el orden histórico.
+  if(/^[a-z]*\d+[a-z]*$/i.test(value))return value;
+  const order=text(row.orden);
+  if(/^\d+$/.test(order))return order;
+  return /^[ivxlcdm]+$/i.test(value)?'':value;
+}
+function nextYtNumber(rows,asset) {
+  const mine=ownerMine(asset);
+  let highest=0;
+  for(const row of rows){
+    if(!row||row.deleted||!isYtClass(row.clase)||ownerMine(row)!==mine)continue;
+    const value=ytClassNumber(row);
+    if(asset.id&&asset.id===row.id&&value)return value;
+    if(/^\d+$/.test(value))highest=Math.max(highest,Number(value));
+  }
+  if(!Number.isSafeInteger(highest+1))throw new Error('Revisa el último número de clase de las YT de esta mina.');
+  return String(highest+1);
+}
 function mineIdentifierConflict(rows,asset,old) {
   if(asset.deleted)return null;
   const key=value=>String(value??'').trim().toLowerCase(),type=key(asset.clase),mine=ownerMine(asset);
-  const sameGroup=row=>key(row.clase)===type&&ownerMine(row)===mine;
+  const yt=isYtClass(asset.clase);
+  const sameGroup=row=>(yt?isYtClass(row.clase):key(row.clase)===type)&&ownerMine(row)===mine;
   const number=row=>{
-    const value=key(row.numeroClase||row.numeroYT);
-    if(type==='yt'&&!/^(?:[a-z]+)?\d+$/.test(value)){
-      const legacy=[row.orden,row.numeroMarcaActual||row.marcaAnterior].map(key).find(v=>/^\d+$/.test(v));
-      return legacy||(/^[ivxlcdm]+$/.test(value)?'':value);
-    }
-    return value||key(row.orden);
+    if(!yt)return key(row.numeroClase||row.numeroYT)||key(row.orden);
+    const value=key(ytClassNumber(row));
+    return /^\d+$/.test(value)?value.replace(/^0+(?=\d)/,''):value;
   };
-  const physical=row=>row.marcaActual||row.marcaInterna||(type==='yt'&&/^[ivxlcdm]+$/i.test(key(row.numeroYT))?row.numeroYT:'');
+  const physical=row=>row.marcaActual||row.marcaInterna||(yt&&/^[ivxlcdm]+$/i.test(key(row.numeroYT))?row.numeroYT:'');
   const markNumber=row=>row.numeroMarcaActual||row.marcaAnterior;
   const fields=[['NÚMERO DE CLASE',number],['MARCA ACTUAL',physical]];
   if(/^(?:yt(?:\b|\d)|columnas?\b)/.test(type))fields.push(['NÚMERO DE MARCA',markNumber]);
@@ -28,9 +50,10 @@ function mineIdentifierConflict(rows,asset,old) {
   return null;
 }
 
-function automaticClassNumberEligible_(clase){return (value=>{const type=String(value??'').trim().toLowerCase();return !!type&&!/^(?:autorrescatador(?:es)?\b|yt(?:\b|\d)|columnas?\b)/i.test(type)})(clase);}
+function automaticClassNumberEligible_(clase){return (value=>{const type=String(value??'').trim().toLowerCase();return isYtClass(type)||!!type&&!/^(?:autorrescatador(?:es)?\b|yt(?:\b|\d)|columnas?\b)/i.test(type)})(clase);}
 
   function automaticClassNumber_(rows, asset) {
+    if(isYtClass(asset.clase))return nextYtNumber(rows,asset);
     const key=value=>String(value??'').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ');
     const number=row=>String(row.numeroClase||row.numeroYT||row.orden||'').trim();
     const old=rows.find(row=>row.id&&row.id===asset.id&&key(row.clase)===key(asset.clase));
@@ -1196,7 +1219,25 @@ function adminSync_(incoming,since,auth,productionVersions){
    if(!old)throw new Error('Sincroniza primero el activo registrado antes de solicitar su marca.');
    return Object.assign({},old,{markRequest:'existing-v1',markRequestedAt:old.markRequestedAt||row.markRequestedAt||new Date().toISOString(),markingPolicy:'letters-v1',markStatus:'pending',updatedAt:nextRevision_(old.updatedAt||old.createdAt),syncState:'synced'});
   });
-  const numberingRows=(cloud.assets||[]).slice();for(const row of changes.assets||[]){if(row.classNumberPolicy==='auto-v1'&&automaticClassNumberEligible_(row.clase)&&!row.deleted){row.numeroClase=automaticClassNumber_(numberingRows,row);row.numeroYT=row.numeroClase;const index=numberingRows.findIndex(old=>old.id===row.id);if(index>=0)numberingRows[index]=row;else numberingRows.push(row)}}
+  // Las correcciones de este lote también reservan números. Las altas simultáneas
+  // se numeran bajo el bloqueo de la base central y un reintento conserva su ID.
+  const numberingRows=new Map((cloud.assets||[]).filter(Boolean).map(row=>[row.id,row]));
+  const ytRegistrations=[];
+  function assignNumber(row){
+   row.numeroClase=automaticClassNumber_(Array.from(numberingRows.values()),row);
+   row.numeroYT=row.numeroClase;
+   numberingRows.set(row.id,row);
+  }
+  for(const row of changes.assets||[]){
+   const automatic=row.classNumberPolicy==='auto-v1'&&automaticClassNumberEligible_(row.clase)&&!row.deleted;
+   if(isYtClass(row.clase)){
+    if(automatic)ytRegistrations.push(row);
+    else numberingRows.set(row.id,choose_(row,numberingRows.get(row.id)));
+   }else if(automatic)assignNumber(row);
+  }
+  ytRegistrations.sort((a,b)=>String(a.createdAt||'').localeCompare(String(b.createdAt||''))||
+    String(a.numeroClase||'').localeCompare(String(b.numeroClase||''),'es',{numeric:true}));
+  ytRegistrations.forEach(assignNumber);
   const criterionRows=new Map((cloud.inventoryCriteria||[]).map(row=>[row.id,row]));
   for(const row of changes.inventoryCriteria||[])criterionRows.set(row.id,choose_(row,criterionRows.get(row.id)));
   // Una novedad por sí sola no modifica el serial de una ficha histórica.

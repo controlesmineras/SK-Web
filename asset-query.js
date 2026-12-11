@@ -6,7 +6,19 @@
  const date=value=>/^\d{4}-\d{2}-\d{2}$/.test(text(value))?value.split('-').reverse().join('/'):value;
  let rows=[],filtered=[],visible=[],data={},selectedId='',version=0;
  let refreshFrame=0;
- let revision=0;
+ let revision=0,changedNumberId='';
+ function numberChanged({old,updated}){
+  const search=find('assetQuerySearch'),filter=find('assetQueryClass');
+  if(!search||filter.value&&classKey(filter.value)!==classKey(classModel(updated).clase))return;
+  // Solo quitar la búsqueda anterior si ocultaría la ficha que se acaba de corregir.
+  if(search.value){
+   const previous=rows.find(row=>row.asset.id===old.id);
+   const query=window.SKAssetSearch.query(search.value);
+   if(!previous||!query.matchesIndex(previous.searchIndex))return;
+   if(classKey(search.value)===classKey(previous.values.number)||!query.matchesIndex(window.SKAssetSearch.indexText(updated,Object.values(window.SKAssetOwnership.pickerValues(updated)).join(' '))))search.value='';
+  }
+  changedNumberId=updated.id;
+ }
  // Anchos de Excel (caracteres) y del PDF horizontal (puntos).
  const widths={label:[22,73],model:[18,64],manufacturer:[20,67],mark:[12,47],markNumber:[13,43],number:[13,43],
   serial:[19,76],mine:[20,73],location:[30,95],state:[22,77],arrival:[17,70],acta:[45,54]};
@@ -115,7 +127,7 @@
   const search=find('assetQuerySearch'),classInput=find('assetQueryClassInput');
   bindColumnWidths(find('assetQueryList'));
   function filterChanged(){
-   selectedId='';draw();find('assetQueryList').scrollTop=0;
+   changedNumberId='';selectedId='';draw();find('assetQueryList').scrollTop=0;
   }
   window.SKAssetOwnership.bindClassFilter(classInput.parentElement,classInput,find('assetQueryClasses'),find('assetQueryClass'),()=>{
    search.value='';filterChanged();search.focus();
@@ -471,6 +483,10 @@
    if(ticket!==version||!window.SKAdminAuth.canView('assetQuery'))return;
    rows=result.list;data={personal:result.personal};
    updateClasses();draw();
+   if(changedNumberId&&!selectedId&&find('assetQuery').classList.contains('active')){
+    window.SKAssetOwnership.revealRow(find('assetQueryList'),'[data-query-asset-id]',changedNumberId);
+    changedNumberId='';
+   }
   }catch(error){
    if(ticket!==version)return;
    console.error('Consulta de activos:',error);
@@ -478,7 +494,7 @@
    count.textContent='No fue posible consultar los activos. Vuelve a abrir la consulta para reintentar.';
   }
  }
- window.SKAssetQuery={mount,render,prepare};
+ window.SKAssetQuery={mount,render,prepare,numberChanged};
  for(const event of ['skweb-db-ready','skweb-synced','skweb-assets-normalized','skweb-inventory-refresh','skweb-local-change'])window.addEventListener(event,()=>{
   revision++;
   if(refreshFrame||!find('assetQuery')?.classList.contains('active'))return;
