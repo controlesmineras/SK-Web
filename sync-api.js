@@ -336,7 +336,9 @@
       // document already exists centrally. A generic ACK cannot prove that.
       // Older servers do not change their shared revision after a Plaza person edit.
       // Negotiate that guarantee before trusting an unchanged snapshot.
-      forceFull=forceFull||noveltyWait||!silent||Boolean(snapshot.personal?.length)||(snapshot.assets||[]).some(row=>row.markRequest==='existing-v1'&&row.markStatus==='pending');
+      forceFull=forceFull||noveltyWait||!silent||Boolean(snapshot.personal?.length)||(snapshot.assets||[]).some(row=>
+        row.markRequest==='existing-v1'&&row.markStatus==='pending'||
+        row.classNumberPolicy==='auto-v1'&&window.SKAssetRules?.isYtClass?.(row.clase));
       let result,recoveredActas=[];
       try{
         try{result=await send(snapshot,forceFull||dated.length>0||changed.length>0,versions);}

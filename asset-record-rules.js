@@ -72,19 +72,41 @@
     const key=value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ');
     return !key||/^(?:sandrak|sk|sk37)$/.test(key.replace(/[.\s-]/g,''))?'sandra k':key;
   }
+  function isYtClass(value) {
+    return /^yt(?:[.\s-]*(?:28|29))?$/i.test(String(value??'').trim());
+  }
+  function ytClassNumber(row) {
+    const text=value=>String(value??'').trim();
+    const value=text(row.numeroClase)||text(row.numeroYT);
+    // Un consecutivo provisional como 5A tiene prioridad sobre el orden histórico.
+    if(/^[a-z]*\d+[a-z]*$/i.test(value))return value;
+    const order=text(row.orden);
+    if(/^\d+$/.test(order))return order;
+    return /^[ivxlcdm]+$/i.test(value)?'':value;
+  }
+  function nextYtNumber(rows,asset) {
+    const mine=ownerMine(asset);
+    let highest=0;
+    for(const row of rows){
+      if(!row||row.deleted||!isYtClass(row.clase)||ownerMine(row)!==mine)continue;
+      const value=ytClassNumber(row);
+      if(asset.id&&asset.id===row.id&&value)return value;
+      if(/^\d+$/.test(value))highest=Math.max(highest,Number(value));
+    }
+    if(!Number.isSafeInteger(highest+1))throw new Error('Revisa el último número de clase de las YT de esta mina.');
+    return String(highest+1);
+  }
   function mineIdentifierConflict(rows,asset,old) {
     if(asset.deleted)return null;
     const key=value=>String(value??'').trim().toLowerCase(),type=key(asset.clase),mine=ownerMine(asset);
-    const sameGroup=row=>key(row.clase)===type&&ownerMine(row)===mine;
+    const yt=isYtClass(asset.clase);
+    const sameGroup=row=>(yt?isYtClass(row.clase):key(row.clase)===type)&&ownerMine(row)===mine;
     const number=row=>{
-      const value=key(row.numeroClase||row.numeroYT);
-      if(type==='yt'&&!/^(?:[a-z]+)?\d+$/.test(value)){
-        const legacy=[row.orden,row.numeroMarcaActual||row.marcaAnterior].map(key).find(v=>/^\d+$/.test(v));
-        return legacy||(/^[ivxlcdm]+$/.test(value)?'':value);
-      }
-      return value||key(row.orden);
+      if(!yt)return key(row.numeroClase||row.numeroYT)||key(row.orden);
+      const value=key(ytClassNumber(row));
+      return /^\d+$/.test(value)?value.replace(/^0+(?=\d)/,''):value;
     };
-    const physical=row=>row.marcaActual||row.marcaInterna||(type==='yt'&&/^[ivxlcdm]+$/i.test(key(row.numeroYT))?row.numeroYT:'');
+    const physical=row=>row.marcaActual||row.marcaInterna||(yt&&/^[ivxlcdm]+$/i.test(key(row.numeroYT))?row.numeroYT:'');
     const markNumber=row=>row.numeroMarcaActual||row.marcaAnterior;
     const fields=[['NÚMERO DE CLASE',number],['MARCA ACTUAL',physical]];
     if(/^(?:yt(?:\b|\d)|columnas?\b)/.test(type))fields.push(['NÚMERO DE MARCA',markNumber]);
@@ -136,8 +158,9 @@
     return rows.find(row=>!row.deleted&&row.id!==asset.id&&serialKey(row.clase)===type&&ownerMine(row)===mine&&[row.marcaPrevia,row.marcaActual,row.marcaInterna,row.nuevaMarca].some(value=>serialKey(value)===mark))||null;
   }
   
-  const automaticNumberEligible=value=>{const type=String(value??'').trim().toLowerCase();return !!type&&!/^(?:autorrescatador(?:es)?\b|yt(?:\b|\d)|columnas?\b)/i.test(type)};
+  const automaticNumberEligible=value=>{const type=String(value??'').trim().toLowerCase();return isYtClass(type)||!!type&&!/^(?:autorrescatador(?:es)?\b|yt(?:\b|\d)|columnas?\b)/i.test(type)};
   function classNumber(rows, asset) {
+    if(isYtClass(asset.clase))return nextYtNumber(rows,asset);
     const key=value=>String(value??'').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ');
     const number=row=>String(row.numeroClase||row.numeroYT||row.orden||'').trim();
     const old=rows.find(row=>row.id&&row.id===asset.id&&key(row.clase)===key(asset.clase));
@@ -159,5 +182,5 @@
     if (isColumn(asset)) return columnLabel(asset);
     return [asset.clase, asset.numeroClase || asset.numeroYT, asset.marcaActual || asset.marcaInterna, searchSerial(asset.serial)].filter(Boolean).join(' · ');
   }
-  window.SKAssetRules = {withUnrecordedOption, normalizeAssetIdentification, ownerMine, mineIdentifierConflict, assignmentAreas, marksCanCollide, serialKey, searchSerial, duplicateSerial, duplicateNewMark, identityMark, serialStatusLabel, hasSerialException, requiresSerial, serialDescription, hasIdentity, duplicateIdentity, classNumber, automaticNumberEligible, label, equipmentHeading, isColumn, columnIdentity, columnLabel, movementLabel};
+  window.SKAssetRules = {isYtClass,ytClassNumber,withUnrecordedOption, normalizeAssetIdentification, ownerMine, mineIdentifierConflict, assignmentAreas, marksCanCollide, serialKey, searchSerial, duplicateSerial, duplicateNewMark, identityMark, serialStatusLabel, hasSerialException, requiresSerial, serialDescription, hasIdentity, duplicateIdentity, classNumber, automaticNumberEligible, label, equipmentHeading, isColumn, columnIdentity, columnLabel, movementLabel};
 })();
