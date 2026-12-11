@@ -9,8 +9,9 @@
     ['Serial','serial'],['Modelo','modelo'],['Marca comercial','fabricante'],['Marca comercial','marcaComercial'],
     ['Mina','mina'],['Origen','minaOrigen']
   ];
-  function eachIdentifier(asset,visit){
+  function eachIdentifier(asset,visit,ignoreClassNumber){
     for(const [caption,key] of identifiers){
+      if(caption==='N.º de clase'&&ignoreClassNumber)continue;
       if(key==='orden'&&(asset.numeroClase||asset.numeroYT))continue;
       if(key==='serial'&&/^columnas?\b/.test(fold(asset.clase)))continue;
       const value=String(asset[key]??'').trim();
@@ -19,12 +20,12 @@
       if(normalized!=='no aplica')visit(caption,value,normalized);
     }
   }
-  function indexText(asset,visible){
+  function indexText(asset,visible,{ignoreClassNumber=false}={}){
     const parts=[fold(visible)];
-    eachIdentifier(asset,(_caption,_value,normalized)=>parts.push(normalized));
+    eachIdentifier(asset,(_caption,_value,normalized)=>parts.push(normalized),ignoreClassNumber);
     return parts.join(' ');
   }
-  function query(input){
+  function query(input,{ignoreClassNumber=false}={}){
     const terms=[...new Set(fold(input).trim().split(/\s+/).filter(Boolean))];
     function matchesIndex(index){return terms.every(term=>index.includes(term))}
     function matches(value){return matchesIndex(fold(value))}
@@ -42,7 +43,7 @@
           found.add(term);
           details.add(caption+': '+value);
         }
-      });
+      },ignoreClassNumber);
       return found.size===missing.length?[...details].join(' · '):null;
     }
     function html(value){

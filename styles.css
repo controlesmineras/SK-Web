@@ -505,6 +505,9 @@ body:has(.adminHomeMenuOverlay) > #adminBack{display:none}
     display:grid;grid-template-columns:1fr 1.05fr .95fr .65fr .56fr .56fr .95fr .86fr .92fr 1.35fr 1fr;
     gap:.48rem;align-items:start;
   }
+  #assetPicker :is(.assetListHeader,.assetListFields) {
+    grid-template-columns:.56fr 1fr 1.05fr .95fr .65fr .56fr .95fr .86fr .92fr 1.35fr 1fr;
+  }
   .assetPickerRows .assetListHeader {
     position:sticky;top:0;z-index:1;padding:.38rem .55rem;background:#e3eff7;color:#173d59;font-size:.76rem;font-weight:650;
   }
