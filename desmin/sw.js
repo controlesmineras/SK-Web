@@ -1,17 +1,17 @@
-const CACHE='sk-desmin-shell-desmin-20261211-094057';
+const CACHE='sk-desmin-shell-desmin-20261211-101003';
 const files=[
  "./",
  "./index.html",
- "./icon-512.png",
- "manifest.webmanifest",
- "icon.svg",
- "icon-192.png",
+ "./icon-512.png?v=20261211-101003",
+ "manifest.webmanifest?v=20261211-101003",
+ "logo-desmin.webp",
+ "icon-192.png?v=20261211-101003",
  "../styles.css?v=desmin-20261211-094057",
  "../app-update-icon.css?v=desmin-20261211-094057",
  "../inventory-reference.css?v=desmin-20261211-094057",
  "../date-calendar.css?v=desmin-20261211-094057",
  "../produccion/warehouse.css?v=desmin-20261211-094057",
- "app.css?v=desmin-20261211-094057",
+ "app.css?v=desmin-20261211-101003",
  "../sync-config.js",
  "../app-entry.js?v=desmin-20261211-094057",
  "../record-text-limits.js?v=desmin-20261211-094057",

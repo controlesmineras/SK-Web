@@ -7,15 +7,15 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="DESMIN">
 <title>DESMIN · Inventario SK 3.7</title>
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest?v=20261211-101003">
+<link rel="icon" href="icon-192.png?v=20261211-101003" type="image/png" sizes="192x192">
+<link rel="apple-touch-icon" href="icon-192.png?v=20261211-101003">
 <link rel="stylesheet" href="../styles.css?v=desmin-20261211-094057">
 <link rel="stylesheet" href="../app-update-icon.css?v=desmin-20261211-094057">
 <link rel="stylesheet" href="../inventory-reference.css?v=desmin-20261211-094057">
 <link rel="stylesheet" href="../date-calendar.css?v=desmin-20261211-094057">
 <link rel="stylesheet" href="../produccion/warehouse.css?v=desmin-20261211-094057">
-<link rel="stylesheet" href="app.css?v=desmin-20261211-094057">
+<link rel="stylesheet" href="app.css?v=desmin-20261211-101003">
 <script defer src="../sync-config.js"></script>
 <script defer src="../app-entry.js?v=desmin-20261211-094057"></script>
 <script defer src="../record-text-limits.js?v=desmin-20261211-094057"></script>
@@ -34,7 +34,7 @@
 <script defer src="../produccion/install-ui.js?v=desmin-20261211-094057"></script>
 </head>
 <body>
-<header id="productionHeader" hidden><div class="brand"><img src="icon.svg" width="58" height="58" alt=""><strong>DESMIN</strong></div>
+<header id="productionHeader" hidden><img class="brand" src="icon-192.png?v=20261211-101003" width="76" height="76" alt="DESMIN">
 <div id="productionHomePath" role="navigation" aria-label="Ubicación en DESMIN">
  <button id="productionHome" type="button">INICIO</button>
  <span id="productionBreadcrumb" aria-current="page" hidden></span>
@@ -42,8 +42,7 @@
 <div id="productionSync" hidden><button id="sync" type="button"><span class="plazaSyncCloud" aria-hidden="true">☁</span><svg class="plazaSyncArrows" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14-5L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14 5l2-2"/><path d="M16 16h4v4"/></svg><span id="syncLabel" class="plazaSyncLabel">SINCRONIZAR</span><span id="pendingBadge" class="pendingBadge" aria-live="polite"></span></button><small id="headerLastSync" class="headerLastSync">SIN SINCRONIZAR</small></div></header>
 <main>
 <section id="access">
- <img src="icon.svg" width="96" height="96" alt="">
- <h1>DESMIN</h1>
+ <h1><img src="logo-desmin.webp" width="1376" height="768" alt="DESMIN"></h1>
  <p class="subtitle">Bodega · SK 3.7</p>
  <button id="adminLogin" type="button" aria-pressed="false">ADMIN</button>
  <form id="login">
@@ -63,7 +62,7 @@
 </section>
 <footer>
  <p id="status" role="status" aria-live="polite"></p>
- <div class="appVersionStamp">V. <time datetime="2026-12-11T09:40:57-05:00">11/12/2026 · 09:40:57</time></div>
+ <div class="appVersionStamp">V. <time datetime="2026-12-11T10:10:03-05:00">11/12/2026 · 10:10:03</time></div>
  <button type="button" id="installProduction" aria-describedby="installProductionHelp">INSTALAR DESMIN</button>
  <p id="installProductionHelp" role="status" hidden></p>
 </footer>
