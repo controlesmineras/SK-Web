@@ -430,7 +430,8 @@
     if(col.key==='acta')value=values.acta
      ?'<a class="assetQueryLink" href="'+esc(values.acta)+'" target="_blank" rel="noopener noreferrer">Ver acta</a>'
      :retired?'Sin enlace':'—';
-    return '<td class="assetListField"><span class="assetListCaption">'+col.title+'</span><span class="assetListValue">'+value+'</span>'+(col.key==='label'&&detail?'<small>'+highlight(detail)+'</small>':'')+'</td>';
+    const valueClass=col.key==='state'?'assetListValue assetStateValue':'assetListValue';
+    return '<td class="assetListField"><span class="assetListCaption">'+col.title+'</span><span class="'+valueClass+'">'+value+'</span>'+(col.key==='label'&&detail?'<small>'+highlight(detail)+'</small>':'')+'</td>';
    });
    const hint=appearance.hint?' title="'+appearance.hint+'"':'';
    return '<tr class="assetListFields assetRow'+appearance.classes+(retired?' assetRowRetired':'')+'"'+hint+' data-query-asset-id="'+esc(asset.id)+'">'+cells.join('')+'</tr>';
