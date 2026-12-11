@@ -1,4 +1,4 @@
-const CACHE='sk-desmin-shell-desmin-20261211-105823';
+const CACHE='sk-desmin-shell-obras-20261211';
 const files=[
  "./",
  "./index.html",
@@ -13,7 +13,7 @@ const files=[
  "../produccion/warehouse.css?v=desmin-20261211-094057",
  "app.css?v=desmin-20261211-101003",
  "../sync-config.js",
- "../app-entry.js?v=desmin-20261211-094057",
+ "../app-entry.js?v=obras-20261211",
  "../record-text-limits.js?v=desmin-20261211-094057",
  "../movement-time.js?v=desmin-20261211-094057",
  "../inventory-reference.js?v=desmin-20261211-094057",
@@ -24,10 +24,10 @@ const files=[
  "../plaza/spare-picker.js?v=desmin-20261211-094057",
  "../date-calendar.js?v=desmin-20261211-094057",
  "../consumption-query-v2.js?v=desmin-20261211-094057",
- "app.js?v=desmin-20261211-094057",
- "../produccion/warehouse-store.js?v=desmin-20261211-094057",
- "../produccion/warehouse.js?v=desmin-20261211-094057",
- "../produccion/install-ui.js?v=desmin-20261211-094057"
+ "app.js?v=obras-20261211",
+ "../produccion/warehouse-store.js?v=obras-20261211",
+ "../produccion/warehouse.js?v=obras-20261211",
+ "../produccion/install-ui.js?v=obras-20261211"
 ];
 self.addEventListener('install',event=>event.waitUntil((async()=>{
  const cache=await caches.open(CACHE);

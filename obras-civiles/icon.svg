@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192">
+  <title>Palustre de Obras Civiles</title>
+  <defs>
+    <linearGradient id="fondo" x2="100%" y2="100%" gradientUnits="objectBoundingBox"><stop stop-color="#173d59"/><stop offset="1" stop-color="#081a2a"/></linearGradient>
+    <linearGradient id="acero" x2="100%" y2="100%"><stop stop-color="#f9fcff"/><stop offset=".44" stop-color="#b9c5ce"/><stop offset=".67" stop-color="#e7eef3"/><stop offset="1" stop-color="#8195a5"/></linearGradient>
+    <linearGradient id="oro" x2="100%" y2="100%"><stop stop-color="#ffe56c"/><stop offset=".58" stop-color="#f7c536"/><stop offset="1" stop-color="#c59016"/></linearGradient>
+  </defs>
+  <rect width="192" height="192" rx="32" fill="url(#fondo)"/>
+  <rect x="7" y="7" width="178" height="178" rx="26" fill="none" stroke="#375671" stroke-width="2"/>
+  <path d="M29 152 67 63q3-7 10-1l57 54q6 6-2 10l-94 37q-13 5-9-11Z" fill="#071624" transform="translate(2 4)"/>
+  <path d="M29 152 67 63q3-7 10-1l57 54q6 6-2 10l-94 37q-13 5-9-11Z" fill="url(#acero)" stroke="#e3ebf0" stroke-width="2"/>
+  <path d="m34 155 39-88 54 51" fill="none" stroke="#708695" stroke-width="2" opacity=".7"/>
+  <path d="m81 112 15-17 2-20 14-15" fill="none" stroke="#2c4354" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="m81 109 15-16 2-20 14-15" fill="none" stroke="url(#acero)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="m109 59 28-29q7-7 15 1l8 8q7 7 0 14l-31 25q-6 5-12-1l-8-8q-5-5 0-10Z" fill="url(#oro)" stroke="#ffe478" stroke-width="2"/>
+  <path d="m119 57 24-23m-17 29 24-23" stroke="#ad7914" opacity=".7" stroke-width="2" stroke-linecap="round"/>
+  <path d="M124 153h36" stroke="#ffcc42" stroke-width="4" stroke-linecap="round"/>
+</svg>

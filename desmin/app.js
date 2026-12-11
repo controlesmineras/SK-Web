@@ -1,10 +1,11 @@
 'use strict';
-window.SKWarehouseScope='desmin';
+const warehouseApp=document.documentElement.dataset.warehouse==='obras'?{id:'obras',name:'Obras Civiles'}:{id:'desmin',name:'DESMIN'};
+window.SKWarehouseScope=warehouseApp.id;
 const byId=id=>document.getElementById(id);
 const status=message=>{byId('status').textContent=message};
-const sessionKey='sk-desmin-session';
+const sessionKey='sk-'+warehouseApp.id+'-session';
 let session=null;
-const sessionPolicy=window.SKEntry.sessionPolicy('desmin',()=>session?.token,message=>closeSession(true,message));
+const sessionPolicy=window.SKEntry.sessionPolicy(warehouseApp.id,()=>session?.token,message=>closeSession(true,message));
 const roleLabels={admin:'Administrador',assistant:'Auxiliar',warehouse:'Bodeguero/a'};
 const personLabel=row=>[row.nombre,row.documento].filter(Boolean).join(' · ');
 const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Bogota'}).format(new Date());
@@ -48,7 +49,7 @@ function createDeviceAccess(namespace) {
                 delete rows[name]; write(rows); }
     };
 }
-const deviceAccess=createDeviceAccess('sk-desmin');
+const deviceAccess=createDeviceAccess('sk-'+warehouseApp.id);
 async function api(action,data={}){
  if(!navigator.onLine){const error=new Error('Sin conexión. Conéctate a internet e inténtalo de nuevo.');error.connectionFailure=true;throw error;}
  const controller=new AbortController();let timeout;
@@ -62,7 +63,7 @@ async function api(action,data={}){
    try{
     response=await fetch(window.SK_SYNC_CONFIG.apiUrl,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action,...data}),signal:controller.signal,redirect:'follow',cache:'no-store',credentials:'omit'});
     if(response.ok)result=await response.json();
-   }catch(cause){const error=new Error('No se pudo conectar con el servidor de DESMIN. Los registros pendientes se conservan.');error.connectionFailure=true;throw error;}
+   }catch(cause){const error=new Error('No se pudo conectar con el servidor de '+warehouseApp.name+'. Los registros pendientes se conservan.');error.connectionFailure=true;throw error;}
    if(!response.ok)throw new Error('Error de conexión ('+response.status+')');
    if(result?.ok!==true){const error=new Error(result?.error||'No se pudo completar la solicitud');error.centralResponse=true;if(data.token&&window.SKEntry.rejected(error.message))sessionPolicy.reject(data.token);throw error;}
    return result;
@@ -115,13 +116,13 @@ login.onsubmit=async event=>{
  try{
   let next;
   try{
-   const data=await api('desminLogin',values);
+   const data=await api(warehouseApp.id+'Login',values);
    next={token:data.token,expiresAt:data.expiresAt,user:data.user};
    sessionPolicy.signedIn(next.token);
    await deviceAccess.remember(values.document,values.password,next);
   }catch(error){
    if(error.centralResponse){
-    if(/Web Admin|Solicitud no válida/i.test(error.message))throw new Error('Falta actualizar el servicio central para habilitar DESMIN.');
+    if(/Web Admin|Solicitud no válida/i.test(error.message))throw new Error('Falta actualizar el servicio central para habilitar '+warehouseApp.name+'.');
     deviceAccess.remove(values.document);throw error;
    }
    if(!error.connectionFailure)throw error;
@@ -138,19 +139,19 @@ login.onsubmit=async event=>{
 byId('logout').onclick=()=>closeSession(false);
 byId('updateProduction').onclick=async event=>{
  const button=event.currentTarget;
- if(!navigator.onLine){status('Conéctate a internet para actualizar DESMIN.');return}
+ if(!navigator.onLine){status('Conéctate a internet para actualizar '+warehouseApp.name+'.');return}
  if(!window.SKProductionWarehouse.leaveCurrent())return;
  button.disabled=true;button.setAttribute('aria-busy','true');
  try{
   const registration=await navigator.serviceWorker?.getRegistration(location.href);
   if(registration?.scope===new URL('./',location.href).href)await registration.update();
   location.reload();
- }catch{status('No se pudo actualizar DESMIN. Inténtalo de nuevo con conexión.')}
+ }catch{status('No se pudo actualizar '+warehouseApp.name+'. Inténtalo de nuevo con conexión.')}
  finally{button.disabled=false;button.removeAttribute('aria-busy')}
 };
 window.addEventListener('DOMContentLoaded',async()=>{
- if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js',{scope:'./',updateViaCache:'none'}).catch(()=>status('No se pudo preparar el inicio sin conexión. Vuelve a abrir DESMIN con internet.'));
- if(!window.SKProductionWarehouse){feedback.textContent='Vuelve a cargar DESMIN con internet.';return}
+ if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js',{scope:'./',updateViaCache:'none'}).catch(()=>status('No se pudo preparar el inicio sin conexión. Vuelve a abrir '+warehouseApp.name+' con internet.'));
+ if(!window.SKProductionWarehouse){feedback.textContent='Vuelve a cargar '+warehouseApp.name+' con internet.';return}
  feedback.textContent=sessionPolicy.notice();
  byId('enter').disabled=false;
  try{

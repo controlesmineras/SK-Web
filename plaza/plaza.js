@@ -68,13 +68,15 @@ const deviceAccess=createDeviceAccess('sk-plaza');
   const externalAssetDestination='A cargo de ARIS MINING';
   function deliveryItems(){return(data.inventoryCriteria||[]).filter(item=>!item.deleted&&item.active!==false).sort((a,b)=>{const group=item=>item?.isEpp===true?0:isFixedItem(item)?2:1;return group(a)-group(b)||itemName(a).localeCompare(itemName(b),'es',{numeric:true,sensitivity:'base'})})}
   function permitsLoan(item){return item&&!isEppDeliveryItem(item)&&!item.deleted&&item.active!==false&&[true,'true','si','sí','1','yes'].includes(typeof item.allowLoan==='string'?norm(item.allowLoan):item.allowLoan)}
-  const warehouseDestination=()=>warehouseId==='desmin'?'Bodega DESMIN':'Producción';
-  const warehouseLabel=()=>warehouseId==='desmin'?'DESMIN':'Producción';
+  const satellites={desmin:{label:'DESMIN',location:'Bodega DESMIN',route:'desminTransfer'},obras:{label:'Obras Civiles',location:'Bodega Obras Civiles',route:'obrasTransfer'}};
+  const warehouseDestination=()=>satellites[warehouseId]?.location||'Producción';
+  const warehouseLabel=()=>satellites[warehouseId]?.label||'Producción';
+  const warehouseForRoute=route=>Object.keys(satellites).find(id=>satellites[id].route===route);
   function allowsDeliveryItem(item){
     if(deliveryMode==='loan')return permitsLoan(item);
     if(deliveryMode==='warehouse'){
       const active=value=>['true','si','1','yes'].includes(norm(value));
-      return item&&!active(item.isEpp)&&(warehouseId!=='desmin'||!active(item.isYtSpare));
+      return item&&!active(item.isEpp)&&(!satellites[warehouseId]||!active(item.isYtSpare));
     }
     return item&&!isFixedItem(item);
   }
@@ -677,17 +679,17 @@ function matchesItemSearch(text,number,query){
       const sent=JSON.parse(JSON.stringify(Object.fromEntries(syncStores.map(name=>[name,(data[name]||[]).filter(row=>row.syncState==='pending')]))));
       let loanServiceError='';
       const loanRow=row=>row.movementType==='DEVOLUCIÓN'||norm(row.deliveryType)==='prestamo';
-      if(sent.blendingDeliveries.some(row=>row.exitKind==='mine'||row.destinationWarehouseId==='desmin'||loanRow(row))){
+      if(sent.blendingDeliveries.some(row=>row.exitKind==='mine'||satellites[row.destinationWarehouseId]||loanRow(row))){
         const probe=await post({action:'plazaSync',token,data:{}});
         const held=sent.blendingDeliveries.filter(row=>{
-          if(row.destinationWarehouseId==='desmin')return probe.capabilities?.desminWarehouseV1!==true;
+          if(satellites[row.destinationWarehouseId])return probe.capabilities?.[row.destinationWarehouseId+'WarehouseV1']!==true;
           if(row.exitKind!=='mine')return loanRow(row)&&probe.capabilities?.inventoryLoansV1!==true;
           if(row.deliveryType==='SALIDA A REPARACIÓN'&&row.destinationMine!=='Segovia')return probe.capabilities?.mineRepairDestinationV1!==true;
           if(row.destinationMine==='Segovia'&&row.deliveryType!=='SALIDA A REPARACIÓN')return probe.capabilities?.mineSegoviaRepairOnly!==true;
           return probe.capabilities?.mineReturnOwnerV2!==true||row.destinationMine==='Segovia'&&probe.capabilities?.mineSegoviaV1!==true;
         });
         if(held.length){
-          loanServiceError=held.some(row=>row.destinationWarehouseId==='desmin')?'Traslado guardado. Actualiza el servicio central para sincronizar DESMIN.':held.some(row=>row.exitKind==='mine')?'Salida guardada. Falta actualizar el servicio central para sincronizar Fuera de mina.':'El registro está guardado. Falta actualizar el servicio central para sincronizar préstamos y retornos.';
+          loanServiceError=held.some(row=>satellites[row.destinationWarehouseId])?'Traslado guardado. Actualiza el servicio central para sincronizar los traslados a esta bodega.':held.some(row=>row.exitKind==='mine')?'Salida guardada. Falta actualizar el servicio central para sincronizar Fuera de mina.':'El registro está guardado. Falta actualizar el servicio central para sincronizar préstamos y retornos.';
           const heldAssets=new Set(held.map(row=>row.assetId).filter(Boolean)),heldIds=new Set(held.map(row=>row.id));
           // Mantener juntos los movimientos sucesivos del mismo activo mientras espera el servidor.
           for(const name of syncStores)sent[name]=sent[name].filter(row=>!heldAssets.has(name==='assets'?row.id:row.assetId)&&!heldIds.has(row.id));
@@ -838,7 +840,7 @@ function matchesItemSearch(text,number,query){
     $('#plazaShiftSearch').focus();
     return false;
   }
-  function showView(view){if(['income','delivery','loan','assetReturns','warehouses','productionTransfer','desminTransfer','mineExit'].includes(view)&&!requireShiftAtHome())return;if(view!==navigationRoute){$('#plazaShiftHelp').hidden=true;$('#plazaShiftInfo').setAttribute('aria-expanded','false')}if(view==='stockQuery'&&currentView!=='stockQuery'){stockGroup='';stockRootFilter='';$('#stockSearch').value=''}navigationRoute=view;if(view==='recentDeliveries'){const allOption=$('#deliveryCategoryFilter input[value="all"]');if(allOption)allOption.checked=true}const returnsQuery=view==='loanHistory';if(returnsQuery||view==='assetReturns'){window.SKPlazaReturns?.setReadOnly(returnsQuery);view='assetReturns'}if(view==='mineExit')mineExitForm.reset();if(['loan','delivery','productionTransfer','desminTransfer'].includes(view)){openDeliveryMode(view==='loan'?'loan':view==='delivery'?'assignment':'warehouse',view==='desminTransfer'?'desmin':'production');view='delivery'}if((view==='income'||view==='delivery') && currentView!==view){
+  function showView(view){if(['income','delivery','loan','assetReturns','warehouses','productionTransfer','desminTransfer','obrasTransfer','mineExit'].includes(view)&&!requireShiftAtHome())return;if(view!==navigationRoute){$('#plazaShiftHelp').hidden=true;$('#plazaShiftInfo').setAttribute('aria-expanded','false')}if(view==='stockQuery'&&currentView!=='stockQuery'){stockGroup='';stockRootFilter='';$('#stockSearch').value=''}navigationRoute=view;if(view==='recentDeliveries'){const allOption=$('#deliveryCategoryFilter input[value="all"]');if(allOption)allOption.checked=true}const returnsQuery=view==='loanHistory';if(returnsQuery||view==='assetReturns'){window.SKPlazaReturns?.setReadOnly(returnsQuery);view='assetReturns'}if(view==='mineExit')mineExitForm.reset();if(['loan','delivery','productionTransfer','desminTransfer','obrasTransfer'].includes(view)){openDeliveryMode(view==='loan'?'loan':view==='delivery'?'assignment':'warehouse',warehouseForRoute(view)||'production');view='delivery'}if((view==='income'||view==='delivery') && currentView!==view){
       const form=$('#'+view+'Form');
       if(!movementTimeChanged(form))resetMovementTime(form);
     }currentView=view;const nav=$('nav'),queryViews=['contacts','movementLedger','recentDeliveries','recentIncomes','stockQuery','personHistory',...(returnsQuery?['assetReturns']:[])],homeButton=$('#plazaHeaderHome'),atHome=view==='home';renderShiftStatus();nav.hidden=atHome;if(homeButton){homeButton.disabled=atHome;homeButton.classList.toggle('isCurrent',atHome);homeButton.setAttribute('aria-label',atHome?'Ubicación actual: Inicio':'Volver a Inicio');homeButton.title=atHome?'':'Volver a Inicio'}document.querySelectorAll('nav button').forEach(button=>{const isHome=button.dataset.view==='home',isCurrent=button.dataset.view===view||(button.dataset.view==='contacts'&&queryViews.includes(view));button.style.display=view==='home'||isHome||isCurrent?'':'none';button.disabled=isCurrent&&!isHome;button.classList.toggle('active',isCurrent);button.classList.toggle('moduleIndicator',isCurrent&&!isHome)});document.querySelectorAll('.view').forEach(section=>section.classList.toggle('active',section.id===view));if(['home','contacts','personal','delivery','income'].includes(view))refreshSharedData();if(view==='movementLedger')refreshLedger();else if(queryViews.includes(view)&&view!=='stockQuery')renderRecentQueries();if(view==='stockQuery'||view==='personHistory')renderInventoryQueries();if(view==='assetReturns')window.SKPlazaReturns?.refresh();refreshSyncedView();const scrollTop=$('#deliveryScrollTop');if(scrollTop)scrollTop.hidden=!(view==='recentDeliveries'&&window.scrollY>480);paintPlazaNavigation()}
@@ -858,14 +860,14 @@ function matchesItemSearch(text,number,query){
   function discardAndGoHome(){if(leavePlazaScreen())showView('home')}
   function plazaParent(){
     if(navigationRoute==='personHistory')return 'contacts';
-    if(navigationRoute==='productionTransfer'||navigationRoute==='desminTransfer')return 'warehouses';
+    if(navigationRoute==='productionTransfer'||warehouseForRoute(navigationRoute))return 'warehouses';
     if(['income','delivery','warehouses','mineExit','loan','assetReturns'].includes(navigationRoute))return 'register';
     if(['contacts','movementLedger','recentDeliveries','recentIncomes','stockQuery','loanHistory'].includes(navigationRoute))return 'query';
     return 'home';
   }
   function paintPlazaNavigation(){
     const bar=$('#plazaNavigation');if(!bar)return;bar.hidden=currentView==='home';
-    const parent=plazaParent(),titles={warehouses:'Traslado a bodegas',productionTransfer:'Producción',desminTransfer:'DESMIN',mineExit:'Fuera de mina',income:'Registrar ingresos',delivery:'Registrar entregas',loan:'Prestar elementos',assetReturns:'Retorno de elementos',loanHistory:'Préstamos y devoluciones',movementLedger:'Historial de movimientos',recentDeliveries:'Entregas recientes',recentIncomes:'Ingresos recientes',stockQuery:'Existencias',contacts:'Personal',personHistory:'Historial del funcionario',personal:'Registrar colaborador'};
+    const parent=plazaParent(),titles={warehouses:'Traslado a bodegas',productionTransfer:'Producción',desminTransfer:'DESMIN',obrasTransfer:'Obras Civiles',mineExit:'Fuera de mina',income:'Registrar ingresos',delivery:'Registrar entregas',loan:'Prestar elementos',assetReturns:'Retorno de elementos',loanHistory:'Préstamos y devoluciones',movementLedger:'Historial de movimientos',recentDeliveries:'Entregas recientes',recentIncomes:'Ingresos recientes',stockQuery:'Existencias',contacts:'Personal',personHistory:'Historial del funcionario',personal:'Registrar colaborador'};
     $('#plazaBreadcrumb').textContent=['Inicio',...(['register','query'].includes(parent)?[parent==='register'?'Hacer registros':'Hacer consultas']:parent==='contacts'?['Hacer consultas','Personal']:parent==='warehouses'?['Hacer registros','Traslado a bodegas']:[]),titles[navigationRoute]||'',navigationRoute==='stockQuery'&&stockGroup?window.SKSpareGroups.groupName(stockGroup):''].filter(Boolean).join(' / ');
   }
   function goBackPlaza(){
@@ -1420,8 +1422,9 @@ if(!$('#recentDeliveries')){const contacts=$('#contacts'),delivery=document.crea
   const mineExitForm=window.SKPlazaMineExits.mount({...window.SKPlaza,uuid,esc,isFixedItem,itemName,assetLabel,assetSelectionLabel,assetAvailableForDelivery,recipientSnapshot});
   $('#app').addEventListener('click',event=>{
     const action=event.target.closest('[data-exit-view]'),info=event.target.closest('[data-exit-help]');
-    if(action?.dataset.exitView==='desminTransfer'&&data.capabilities?.desminWarehouseV1!==true){
-      alert('Sincroniza Plaza Blending para habilitar DESMIN. Si continúa este aviso, actualiza la implementación de Code.gs.');return;
+    const satelliteId=warehouseForRoute(action?.dataset.exitView);
+    if(satelliteId&&data.capabilities?.[satelliteId+'WarehouseV1']!==true){
+      alert('Sincroniza Plaza Blending para habilitar '+satellites[satelliteId].label+'. Si continúa este aviso, actualiza la implementación de Code.gs.');return;
     }
     if(action)showView(action.dataset.exitView);
     if(info){const panel=document.getElementById(info.dataset.exitHelp);panel.hidden=!panel.hidden;info.setAttribute('aria-expanded',String(!panel.hidden))}
