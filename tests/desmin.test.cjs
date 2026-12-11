@@ -191,3 +191,102 @@ test('Los enlaces de Admin y la instalación abren la misma bodega para Producci
   for(const key of ['start_url','scope'])assert.equal(new URL(manifest[key],source).href,url.href);
  }
 });
+
+function obrasFixture(){
+ const r=fixture();
+ const invite=r.c.accessInvitationCreate_({scope:'obras',personId:'p1',obrasRole:'warehouse'});
+ assert.equal(invite.obrasRole,'warehouse');
+ assert.throws(()=>r.c.accessInvitationAccept_({...r.credentials,invitation:invite.token,expectedScope:'desmin'}),/no corresponde/);
+ assert.equal(r.c.accessInvitationAccept_({...r.credentials,invitation:invite.token,expectedScope:'obras'}).scope,'obras');
+ const token=r.call('obrasLogin',r.credentials).token;
+ assert.ok(token);
+ const sync=(shiftMovements=[],extra={})=>r.call('obrasWarehouseSync',{token,protocol:'obras-warehouse-v1',shiftMovements,...extra});
+ const send=(extra={})=>transfer({destinationWarehouseId:'obras',...extra});
+ return {...r,obrasToken:token,syncObras:sync,send};
+}
+test('Obras Civiles recibe solo su traslado confirmado, una vez, con inventario aislado',()=>{
+ const r=obrasFixture(),row=r.send({quantity:2});
+ const first=r.plaza(transfer(),row,transfer({destinationWarehouseId:'production',quantity:1}));
+ assert.equal(first.capabilities.obrasWarehouseV1,true);
+ assert.deepEqual(first.acknowledgements.blendingDeliveries.map(x=>x.status),['accepted','accepted','accepted']);
+ assert.equal(first.data.inventoryStock[0].quantity,3);
+ assert.equal(r.plaza(row).acknowledgements.blendingDeliveries[0].status,'already-applied');
+ const next=r.syncObras();
+ assert.equal(next.protocol,'obras-warehouse-v1');assert.equal(balance(next),2);assert.equal(next.rows.length,1);
+ assert.equal(next.rows[0].destination,'Bodega Obras Civiles');assert.equal(next.rows[0].sourceDeliveryId,row.id);
+ assert.equal(r.syncObras([],{cursor:next.cursor}).rows.length,0);
+ assert.equal(balance(r.sync()),4);assert.equal(balance(r.call('productionWarehouseSync',{token:r.prodToken})),1);
+ assert.throws(()=>r.c.adminReverseMovement_({type:'delivery',id:row.id,movementId:row.id,reversalRequestedBy:'Prueba'}),/Obras Civiles/);
+ for(const itemId of ['gloves','yt','col']){
+  assert.equal(r.plaza(r.send({itemId})).acknowledgements.blendingDeliveries[0].status,'rejected');
+  assert.equal(r.syncObras([op('income',1,{itemId})]).receipts[0].status,'rejected');
+ }
+ const back=op('transfer_out',2);r.fail(central);
+ assert.equal(r.syncObras([back]).ok,false);assert.equal(r.keys.get('SK_OBRAS_BRIDGE'),'pending');
+ const retry=r.syncObras([back]);
+ assert.equal(retry.receipts[0].status,'already-applied');assert.equal(balance(retry),0);
+ const cloud=r.files.get(central);
+ assert.equal(cloud.inventoryStock[0].quantity,5);
+ assert.equal(cloud.blendingIncomes.length,1);assert.equal(cloud.blendingIncomes[0].sourceWarehouseId,'obras');
+});
+test('Los activos de Obras Civiles conservan la ficha y las demás bodegas no pueden ingresarlos',()=>{
+ const r=obrasFixture(),fixed={itemId:'fixed',assetId:'af',quantity:1};
+ assert.equal(r.plaza(r.send(fixed)).acknowledgements.blendingDeliveries[0].status,'accepted');
+ assert.equal(balance(r.syncObras(),'fixed'),1);assert.equal(balance(r.sync(),'fixed'),0);
+ assert.match(r.sync([op('income',1,fixed)]).receipts[0].error,/otra bodega/);
+ const cloud=r.files.get(central);
+ assert.equal(cloud.assets[0].ubicacion,'Bodega Obras Civiles');
+ assert.throws(()=>r.c.receivePlazaAsset_({},cloud.assets[0],cloud),/ENVIAR A PLAZA/);
+ assert.equal(balance(r.syncObras([op('transfer_out',1,fixed)]),'fixed'),0);
+ const [asset]=r.files.get(central).assets;
+ assert.equal(asset.ubicacion,'Bodega de Superficie');assert.equal(asset.obrasMovementRevision,2);
+ assert.equal(asset.productionMovementRevision,91);assert.equal(r.files.get(central).assets.length,1);
+});
+test('Obras Civiles usa accesos aislados y conserva sus pendientes con un protocolo propio',async()=>{
+ const r=obrasFixture();
+ assert.equal(r.syncObras([],{token:r.token}).ok,false);
+ assert.equal(r.syncObras([],{token:r.prodToken}).ok,false);
+ assert.equal(r.syncObras([],{protocol:'desmin-warehouse-v1'}).ok,false);
+ assert.equal(r.call('desminWarehouseSync',{token:r.obrasToken}).ok,false);
+ assert.equal(r.call('obrasUsers',{token:r.obrasToken}).ok,false);
+ assert.deepEqual(r.c.appRolesForPerson_({personId:'p1'}).roles.obras,['warehouse']);
+ r.c.productionAccessAdmin_({action:'obrasDisable',document:'100'},'obras');
+ assert.equal(r.call('obrasLogin',r.credentials).ok,false);
+ assert.equal(r.sync().ok,true);
+ const {IDBFactory}=require('fake-indexeddb'),indexedDB=new IDBFactory();
+ const open=scope=>{
+  const window={SKWarehouseScope:scope};
+  vm.runInNewContext(readFileSync('produccion/warehouse-store.js','utf8'),{window,indexedDB});
+  return window.SKProductionWarehouseStore;
+ };
+ const pending=op('income'),a=open('desmin'),b=open('obras');
+ await a.queue('100',op('delivery'));await b.queue('100',pending);
+ await assert.rejects(b.reconcile('100',r.sync(),[pending]),/incompleta/);
+ assert.equal((await open('obras').read('100')).pending[0].id,pending.id);
+ assert.equal((await a.read('100')).pending.length,1);
+});
+test('Obras Civiles tiene su propia identidad instalable y todos los recursos para abrir offline',()=>{
+ const dir='obras-civiles/',root=new URL('https://example.test/SK-Web/'+dir);
+ const js=readFileSync(dir+'sw.js','utf8');
+ const {files,CACHE}=vm.runInNewContext(js+';({files,CACHE})',{self:{addEventListener(){}}});
+ assert.match(CACHE,/^sk-obras-shell-/);
+ assert.doesNotMatch(js,/sk-desmin-shell/);
+ const paths=new Set(files.map(s=>new URL(s,root).href));
+ const html=readFileSync(dir+'index.html','utf8');
+ assert.match(html,/data-warehouse="obras"/);
+ for(const [,link] of html.matchAll(/(?:src|href)="([^"]+)"/g)){
+  assert.ok(paths.has(new URL(link,root).href),link);
+  assert.ok(require('node:fs').existsSync(dir+link.split('?')[0]),link);
+ }
+ const manifest=JSON.parse(readFileSync(dir+'manifest.webmanifest','utf8'));
+ assert.equal(manifest.id,'/SK-Web/obras-civiles/');
+ assert.equal(new URL(manifest.start_url,root).href,root.href);
+ for(const {src,sizes} of manifest.icons){
+  assert.ok(paths.has(new URL(src,root).href),src);
+  const png=readFileSync(dir+src.split('?')[0]);
+  assert.equal(png.toString('ascii',1,4),'PNG');
+  assert.equal(png.readUInt32BE(16)+'x'+png.readUInt32BE(20),sizes);
+ }
+ assert.match(readFileSync('index.html','utf8'),/href="obras-civiles\/"[^>]*>Obras Civiles/);
+ assert.match(readFileSync('plaza/index.html','utf8'),/data-exit-view="obrasTransfer"/);
+});

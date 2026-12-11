@@ -7,6 +7,7 @@
 | SK Admin | [Abrir SK Admin](https://controlesmineras.github.io/SK-Web/) |
 | Plaza Blending | [Abrir Plaza Blending](https://controlesmineras.github.io/SK-Web/plaza/) |
 | DESMIN | [Abrir DESMIN](https://controlesmineras.github.io/SK-Web/desmin/) |
+| Obras Civiles | [Abrir Obras Civiles](https://controlesmineras.github.io/SK-Web/obras-civiles/) |
 
 Sistema web de inventario y control de activos SK 3.7.
 
@@ -26,7 +27,7 @@ Proyecto estudiado, diseñado y desarrollado por **Nelson Castellanos C.-Huy San
 La [aplicación DESMIN](https://controlesmineras.github.io/SK-Web/desmin/) abre directamente la bodega. Comparte Personal, criterios y fichas de activos. Guarda las cantidades y movimientos en `sk-web-desmin.json`, con acceso, cola local y caché propios. Excluye EPP y repuestos de Mecánica (YT y Columna). Los activos fijos se trasladan con su misma ficha.
 
 1. Publicar una nueva versión de la implementación central existente en Apps Script con [Code.gs](backend/apps-script/Code.gs). Conservar la URL y las propiedades de la implementación. Publicar los archivos web por sí solo no cambia el servicio de Google.
-2. Actualizar SK Admin y Plaza Blending con el engranaje, sin borrar datos. Sincronizar Plaza. El botón DESMIN verifica que el servicio ya admita este destino. DESMIN-Obras Civiles sigue independiente y deshabilitado.
+2. Actualizar SK Admin y Plaza Blending con el engranaje, sin borrar datos. Sincronizar Plaza. El botón DESMIN verifica que el servicio ya admita este destino.
 3. Ingresar con el administrador principal o generar un enlace desde SK Admin → Usuarios de DESMIN. Los roles son Bodeguero/a, Auxiliar y Administrador. La primera descarga requiere internet.
 4. Para enviar elementos, usar Plaza Blending → Hacer registros → Traslado a bodegas → DESMIN. Confirmar en Plaza y sincronizar DESMIN. Revisar Consultar movimientos → Ingresos → Desde Plaza B. No registrar un segundo ingreso manual.
 5. Si existía inventario antes del primer traslado, registrar únicamente ese saldo de apertura con el administrador. No incluir los envíos que ya estén registrados en Plaza. Las entregas comunes a empleados de la empresa DESMIN no alimentan esta bodega.
@@ -121,3 +122,20 @@ conservando la misma URL. Después pulsa **Actualizar app** en SK Web Admin.
 GitHub Pages no despliega Apps Script. Si el servidor todavía no anuncia soporte
 del nuevo rol, la interfaz muestra la instrucción de actualizar y no genera un
 enlace de administrador.
+
+## Bodega Obras Civiles
+
+Usa los mismos flujos de DESMIN, sin EPP ni repuestos de YT/Columna. Conserva su propio
+archivo (`sk-web-obras.json`), existencias, turnos, cuentas, caché y movimientos pendientes.
+No se copian inventarios ni accesos de DESMIN. Comparte Personal, criterios y la ficha de cada activo.
+
+1. Actualizar el proyecto central con `backend/apps-script/Code.gs` y publicar una nueva
+   versión en la **misma implementación**. La app no activa traslados al detectar un servicio antiguo.
+2. Actualizar SK Admin y Plaza Blending sin borrar datos. En SK Admin → **Usuarios de Obras Civiles**,
+   generar los accesos necesarios (Bodeguero/a, Auxiliar o Administrador); el administrador principal
+   puede iniciar sesión directamente. El primer ingreso necesita internet.
+3. En Plaza Blending → **Hacer registros → Traslado a bodegas → Obras Civiles**, registrar la salida.
+   Al sincronizar Obras Civiles, verificarla en **Consultar movimientos → Ingresos → Desde Plaza B**.
+   No registrar un ingreso manual para ese mismo traslado.
+4. Usar **Enviar a Plaza** en Obras Civiles para devolver lo recibido. Para saldos de apertura,
+   registrar únicamente lo que ya existía antes de los traslados.

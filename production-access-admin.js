@@ -15,12 +15,17 @@ function mount(){
  desmin.type='button';desmin.id='desminUsersBtn';desmin.className='homeAccessBtn';
  desmin.innerHTML='<span class="adminAccessLock" aria-hidden="true">🔐</span><span>USUARIOS DE DESMIN</span><img class="adminAccessLogo" src="desmin/icon-192.png?v=20261211-101003" width="34" height="34" alt="">';
  button.after(desmin);
+ const obras=document.createElement('button');
+ obras.type='button';obras.id='obrasUsersBtn';obras.className='homeAccessBtn';
+ obras.innerHTML='<span class="adminAccessLock" aria-hidden="true">🔐</span><span>USUARIOS DE OBRAS CIVILES</span><img class="adminAccessLogo" src="obras-civiles/icon-192.png?v=obras-20261211" width="34" height="34" alt="">';
+ desmin.after(obras);
 }
 
 const apps={
  labor:{name:'Labor',roles:{reporter:'Registro de reportes',admin:'Administrador'}},
  admin:{name:'SK Web Admin',roles:{assistant:'Auxiliar administrativo',admin:'Administrador'}},
  plaza:{name:'Plaza Blending',roles:{assistant:'Auxiliar',operator:'Bodeguero/a',admin:'Administrador',supervisor:'Supervisor/a'}},
+ obras:{name:'Obras Civiles',roles:{warehouse:'Bodeguero/a',assistant:'Auxiliar',admin:'Administrador'}},
  desmin:{name:'DESMIN',roles:{warehouse:'Bodeguero/a',assistant:'Auxiliar',admin:'Administrador'}},
  production:{name:'Producción',roles:{mechanic:'Mecánico',warehouse:'Bodeguero/a',mechanic_warehouse:'Mecánico y bodeguero/a',assistant:'Auxiliar',admin:'Administrador'}}
 };
@@ -38,7 +43,7 @@ function button(label,action){
 let dialog;
 async function open(scope){
  if(!auth()?.isAdmin()||dialog?.open)return;
- const app=apps[scope],warehouseScope=scope==='desmin'?'desmin':'production';
+ const app=apps[scope],satellite=['desmin','obras'].includes(scope),warehouseScope=satellite?scope:'production';
  if(!dialog){
   dialog=document.createElement('dialog');
   dialog.style.cssText='width:min(680px,94vw);max-height:90dvh;border:0;border-radius:14px;padding:16px;color:#102f45';
@@ -77,7 +82,7 @@ async function open(scope){
  const reload=()=>{dialog.close();return open(scope)};
  const expiredSession=error=>/sesi[oó]n.*(?:venci|caduc|expir)|inicia sesi[oó]n/i.test(error?.message||'');
  let people=[],selected=null,inviteUrl='',busy=false,adminRoles=['assistant'],warehouseV1=false;
- const access={admin:null,plaza:null,production:null,desmin:null,labor:null};
+ const access={admin:null,plaza:null,production:null,desmin:null,obras:null,labor:null};
  function clearInvite(){inviteUrl='';copy.replaceChildren()}
  function identity(p){return [personName(p)||'Sin nombre',doc(p),p.cargo].filter(Boolean).join(' · ')}
  function showResults(show){results.hidden=!show;search.setAttribute('aria-expanded',String(show))}
@@ -194,7 +199,7 @@ async function open(scope){
   label.textContent='Rol en '+app.name;
   for(const key of scope==='plaza'?['assistant','operator','admin']:Object.keys(app.roles))role.add(new Option(app.roles[key],key));
   if(scope==='plaza'&&row.role==='supervisor')role.add(new Option(app.roles.supervisor,'supervisor'));
-  role.value=scope==='desmin'&&!existing?'warehouse':(scope==='production'?productionSelection(row):row.role)||'assistant';label.append(role);manage.append(label);
+  role.value=satellite&&!existing?'warehouse':(scope==='production'?productionSelection(row):row.role)||'assistant';label.append(role);manage.append(label);
   if(scope==='admin'&&!adminRoles.includes('admin')){
    const note=document.createElement('p');note.className='hint';note.textContent='Para habilitar el rol Administrador, actualiza Code.gs y publica una nueva versión del servicio central.';manage.append(note);
   }
@@ -211,7 +216,7 @@ async function open(scope){
    role.onchange=()=>{saveRole.hidden=role.value===row.role};
    manage.append(saveRole);
   }
-  if(existing&&row.personId&&['admin','production','desmin'].includes(scope)){
+  if(existing&&row.personId&&['admin','production','desmin','obras'].includes(scope)){
    const previous=()=>scope==='production'?productionSelection(row):row.role;
    const save=button('Guardar rol',()=>run('Guardando rol…',async()=>{
     const requested=role.value;
@@ -243,7 +248,7 @@ async function open(scope){
   if(!row.personId){status.textContent='Esta cuenta no está vinculada a un colaborador de Personal.';return}
   run('Generando invitación para '+identity(row)+'…',async()=>{
    const data={scope,personId:row.personId};
-   if(scope==='desmin')data.desminRole=role;
+   if(satellite)data[scope+'Role']=role;
    if(scope==='labor')data.laborRole=role||'reporter';
    if(scope==='admin')data.adminRole=role||'assistant';
    if(scope==='plaza')data.plazaRole=role;
@@ -272,12 +277,12 @@ async function open(scope){
    if(scope==='admin'&&((result.adminRole&&result.adminRole!==data.adminRole)||(data.adminRole==='admin'&&result.adminRole!=='admin')))throw new Error('El servicio no confirmó el rol seleccionado. Actualiza Code.gs y su implementación.');
    if(scope==='plaza'&&result.plazaRole!==role)throw new Error('El servicio devolvió un rol distinto. Revisa la versión de Code.gs.');
    if(scope==='production'&&(result.productionRole!==data.productionRole||(data.productionRoles.includes('warehouse')&&JSON.stringify(result.productionRoles)!==JSON.stringify(data.productionRoles))))throw new Error('Actualiza y despliega Code.gs para asignar roles de Producción.');
-   if(scope==='desmin'&&(result.scope!=='desmin'||result.desminRole!==role))throw new Error('La base central no confirmó el rol en DESMIN.');
+   if(satellite&&(result.scope!==scope||result[scope+'Role']!==role))throw new Error('La base central no confirmó el rol en '+app.name+'.');
    if(!result.token)throw new Error('El servicio no devolvió una invitación.');
    const url=new URL(scope==='production'?'produccion/':'crear-acceso.html',location.href);
    if(scope==='production')url.hash=new URLSearchParams({invitation:result.token});
    else url.searchParams.set('invite',result.token);
-   if(scope==='desmin')url.searchParams.set('app','desmin');
+   if(satellite)url.searchParams.set('app',scope);
    if(scope==='labor'){
     url.searchParams.set('app','labor');
     const account=access.labor.find(other=>same(other,row));
@@ -312,7 +317,7 @@ async function open(scope){
   run('Quitando acceso…',async()=>{
    if(scope==='labor')await request('laborDisable',{document:doc(row)});
    if(scope==='admin')await request('adminUserDisable',{id:row.id});
-   if(scope==='desmin')await request('desminDisable',{document:doc(row)});
+   if(satellite)await request(scope+'Disable',{document:doc(row)});
    if(scope==='production')await request('productionDisable',{document:doc(row)});
    if(scope==='plaza'){
     await request('plazaUserAdmin',{document:doc(row),enabled:false});
@@ -482,12 +487,12 @@ async function open(scope){
  });
 }
 document.addEventListener('click',event=>{
- const trigger=event.target.closest('#adminUsersBtn,.plazaAccessBtn,#productionUsersBtn,#desminUsersBtn,#laborUsersBtn');
+ const trigger=event.target.closest('#adminUsersBtn,.plazaAccessBtn,#productionUsersBtn,#desminUsersBtn,#obrasUsersBtn,#laborUsersBtn');
  if(!trigger||!auth()?.isAdmin())return;
  event.preventDefault();event.stopImmediatePropagation();
- open(trigger.id==='desminUsersBtn'?'desmin':trigger.id==='laborUsersBtn'?'labor':trigger.id==='adminUsersBtn'?'admin':trigger.id==='productionUsersBtn'?'production':'plaza');
+ open(trigger.id==='obrasUsersBtn'?'obras':trigger.id==='desminUsersBtn'?'desmin':trigger.id==='laborUsersBtn'?'labor':trigger.id==='adminUsersBtn'?'admin':trigger.id==='productionUsersBtn'?'production':'plaza');
 },true);
-function permissions(){mount();for(const id of ['productionUsersBtn','desminUsersBtn']){const button=document.getElementById(id);if(!button)continue;button.hidden=!auth()?.isAdmin();if(button.hidden)button.style.setProperty('display','none','important');else button.style.removeProperty('display')}}
+function permissions(){mount();for(const id of ['productionUsersBtn','desminUsersBtn','obrasUsersBtn']){const button=document.getElementById(id);if(!button)continue;button.hidden=!auth()?.isAdmin();if(button.hidden)button.style.setProperty('display','none','important');else button.style.removeProperty('display')}}
 window.addEventListener('skadmin-permissions',permissions);
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',permissions);else permissions();
 })();

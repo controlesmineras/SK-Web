@@ -5,6 +5,7 @@
   ['admin',{name:'SK Web Admin',href:'./'}],
   ['plaza',{name:'Plaza Blending',href:'plaza/'}],
   ['labor',{name:'Labor',href:'frentes/'}],
+  ['obras',{name:'Obras Civiles',href:'obras-civiles/'}],
   ['desmin',{name:'DESMIN',href:'desmin/'}],
   ['production',{name:'Producción',href:'produccion/'}]
  ]);

@@ -1,5 +1,5 @@
 (()=>{
-  const app=window.SKWarehouseScope==='desmin'?'DESMIN':'Producción';
+  const app=({desmin:'DESMIN',obras:'Obras Civiles'}[window.SKWarehouseScope]||'Producción');
   const button=document.querySelector('#installProduction');
   const instructions=document.querySelector('#installProductionHelp');
   const standalone=window.matchMedia('(display-mode: standalone)');

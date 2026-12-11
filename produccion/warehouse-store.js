@@ -1,8 +1,9 @@
 /* Cada movimiento y pendiente se guarda por separado; ninguna escritura borra la cola. */
 (()=>{
  'use strict';
- const desmin=window.SKWarehouseScope==='desmin';
- const protocol=desmin?'desmin-warehouse-v1':'production-warehouse-v1';
+ const scope=window.SKWarehouseScope;
+ const satellite={desmin:'DESMIN',obras:'Obras Civiles'}[scope];
+ const protocol=(satellite?scope:'production')+'-warehouse-v1';
  const database=new Promise((resolve,reject)=>{
   const request=indexedDB.open('sk-'+protocol,1);
   request.onupgradeneeded=()=>{
@@ -10,7 +11,7 @@
    for(const name of ['records','pending'])request.result.createObjectStore(name,{keyPath:['account','id']}).createIndex('account','account');
   };
   request.onsuccess=()=>{request.result.onversionchange=()=>request.result.close();resolve(request.result)};
-  request.onerror=()=>reject(request.error);request.onblocked=()=>reject(new Error('Cierra las otras ventanas de '+(desmin?'DESMIN':'Producción')+' para abrir la bodega.'));
+  request.onerror=()=>reject(request.error);request.onblocked=()=>reject(new Error('Cierra las otras ventanas de '+(satellite||'Producción')+' para abrir la bodega.'));
  });
  database.catch(()=>{});
  const clean=row=>{const {account,syncRejected,syncError,...value}=row;return value};
