@@ -170,3 +170,24 @@ test('La app usa una caché independiente y precarga los archivos necesarios par
   assert.equal(png.readUInt32BE(16)+'x'+png.readUInt32BE(20),sizes);
  }
 });
+
+test('Los enlaces de Admin y la instalación abren la misma bodega para Producción y DESMIN',()=>{
+ const base=new URL('https://test.example/SK-Web/index.html?source=pwa');
+ const menu=readFileSync('index.html','utf8').split('<dialog id="skLinksDialog"')[1].split('</dialog>')[0];
+ const rows=[...menu.matchAll(/<li\b[^>]*>([\s\S]*?)<\/li>/g)].map(match=>match[1]);
+ for(const [name,dir] of [['Producción','produccion'],['DESMIN','desmin']]){
+  const matches=rows.filter(row=>row.includes('>'+name+'</a>'));
+  assert.equal(matches.length,1,name);
+  const url=new URL(matches[0].match(/<a\b[^>]*href="([^"]+)"/)[1],base);
+  assert.equal(url.href,base.origin+'/SK-Web/'+dir+'/');
+  assert.ok(matches[0].includes('aria-label="Copiar enlace de '+name+'"'));
+  const html=readFileSync(dir+'/index.html','utf8');
+  const source=new URL(html.match(/<link rel="manifest" href="([^"]+)"/)[1],url);
+  assert.equal(source.pathname,url.pathname+'manifest.webmanifest');
+  const manifest=JSON.parse(readFileSync(dir+'/manifest.webmanifest','utf8'));
+  assert.equal(manifest.short_name,name);
+  // El identificador se resuelve desde el origen, a diferencia de start_url y scope.
+  assert.equal(new URL(manifest.id,url.origin).href,url.href);
+  for(const key of ['start_url','scope'])assert.equal(new URL(manifest[key],source).href,url.href);
+ }
+});

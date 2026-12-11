@@ -1,9 +1,9 @@
-const CACHE='sk-desmin-shell-desmin-20261211-101003';
+const CACHE='sk-desmin-shell-desmin-20261211-105823';
 const files=[
  "./",
  "./index.html",
  "./icon-512.png?v=20261211-101003",
- "manifest.webmanifest?v=20261211-101003",
+ "manifest.webmanifest?v=20261211-105823",
  "logo-desmin.webp",
  "icon-192.png?v=20261211-101003",
  "../styles.css?v=desmin-20261211-094057",
