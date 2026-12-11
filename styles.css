@@ -576,19 +576,27 @@ body:has(#novelties.active > #noveltyForm[data-asset-picker],#assets.active #ass
 #noveltyForm .assetPickerRows[hidden],#noveltyForm .assetPickerMeta[hidden],
 #noveltyForm[data-asset-picker]:has(.assetPickerRows:not([hidden])) ~ :is(.sectionHead,#noveltyList,#noveltySaveStatus,#noveltyShowSaved) {display:none}
 
-/* La tabla de escritorio ocupa la altura disponible de la ventana. */
+/* Los listados de activos de escritorio ocupan la altura disponible. */
 @media(min-width:1000px){
-  body:has(#assetQuery.active > #assetQueryPicker:not([hidden])) {
+  body:has(#assetQuery.active > #assetQueryPicker:not([hidden]),#assets.active #assetPicker:not([hidden])) {
     padding-bottom:env(safe-area-inset-bottom,0px);
   }
-  body:has(#assetQuery.active > #assetQueryPicker:not([hidden])) > main {
+  body:has(#assetQuery.active > #assetQueryPicker:not([hidden]),#assets.active #assetPicker:not([hidden])) > main {
     flex:1 1 0;min-height:0;margin-block:.35rem;padding-block:.55rem;
   }
   #assetQuery.active:has(> #assetQueryPicker:not([hidden])),
-  #assetQuery.active > #assetQueryPicker:not([hidden]) {
+  #assetQuery.active > #assetQueryPicker:not([hidden]),
+  #assets.active:has(#assetPicker:not([hidden])),
+  #assets.active .assetWorkspace:has(> #assetPicker:not([hidden])),
+  #assets.active #assetPicker:not([hidden]) {
     flex:1 1 auto;min-height:0;
   }
-  #assetQueryPicker > #assetQueryList {
+  #assetQueryPicker > #assetQueryList,
+  #assetPicker > #assetAdminList {
     position:relative;flex:1 1 6rem;min-height:6rem;height:auto;
+  }
+  /* La última fila debe poder subir por encima de Volver. */
+  body:has(#adminBack:not([hidden])) #assets.active #assetAdminList {
+    padding-bottom:calc(4.25rem + env(safe-area-inset-bottom,0px));
   }
 }
