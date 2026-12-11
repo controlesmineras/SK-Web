@@ -5,6 +5,7 @@
   ['admin',{name:'SK Web Admin',href:'./'}],
   ['plaza',{name:'Plaza Blending',href:'plaza/'}],
   ['labor',{name:'Labor',href:'frentes/'}],
+  ['desmin',{name:'DESMIN',href:'desmin/'}],
   ['production',{name:'Producción',href:'produccion/'}]
  ]);
  const form=document.querySelector('#form'),intro=document.querySelector('#intro'),status=document.querySelector('#status');

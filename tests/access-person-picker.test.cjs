@@ -37,6 +37,7 @@ function app(scope='plaza',{owner=true,failAccess=false,adminRoles=['assistant',
  const window={addEventListener(){},SKAdminAuth:{isAdmin:()=>owner,renewForSync,waitForLoginRenewal,async request(action,data){
   requests.push({action,data});
   if(action==='adminUsersList'){if(failAccess)throw Error('Offline');return {users:[],adminRoles}}
+  if(action==='desminUsers')return {users:[]};
   if(action==='productionUsers')return productionUsers();
   if(action==='plazaChangeActiveRole')return {personId:data.personId,plazaRole:data.role,updatedAt:'2026-11-24'};
   if(action==='accessInvitationCreate')return createInvite?createInvite(data):{token:'test-token',plazaRole:data.plazaRole,productionRole:data.productionRole,adminRole:data.adminRole};
@@ -44,7 +45,7 @@ function app(scope='plaza',{owner=true,failAccess=false,adminRoles=['assistant',
  }}};
  vm.runInNewContext(source,{document,window,console,all:async()=>structuredClone(seed),put:async()=>{},URL,location:{href:'https://example.test/SK-Web/'},queueMicrotask,
   Option:class{constructor(text,value){this.textContent=text;this.value=value}},navigator:{clipboard:{writeText:async()=>{}}},confirm:()=>false});
- const trigger={id:scope==='admin'?'adminUsersBtn':scope==='production'?'productionUsersBtn':''};
+ const trigger={id:scope==='desmin'?'desminUsersBtn':scope==='admin'?'adminUsersBtn':scope==='production'?'productionUsersBtn':''};
  const open=async()=>{click({target:{closest:()=>trigger},preventDefault(){},stopImmediatePropagation(){}});await tick()};
  const search=async value=>{const input=nodes['#accessPersonSearch'];input.focus();input.value=value;input.oninput();await tick()};
  const results=()=>nodes['[data-results]'].children;
@@ -201,4 +202,15 @@ test('un administrador puede corregir el rol de una cuenta de Plaza activa sin g
  assert.equal(s.requests.at(-1).data.role,'assistant');
  assert.equal(s.requests.some(r=>r.action==='accessInvitationCreate'),false);
  assert.match(s.nodes['[role=status]'].textContent,/Rol guardado/);
+});
+
+test('DESMIN ofrece solo roles de bodega y usa sus propias invitaciones',async()=>{
+ const s=app('desmin',{createInvite:data=>({...data,token:'test-token'})});
+ await s.open();await s.search('456');s.choose();
+ const field=s.nodes['[data-manage]'].children.flatMap(row=>row.children).find(row=>row.tag==='select');
+ assert.deepEqual(field.children.map(option=>option.value),['warehouse','assistant','admin']);
+ await s.generate();
+ assert.equal(s.requests.at(-1).data.scope,'desmin');
+ assert.equal(s.requests.at(-1).data.desminRole,'warehouse');
+ assert.ok(s.requests.some(row=>row.action==='desminUsers'));
 });
