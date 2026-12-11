@@ -6,7 +6,7 @@ button{min-height:45px;font-weight:650;color:#fff;background:#173d59;border-radi
 button:disabled{opacity:.65}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #38a2bb;outline-offset:2px}
 #productionHeader{position:static;padding:clamp(12px,2.2vw,28px) clamp(12px,3.5vw,48px);align-items:center;background:#10283a;color:white}
-#productionHeader .brand{display:flex;flex-direction:row;align-items:center;gap:10px;letter-spacing:.04em;font-size:1.13rem}
+#productionHeader .brand{display:block;max-width:100%;height:auto;border-radius:18%}
 #productionHomePath,#productionSync{display:grid;justify-items:center;gap:4px}
 #sync{display:inline-flex;gap:6px;align-items:center;justify-content:center;background:#2b6a75;color:white;min-height:42px;padding:8px 12px}
 #sync:disabled .plazaSyncArrows{animation:rotate 1.2s linear infinite}
@@ -19,7 +19,8 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 body>main{max-width:1080px;padding:0;margin:clamp(10px,2vw,22px) auto;background:transparent;border:none;box-shadow:none}
 #access{max-width:416px;padding:26px clamp(20px,4vw,36px);margin:clamp(16px,6vh,66px) auto 0;text-align:center}
 #access,.productionIdentity,#warehousePanel{background:#fff;border:1px solid #d6e1e8;border-radius:16px;box-shadow:0 5px 16px #10283a07;color:#15384d}
-#access h1{font-size:1.65rem;letter-spacing:.05em;margin:10px 0 2px}
+#access h1{margin:0 0 10px}
+#access h1 img{display:block;width:min(100%,280px);height:auto;margin:auto;border-radius:12px}
 .subtitle{margin:0 0 18px;color:#556d7d}
 #adminLogin,#installProduction{background:#e5eef4;color:#173d59;padding:8px 18px;font-size:.88rem}
 #adminLogin[aria-pressed=true]{background:#173d59;color:#fff}
@@ -67,8 +68,7 @@ footer{text-align:center;color:#536b7c;font-size:.84rem;margin:18px auto 24px}
 footer #status,footer .appVersionStamp{color:inherit;font-weight:500;margin:8px auto;text-align:center}
 footer .appVersionStamp{font-size:.78rem}
 @media(max-width:580px){
- #productionHeader .brand{flex-direction:column;align-items:flex-start;gap:2px;font-size:.77rem}
- .brand img{width:42px;height:42px}
+ #productionHeader .brand{width:60px}
  #headerLastSync{font-size:.63rem}
  #sync{padding:7px 10px;min-height:38px}
  .warehouseActions{gap:8px}

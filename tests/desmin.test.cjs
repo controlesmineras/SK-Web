@@ -162,4 +162,11 @@ test('La app usa una caché independiente y precarga los archivos necesarios par
   assert.ok(paths.includes(new URL(link,root).href),link);
   assert.ok(require('node:fs').existsSync('desmin/'+link.split('?')[0]),link);
  }
+ const manifest=JSON.parse(readFileSync('desmin/manifest.webmanifest','utf8'));
+ for(const {src,sizes} of manifest.icons){
+  assert.ok(paths.includes(new URL(src,root).href),src);
+  const png=readFileSync('desmin/'+src.split('?')[0]);
+  assert.equal(png.toString('ascii',1,4),'PNG');
+  assert.equal(png.readUInt32BE(16)+'x'+png.readUInt32BE(20),sizes);
+ }
 });
