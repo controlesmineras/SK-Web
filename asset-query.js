@@ -10,12 +10,11 @@
  function numberChanged({old,updated}){
   const search=find('assetQuerySearch'),filter=find('assetQueryClass');
   if(!search||filter.value&&classKey(filter.value)!==classKey(classModel(updated).clase))return;
-  // Solo quitar la búsqueda anterior si ocultaría la ficha que se acaba de corregir.
+  // La corrección del consecutivo no invalida una búsqueda por marca o serial.
   if(search.value){
    const previous=rows.find(row=>row.asset.id===old.id);
    const query=window.SKAssetSearch.query(search.value);
    if(!previous||!query.matchesIndex(previous.searchIndex))return;
-   if(classKey(search.value)===classKey(previous.values.number)||!query.matchesIndex(window.SKAssetSearch.indexText(updated,Object.values(window.SKAssetOwnership.pickerValues(updated)).join(' '))))search.value='';
   }
   changedNumberId=updated.id;
  }
@@ -108,7 +107,7 @@
       <div id="assetQueryClasses" hidden></div>
      </div>
      <div class="assetQuerySearchActions">
-      <label for="assetQuerySearch">Activo<input id="assetQuerySearch" type="search" autocomplete="off" aria-controls="assetQueryList" aria-describedby="assetQueryCount" placeholder="Clase, modelo, fabricante, número, marca, serial o fecha…"></label>
+      <label for="assetQuerySearch">Activo<input id="assetQuerySearch" type="search" autocomplete="off" aria-controls="assetQueryList" aria-describedby="assetQueryCount" placeholder="Clase, modelo, fabricante, marca, n.º de marca, serial o fecha…"></label>
       <div class="assetQueryExports"><button type="button" id="assetQueryExcel" disabled>Descargar Excel</button><button type="button" id="assetQueryPdf" disabled>Descargar PDF</button></div>
      </div>
      <div class="assetPickerMeta"><small id="assetQueryCount" role="status"></small>
@@ -305,8 +304,8 @@
     const values=window.SKAssetOwnership.pickerValues(asset);
     values.location=[clean(values.location),transferLabel].filter(Boolean).join(' · ');
     const external=!window.SKAssetOwnership.isSK(asset);
-    const searchText=[...Object.values({...values,serial:window.SKAssetRules.searchSerial(asset.serial)}),origin,label,window.SKAssetOwnership.label(asset),external?'externo externa externos externas transitorio':''].join(' ');
-    const searchIndex=window.SKAssetSearch.indexText(asset,searchText);
+    const searchText=[window.SKAssetOwnership.searchablePickerText({...values,serial:window.SKAssetRules.searchSerial(asset.serial)}),origin,label,external?'externo externa externos externas transitorio':''].join(' ');
+    const searchIndex=window.SKAssetSearch.indexText(asset,searchText,{ignoreClassNumber:true});
     values.acta='';
     return {asset,clase:clase||'Sin clase',values,searchIndex,projection};
   }
@@ -386,12 +385,12 @@
  }
 
  function draw({reorder=false}={}){
-  const query=window.SKAssetSearch.query(find('assetQuerySearch').value),key=find('assetQueryClass').value;
+  const query=window.SKAssetSearch.query(find('assetQuerySearch').value,{ignoreClassNumber:true}),key=find('assetQueryClass').value;
   if(!reorder)filtered=rows.filter(row=>(!key||collator.compare(row.clase,key)===0)&&query.matchesIndex(row.searchIndex));
   const table=find('assetQueryList').querySelector('table');
   const body=table.tBodies[0];
   const nodes=reorder?new Map(visible.map((row,index)=>[row,body.children[index]])):null;
-  shownColumns=Object.entries(window.SKAssetOwnership.pickerColumns).map(([key,title])=>({key,title}));
+  shownColumns=Object.entries(window.SKAssetOwnership.assetColumns).map(([key,title])=>({key,title}));
   if(filtered.some(row=>window.SKAssetHistory.isRetiredState(row.values.state)))shownColumns.push({key:'acta',title:'Enlace'});
   applyColumnWidths(table);
   const criteria=visibleCriteria();
@@ -423,9 +422,10 @@
    const title='Abrir ficha de '+[appearance.hint||values.label,values.number,values.serial,values.mark].filter(Boolean).join(' · ');
    const link='<button type="button" class="assetQueryLink" aria-controls="assetQueryDetail" aria-label="'+esc(title)+'">'+highlight(values.label||'Sin clase')+'</button>';
    const retired=window.SKAssetHistory.isRetiredState(values.state);
-   const detail=[appearance.note,query.extra(asset,Object.values(values).join(' '))].filter(Boolean).join(' · ');
+   const detail=[appearance.note,query.extra(asset,window.SKAssetOwnership.searchablePickerText(values))].filter(Boolean).join(' · ');
    const cells=shownColumns.map(col=>{
-    let value=highlight(clean(values[col.key])||'—');
+    const fieldValue=clean(values[col.key])||'—';
+    let value=col.key==='number'?esc(fieldValue):highlight(fieldValue);
     if(col.key==='label')value=link;
     if(col.key==='acta')value=values.acta
      ?'<a class="assetQueryLink" href="'+esc(values.acta)+'" target="_blank" rel="noopener noreferrer">Ver acta</a>'

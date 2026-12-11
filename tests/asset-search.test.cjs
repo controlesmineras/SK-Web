@@ -5,7 +5,7 @@ const read=file=>fs.readFileSync(path.join(__dirname,'..',file),'utf8');
 function app(){
  const nodes={'#assetSearch':{value:''},'#assetAdminList':{}};
  const ctx=vm.createContext({window:{addEventListener(){}},document:{querySelector:key=>nodes[key]}});
- for(const file of ['asset-search.js','asset-record-rules.js','asset-list-order.js'])vm.runInContext(read(file),ctx);
+ for(const file of ['asset-search.js','asset-record-rules.js','asset-field-compat.js','asset-list-order.js'])vm.runInContext(read(file),ctx);
  return {query:ctx.window.SKAssetSearch.query,indexText:ctx.window.SKAssetSearch.indexText,ownership:ctx.window.SKAssetOwnership,nodes};
 }
 test('resalta cada fragmento literal y conserva tildes, puntuación y texto seguro',()=>{
@@ -60,4 +60,52 @@ test('el serial No registra se puede repetir y no produce coincidencias parciale
   assert.equal(query(input).matchesIndex(indexText(rows[0],'Taladro')),false);
  }
  assert.equal(ownership.results(rows,'Taladro').length,3);
+});
+
+test('Registros muestra el consecutivo primero, sin usarlo ni resaltarlo como coincidencia',()=>{
+ const {ownership,nodes}=app();
+ const rows=[
+  {id:'class-only',clase:'YT',modelo:'28',numeroClase:'5A',numeroYT:'7B',orden:'9C',marcaActual:'IV',numeroMarcaActual:'4',serial:'25051234',mina:'Sandra K'},
+  {id:'physical',clase:'YT',modelo:'29',numeroClase:'5A',marcaActual:'VIII',numeroMarcaActual:'5A',serial:'24680000',mina:'Sandra K'}
+ ];
+ for(const term of ['7B','9C','5A','IV','25051234']){
+  nodes['#assetSearch'].value=term;
+  ownership.render(rows);
+  const html=nodes['#assetAdminList'].innerHTML;
+  if(term==='7B'||term==='9C')assert.equal(html,'');
+  else {
+   assert.match(html,/assetListHeader" aria-hidden="true"><span>N.º de clase<\/span><span>Clase<\/span>/);
+   assert.match(html,/N.º de clase<\/span><span class="assetListValue">5A<\/span>/);
+   if(term==='5A'){
+    assert.doesNotMatch(html,/data-id="class-only"/);
+    assert.match(html,/N.º de marca<\/span><span class="assetListValue"><mark>5A<\/mark>/);
+   }else assert.match(html,/data-id="class-only"/);
+  }
+ }
+ const novelty={};
+ ownership.renderPickerRows(novelty,null,rows,'7B','');
+ assert.match(novelty.innerHTML,/data-id="class-only"/);
+});
+
+test('Consultas muestra el consecutivo primero y distingue números de marca y clase',()=>{
+ const body={},nodes=new Map();
+ const document={getElementById(id){
+  if(!nodes.has(id))nodes.set(id,{value:'',replaceChildren(){}});
+  return nodes.get(id);
+ }};
+ document.getElementById('assetQueryList').querySelector=()=>({tBodies:[body],tHead:{rows:[{}]},style:{setProperty(){}}});
+ const window={addEventListener(){},SKAssetHistory:require('../asset-history.js')};
+ const ctx=vm.createContext({window,document,Option:class{}});
+ for(const file of ['asset-record-rules.js','asset-field-compat.js','asset-search.js','asset-list-order.js'])vm.runInContext(read(file),ctx);
+ vm.runInContext(read('asset-query.js').replace(/ mount\(\);\n\}\)\(\);/,' window.drawFixture=fixtures=>{rows=fixtures.map(asset=>describe({asset,events:[]}));draw()};\n})();'),ctx);
+ const fixtures=[
+  {id:'class-only',clase:'YT',modelo:'28',numeroClase:'5A',numeroYT:'7B',orden:'9C',numeroMarcaActual:'4',marcaActual:'IV',serial:'25051234',mina:'Sandra K'},
+  {id:'physical',clase:'YT',modelo:'29',numeroClase:'5A',marcaActual:'VIII',numeroMarcaActual:'5A',serial:'24680000',mina:'Sandra K'}
+ ];
+ for(const [term,expected] of [['5A','physical'],['25051234','class-only'],['IV','class-only'],['7B',''],['9C','']]){
+  document.getElementById('assetQuerySearch').value=term;
+  window.drawFixture(fixtures);
+  assert.deepEqual([...body.innerHTML.matchAll(/data-query-asset-id="([^"]+)"/g)].map(m=>m[1]),expected?[expected]:[]);
+  if(expected)assert.match(body.innerHTML,/<td class="assetListField"><span class="assetListCaption">N.º de clase<\/span><span class="assetListValue">5A<\/span>/);
+ }
 });
