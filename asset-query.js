@@ -418,7 +418,7 @@
    if(!highlighted.has(value))highlighted.set(value,query.html(value));
    return highlighted.get(value);
   }
-  body.innerHTML=visible.map(({asset,values})=>{
+  body.innerHTML=visible.map(({asset,values,projection})=>{
    const appearance=window.SKAssetOwnership.externalAppearance(asset);
    const title='Abrir ficha de '+[appearance.hint||values.label,values.number,values.serial,values.mark].filter(Boolean).join(' · ');
    const link='<button type="button" class="assetQueryLink" aria-controls="assetQueryDetail" aria-label="'+esc(title)+'">'+highlight(values.label||'Sin clase')+'</button>';
@@ -430,8 +430,9 @@
     if(col.key==='acta')value=values.acta
      ?'<a class="assetQueryLink" href="'+esc(values.acta)+'" target="_blank" rel="noopener noreferrer">Ver acta</a>'
      :retired?'Sin enlace':'—';
-    const valueClass=col.key==='state'?'assetListValue assetStateValue':'assetListValue';
-    return '<td class="assetListField"><span class="assetListCaption">'+col.title+'</span><span class="'+valueClass+'">'+value+'</span>'+(col.key==='label'&&detail?'<small>'+highlight(detail)+'</small>':'')+'</td>';
+    const away=col.key==='location'&&window.SKAssetOwnership.isAwayFromOrigin(projection?.asset||asset);
+    const valueClass=col.key==='state'?'assetListValue assetStateValue':away?'assetListValue assetLocationAway':'assetListValue';
+    return '<td class="assetListField"><span class="assetListCaption">'+col.title+'</span><span class="'+valueClass+'"'+(away?' title="Ubicado en otra mina"':'')+'>'+value+'</span>'+(col.key==='label'&&detail?'<small>'+highlight(detail)+'</small>':'')+'</td>';
    });
    const hint=appearance.hint?' title="'+appearance.hint+'"':'';
    return '<tr class="assetListFields assetRow'+appearance.classes+(retired?' assetRowRetired':'')+'"'+hint+' data-query-asset-id="'+esc(asset.id)+'">'+cells.join('')+'</tr>';

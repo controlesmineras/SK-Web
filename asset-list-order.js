@@ -3,6 +3,20 @@
 const clean=v=>(v??'').toString().trim();
 const norm=v=>clean(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 const isSK=a=>window.SKAssetRules.ownerMine(a)==='sandra k';
+const mineName=value=>{
+ const key=norm(value).replace(/^mina\s+/,'').replace(/[.\s-]/g,'');
+ return /^(sk|sk37)$/.test(key)?'sandrak':key;
+};
+const knownMine=value=>value&&!['mina','segovia','asegovia','sinregistrar','sinasignar','sindato','sinregistro','noregistra','noaplica','desconocida','desconocido'].includes(value);
+function isAwayFromOrigin(asset){
+ const original=mineName(asset?.minaOrigen);
+ const origin=knownMine(original)?original:mineName(asset?.mina);
+ const location=norm(asset?.ubicacion),destination=mineName(location);
+ if(!knownMine(origin)||!knownMine(destination)||origin===destination)return false;
+ if(/^mina\s+/.test(location))return true;
+ const mines=window.SKFormOptions?.values?.('asset.owner')||['Sandra K','Providencia','El Silencio','Carla','Alianza'];
+ return mines.some(mine=>mineName(mine)===destination);
+}
 function externalAppearance(asset){
  if(isSK(asset))return {classes:'',note:'',hint:''};
  if(window.SKAssetRules.isYtClass(asset.clase)){
@@ -126,8 +140,9 @@ function listFields(asset,ownershipNote,query){
  const cells=Object.entries(pickerColumns).map(([key,title])=>{
   const value=values[key];
   const caption=key==='mark'&&!column&&!/^yt(?:\b|\d)/.test(norm(asset.clase))&&!asset.nuevaMarca?'Marca anterior':title;
-  const valueClass=key==='state'?'assetListValue assetStateValue':'assetListValue';
-  return `<span class="assetListField"><span class="assetListCaption">${caption}</span><span class="${valueClass}">${query.html(value&&norm(value)!=='no aplica'?value:'—')}</span></span>`;
+  const away=key==='location'&&isAwayFromOrigin(asset);
+  const valueClass=key==='state'?'assetListValue assetStateValue':away?'assetListValue assetLocationAway':'assetListValue';
+  return `<span class="assetListField"><span class="assetListCaption">${caption}</span><span class="${valueClass}"${away?' title="Ubicado en otra mina"':''}>${query.html(value&&norm(value)!=='no aplica'?value:'—')}</span></span>`;
  }).join('');
  return '<span class="assetListFields">'+cells+'</span>'+(detail?'<small>'+query.html(detail)+'</small>':'');
 }
@@ -201,5 +216,5 @@ function setupPicker(){
 async function rerender(){if(typeof all!=='function')return;render(await all('assets'))}
 window.addEventListener('load',setupPicker);
 window.addEventListener('skweb-assets-normalized',rerender);
-window.SKAssetOwnership={isSK,externalAppearance,compare,search,results,label,render,rerender,revealRow,revealNumberChange,showPicker,showEditor,bindClassFilter,fillPickerClasses,renderPickerRows,pickerColumns,pickerValues};
+window.SKAssetOwnership={isSK,isAwayFromOrigin,externalAppearance,compare,search,results,label,render,rerender,revealRow,revealNumberChange,showPicker,showEditor,bindClassFilter,fillPickerClasses,renderPickerRows,pickerColumns,pickerValues};
 })();

@@ -491,6 +491,7 @@ body:has(.adminHomeMenuOverlay) > #adminBack{display:none}
 .assetListField {display:block;min-width:0}
 .assetListCaption {display:block;font-size:.75rem;font-weight:600;color:#526977}
 .assetListValue {font-weight:400;overflow-wrap:anywhere}
+.assetLocationAway {background:#ffe8bc;color:#653700;font-weight:600;border-radius:.25rem;padding-inline:.26em;box-decoration-break:clone;-webkit-box-decoration-break:clone}
 .assetPickerRows .assetListHeader {display:none}
 .assetPickerRows .assetRow small {display:block;margin-top:.12rem;font-size:.8rem;font-weight:400;color:#526977}
 #assetEditor .assetPickerSummary {
