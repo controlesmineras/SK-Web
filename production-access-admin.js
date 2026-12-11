@@ -11,12 +11,17 @@ function mount(){
  const adminButton=document.getElementById('adminUsersBtn');
  if(adminButton)adminButton.before(button);
  else (home.querySelector('.adminAccessRow')||home).append(button);
+ const desmin=document.createElement('button');
+ desmin.type='button';desmin.id='desminUsersBtn';desmin.className='homeAccessBtn';
+ desmin.innerHTML='<span class="adminAccessLock" aria-hidden="true">🔐</span><span>USUARIOS DE DESMIN</span><img class="adminAccessLogo" src="desmin/icon.svg" width="34" height="34" alt="">';
+ button.after(desmin);
 }
 
 const apps={
  labor:{name:'Labor',roles:{reporter:'Registro de reportes',admin:'Administrador'}},
  admin:{name:'SK Web Admin',roles:{assistant:'Auxiliar administrativo',admin:'Administrador'}},
  plaza:{name:'Plaza Blending',roles:{assistant:'Auxiliar',operator:'Bodeguero/a',admin:'Administrador',supervisor:'Supervisor/a'}},
+ desmin:{name:'DESMIN',roles:{warehouse:'Bodeguero/a',assistant:'Auxiliar',admin:'Administrador'}},
  production:{name:'Producción',roles:{mechanic:'Mecánico',warehouse:'Bodeguero/a',mechanic_warehouse:'Mecánico y bodeguero/a',assistant:'Auxiliar',admin:'Administrador'}}
 };
 const normalize=value=>String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
@@ -33,7 +38,7 @@ function button(label,action){
 let dialog;
 async function open(scope){
  if(!auth()?.isAdmin()||dialog?.open)return;
- const app=apps[scope];
+ const app=apps[scope],warehouseScope=scope==='desmin'?'desmin':'production';
  if(!dialog){
   dialog=document.createElement('dialog');
   dialog.style.cssText='width:min(680px,94vw);max-height:90dvh;border:0;border-radius:14px;padding:16px;color:#102f45';
@@ -72,7 +77,7 @@ async function open(scope){
  const reload=()=>{dialog.close();return open(scope)};
  const expiredSession=error=>/sesi[oó]n.*(?:venci|caduc|expir)|inicia sesi[oó]n/i.test(error?.message||'');
  let people=[],selected=null,inviteUrl='',busy=false,adminRoles=['assistant'],warehouseV1=false;
- const access={admin:null,plaza:null,production:null,labor:null};
+ const access={admin:null,plaza:null,production:null,desmin:null,labor:null};
  function clearInvite(){inviteUrl='';copy.replaceChildren()}
  function identity(p){return [personName(p)||'Sin nombre',doc(p),p.cargo].filter(Boolean).join(' · ')}
  function showResults(show){results.hidden=!show;search.setAttribute('aria-expanded',String(show))}
@@ -131,7 +136,7 @@ async function open(scope){
   if(!row.personId)return;
   const result=document.createElement('div');
   result.setAttribute('data-role-report','');result.setAttribute('aria-live','polite');
-  manage.append(button('Ver roles en las cuatro apps',()=>run('Consultando roles…',async()=>{
+  manage.append(button('Ver roles en las apps',()=>run('Consultando roles…',async()=>{
    result.replaceChildren();
    const data=await request('appRolesForPerson',{personId:row.personId});
    if(!current()||selected!==row)return;
@@ -189,7 +194,7 @@ async function open(scope){
   label.textContent='Rol en '+app.name;
   for(const key of scope==='plaza'?['assistant','operator','admin']:Object.keys(app.roles))role.add(new Option(app.roles[key],key));
   if(scope==='plaza'&&row.role==='supervisor')role.add(new Option(app.roles.supervisor,'supervisor'));
-  role.value=(scope==='production'?productionSelection(row):row.role)||'assistant';label.append(role);manage.append(label);
+  role.value=scope==='desmin'&&!existing?'warehouse':(scope==='production'?productionSelection(row):row.role)||'assistant';label.append(role);manage.append(label);
   if(scope==='admin'&&!adminRoles.includes('admin')){
    const note=document.createElement('p');note.className='hint';note.textContent='Para habilitar el rol Administrador, actualiza Code.gs y publica una nueva versión del servicio central.';manage.append(note);
   }
@@ -206,7 +211,7 @@ async function open(scope){
    role.onchange=()=>{saveRole.hidden=role.value===row.role};
    manage.append(saveRole);
   }
-  if(existing&&row.personId&&['admin','production'].includes(scope)){
+  if(existing&&row.personId&&['admin','production','desmin'].includes(scope)){
    const previous=()=>scope==='production'?productionSelection(row):row.role;
    const save=button('Guardar rol',()=>run('Guardando rol…',async()=>{
     const requested=role.value;
@@ -238,6 +243,7 @@ async function open(scope){
   if(!row.personId){status.textContent='Esta cuenta no está vinculada a un colaborador de Personal.';return}
   run('Generando invitación para '+identity(row)+'…',async()=>{
    const data={scope,personId:row.personId};
+   if(scope==='desmin')data.desminRole=role;
    if(scope==='labor')data.laborRole=role||'reporter';
    if(scope==='admin')data.adminRole=role||'assistant';
    if(scope==='plaza')data.plazaRole=role;
@@ -266,10 +272,12 @@ async function open(scope){
    if(scope==='admin'&&((result.adminRole&&result.adminRole!==data.adminRole)||(data.adminRole==='admin'&&result.adminRole!=='admin')))throw new Error('El servicio no confirmó el rol seleccionado. Actualiza Code.gs y su implementación.');
    if(scope==='plaza'&&result.plazaRole!==role)throw new Error('El servicio devolvió un rol distinto. Revisa la versión de Code.gs.');
    if(scope==='production'&&(result.productionRole!==data.productionRole||(data.productionRoles.includes('warehouse')&&JSON.stringify(result.productionRoles)!==JSON.stringify(data.productionRoles))))throw new Error('Actualiza y despliega Code.gs para asignar roles de Producción.');
+   if(scope==='desmin'&&(result.scope!=='desmin'||result.desminRole!==role))throw new Error('La base central no confirmó el rol en DESMIN.');
    if(!result.token)throw new Error('El servicio no devolvió una invitación.');
    const url=new URL(scope==='production'?'produccion/':'crear-acceso.html',location.href);
    if(scope==='production')url.hash=new URLSearchParams({invitation:result.token});
    else url.searchParams.set('invite',result.token);
+   if(scope==='desmin')url.searchParams.set('app','desmin');
    if(scope==='labor'){
     url.searchParams.set('app','labor');
     const account=access.labor.find(other=>same(other,row));
@@ -304,6 +312,7 @@ async function open(scope){
   run('Quitando acceso…',async()=>{
    if(scope==='labor')await request('laborDisable',{document:doc(row)});
    if(scope==='admin')await request('adminUserDisable',{id:row.id});
+   if(scope==='desmin')await request('desminDisable',{document:doc(row)});
    if(scope==='production')await request('productionDisable',{document:doc(row)});
    if(scope==='plaza'){
     await request('plazaUserAdmin',{document:doc(row),enabled:false});
@@ -353,7 +362,7 @@ async function open(scope){
    if(!Array.isArray(result?.users))throw new Error('El servicio devolvió una lista de accesos incompleta.');
    return result;
   }
-  return Promise.allSettled([readUsers('adminUsersList'),readUsers('productionUsers')]);
+  return Promise.allSettled([readUsers('adminUsersList'),readUsers(warehouseScope+'Users')]);
  }
  function applyUsers(admin,production){
   if(admin.status==='fulfilled'){
@@ -364,7 +373,7 @@ async function open(scope){
    });
   }
   if(production.status==='fulfilled')warehouseV1=production.value.warehouseV1===true;
-  if(production.status==='fulfilled')access.production=(production.value.users||[]).filter(row=>row.enabled!==false).map(row=>{
+  if(production.status==='fulfilled')access[warehouseScope]=(production.value.users||[]).filter(row=>row.enabled!==false).map(row=>{
    const person=people.find(p=>same({personId:p.id,document:doc(p)},row));
    return {...person,...row,nombre:person?.nombre||row.name||row.nombre,role:row.role||'assistant'};
   });
@@ -453,7 +462,7 @@ async function open(scope){
    active.closest('section').before(section);
   }
   const failures=new Map();
-  for(const [name,result] of [['Personal local',local],[apps.admin.name,admin],[apps.production.name,production]]){
+  for(const [name,result] of [['Personal local',local],[apps.admin.name,admin],[apps[warehouseScope].name,production]]){
    if(result.status!=='rejected')continue;
    const reason=String(result.reason?.message||result.reason||'No se pudo completar la consulta.');
    const message=/failed to fetch|load failed|networkerror|network request failed|fetch failed/i.test(reason)?'No se pudo conectar con el servicio. Comprueba la conexión a internet.':reason;
@@ -473,12 +482,12 @@ async function open(scope){
  });
 }
 document.addEventListener('click',event=>{
- const trigger=event.target.closest('#adminUsersBtn,.plazaAccessBtn,#productionUsersBtn,#laborUsersBtn');
+ const trigger=event.target.closest('#adminUsersBtn,.plazaAccessBtn,#productionUsersBtn,#desminUsersBtn,#laborUsersBtn');
  if(!trigger||!auth()?.isAdmin())return;
  event.preventDefault();event.stopImmediatePropagation();
- open(trigger.id==='laborUsersBtn'?'labor':trigger.id==='adminUsersBtn'?'admin':trigger.id==='productionUsersBtn'?'production':'plaza');
+ open(trigger.id==='desminUsersBtn'?'desmin':trigger.id==='laborUsersBtn'?'labor':trigger.id==='adminUsersBtn'?'admin':trigger.id==='productionUsersBtn'?'production':'plaza');
 },true);
-function permissions(){mount();const button=document.getElementById('productionUsersBtn');if(button){button.hidden=!auth()?.isAdmin();if(button.hidden)button.style.setProperty('display','none','important');else button.style.removeProperty('display')}}
+function permissions(){mount();for(const id of ['productionUsersBtn','desminUsersBtn']){const button=document.getElementById(id);if(!button)continue;button.hidden=!auth()?.isAdmin();if(button.hidden)button.style.setProperty('display','none','important');else button.style.removeProperty('display')}}
 window.addEventListener('skadmin-permissions',permissions);
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',permissions);else permissions();
 })();

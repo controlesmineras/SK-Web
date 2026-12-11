@@ -1,4 +1,5 @@
 (()=>{
+  const app=window.SKWarehouseScope==='desmin'?'DESMIN':'Producción';
   const button=document.querySelector('#installProduction');
   const instructions=document.querySelector('#installProductionHelp');
   const standalone=window.matchMedia('(display-mode: standalone)');
@@ -14,13 +15,13 @@
 
   function showInstructions(){
     if(appleMobile){
-      instructions.textContent='Abre Producción en Safari. Toca Compartir → Agregar a pantalla de inicio → Agregar. Si aparece «Abrir como app web», déjalo activado.';
+      instructions.textContent='Abre '+app+' en Safari. Toca Compartir → Agregar a pantalla de inicio → Agregar. Si aparece «Abrir como app web», déjalo activado.';
     }else if(/Android/i.test(agent)){
-      instructions.textContent='En Chrome, abre el menú ⋮ y elige Instalar aplicación o Agregar a pantalla principal. Si ya está instalada, busca Producción en tus aplicaciones.';
+      instructions.textContent='En Chrome, abre el menú ⋮ y elige Instalar aplicación o Agregar a pantalla principal. Si ya está instalada, busca '+app+' en tus aplicaciones.';
     }else if(/Edg\//.test(agent)){
       instructions.textContent='En Edge, abre el menú ⋯ → Aplicaciones → Instalar este sitio como una aplicación. Si ya la instalaste, búscala en el menú Inicio.';
     }else{
-      instructions.textContent='En Chrome, usa el icono de instalación de la barra de direcciones o abre el menú ⋮ y busca Instalar Producción. En Windows, puedes usar Chrome o Edge y abrir la app instalada desde el menú Inicio.';
+      instructions.textContent='En Chrome, usa el icono de instalación de la barra de direcciones o abre el menú ⋮ y busca Instalar '+app+'. En Windows, puedes usar Chrome o Edge y abrir la app instalada desde el menú Inicio.';
     }
     instructions.hidden=false;
   }

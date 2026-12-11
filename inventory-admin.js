@@ -442,12 +442,12 @@ async function availableFixedQuantity(item,warehouse,assets){
   (asset.criteriaId?String(asset.criteriaId)===String(item.id):names.has(norm(asset.clase))));
  if(!members.length)return 0;
  const tx=db.transaction([...assetEventStores,'personal']);
- const histories=await Promise.all(members.map(asset=>asset.productionMovementRevision?null:assetEventData(tx,asset.id)));
+ const histories=await Promise.all(members.map(asset=>asset.productionMovementRevision||asset.desminMovementRevision?null:assetEventData(tx,asset.id)));
  const people=histories.some(data=>data?.blendingDeliveries.length)?await all('personal'):[];
  let count=0;
  for(const [i,asset] of members.entries()){
   const history=histories[i];
-  // El traslado de Producción ya actualizó la ficha central. Su libro de movimientos
+  // El traslado de Producción o DESMIN ya actualizó la ficha central. Cada libro
   // es independiente del historial de Plaza, que puede contener una entrega anterior.
   const profile=history?window.SKAssetHistory.project(asset,{...history,personal:people}).asset:asset;
   const location=norm(profile.ubicacion),state=norm(profile.estado);

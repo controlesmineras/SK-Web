@@ -6,6 +6,7 @@
 | --- | --- |
 | SK Admin | [Abrir SK Admin](https://controlesmineras.github.io/SK-Web/) |
 | Plaza Blending | [Abrir Plaza Blending](https://controlesmineras.github.io/SK-Web/plaza/) |
+| DESMIN | [Abrir DESMIN](https://controlesmineras.github.io/SK-Web/desmin/) |
 
 Sistema web de inventario y control de activos SK 3.7.
 
@@ -19,6 +20,17 @@ Primera etapa: aplicación local-first para tablet con Personal, registro de act
 - Prueba alternativa con Google Sheets: prevista posteriormente.
 
 Proyecto estudiado, diseñado y desarrollado por **Nelson Castellanos C.-Huy Sano**.
+
+## Bodega DESMIN
+
+La [aplicación DESMIN](https://controlesmineras.github.io/SK-Web/desmin/) abre directamente la bodega. Comparte Personal, criterios y fichas de activos. Guarda las cantidades y movimientos en `sk-web-desmin.json`, con acceso, cola local y caché propios. Excluye EPP y repuestos de Mecánica (YT y Columna). Los activos fijos se trasladan con su misma ficha.
+
+1. Publicar una nueva versión de la implementación central existente en Apps Script con [Code.gs](backend/apps-script/Code.gs). Conservar la URL y las propiedades de la implementación. Publicar los archivos web por sí solo no cambia el servicio de Google.
+2. Actualizar SK Admin y Plaza Blending con el engranaje, sin borrar datos. Sincronizar Plaza. El botón DESMIN verifica que el servicio ya admita este destino. DESMIN-Obras Civiles sigue independiente y deshabilitado.
+3. Ingresar con el administrador principal o generar un enlace desde SK Admin → Usuarios de DESMIN. Los roles son Bodeguero/a, Auxiliar y Administrador. La primera descarga requiere internet.
+4. Para enviar elementos, usar Plaza Blending → Hacer registros → Traslado a bodegas → DESMIN. Confirmar en Plaza y sincronizar DESMIN. Revisar Consultar movimientos → Ingresos → Desde Plaza B. No registrar un segundo ingreso manual.
+5. Si existía inventario antes del primer traslado, registrar únicamente ese saldo de apertura con el administrador. No incluir los envíos que ya estén registrados en Plaza. Las entregas comunes a empleados de la empresa DESMIN no alimentan esta bodega.
+6. Para devolver elementos confirmados, usar Enviar a Plaza desde DESMIN. La sincronización descuenta en DESMIN y registra el ingreso en Plaza. Conservar los pendientes hasta recibir la confirmación.
 
 ## Plaza Blending
 

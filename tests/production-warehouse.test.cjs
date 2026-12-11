@@ -369,7 +369,7 @@ test('copiar saldos respeta cierres, apertura, alias y consumos de Mecánica sin
 test('Bodega distingue las aperturas nativas y de Admin de los ingresos y los ajustes posteriores',()=>{
  const app=fs.readFileSync('produccion/warehouse.js','utf8');
  const items=new Map([['tool',item],['spare',spare]]);
- const ui=vm.createContext({criteriaById:()=>items,view:'home'});
+ const ui=vm.createContext({desmin:false,criteriaById:()=>items,view:'home'});
  vm.runInContext(app.slice(app.indexOf(' const historySections='),app.indexOf(' const historyNav=')),ui);
  vm.runInContext(app.slice(app.indexOf(' function movementKind('),app.indexOf(' function renderTable(')),ui);
  const adminRow=(id,revision,part='tool')=>({id,kind:'quantity_adjustment',itemId:part,balanceBefore:0,balanceAfter:2,

@@ -1,0 +1,87 @@
+:root{font:16px system-ui,-apple-system,"Segoe UI",sans-serif;background:#edf3f7;color:#17384e;color-scheme:light}
+[hidden]{display:none!important}
+body{margin:0;min-height:100dvh;background:#edf3f7;color:#17384e}
+button,input,select,textarea{font:inherit}
+button{min-height:45px;font-weight:650;color:#fff;background:#173d59;border-radius:10px}
+button:disabled{opacity:.65}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #38a2bb;outline-offset:2px}
+#productionHeader{position:static;padding:clamp(12px,2.2vw,28px) clamp(12px,3.5vw,48px);align-items:center;background:#10283a;color:white}
+#productionHeader .brand{display:flex;flex-direction:row;align-items:center;gap:10px;letter-spacing:.04em;font-size:1.13rem}
+#productionHomePath,#productionSync{display:grid;justify-items:center;gap:4px}
+#sync{display:inline-flex;gap:6px;align-items:center;justify-content:center;background:#2b6a75;color:white;min-height:42px;padding:8px 12px}
+#sync:disabled .plazaSyncArrows{animation:rotate 1.2s linear infinite}
+@keyframes rotate{to{transform:rotate(360deg)}}
+.plazaSyncArrows{width:22px;height:22px}
+.plazaSyncLabel{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+.pendingBadge{display:grid;place-items:center;min-width:22px;height:22px;border-radius:20px;font-size:.85rem;background:#ffbc41;color:#342700}
+.pendingBadge.synced{background:#c8f2de;color:#155535;font-weight:bold}
+#headerLastSync{font-size:.74rem;opacity:1}
+body>main{max-width:1080px;padding:0;margin:clamp(10px,2vw,22px) auto;background:transparent;border:none;box-shadow:none}
+#access{max-width:416px;padding:26px clamp(20px,4vw,36px);margin:clamp(16px,6vh,66px) auto 0;text-align:center}
+#access,.productionIdentity,#warehousePanel{background:#fff;border:1px solid #d6e1e8;border-radius:16px;box-shadow:0 5px 16px #10283a07;color:#15384d}
+#access h1{font-size:1.65rem;letter-spacing:.05em;margin:10px 0 2px}
+.subtitle{margin:0 0 18px;color:#556d7d}
+#adminLogin,#installProduction{background:#e5eef4;color:#173d59;padding:8px 18px;font-size:.88rem}
+#adminLogin[aria-pressed=true]{background:#173d59;color:#fff}
+#login{display:grid;gap:16px;padding:0;margin:14px 0 0;border:0;text-align:left;background:transparent}
+#login label{display:grid;gap:6px;font-weight:600}
+#login input,#warehouseForm input:not(.skCalendarEditor),#warehouseForm select,textarea,#warehouseSearch,#warehouseReturnSearch,#warehouseLoanFilter{border:1px solid #aabfcd;border-radius:8px;min-height:46px;padding:10px 12px;background:#fff;color:#16394e;font-weight:400}
+#login input:read-only{background:#f0f4f6}
+#enter{background:#1b586c;font-weight:700;min-height:49px}
+#accessStatus{color:#814018;margin:14px 0 0;font-size:.9rem}
+#accessStatus:empty,#warehouseStatus:empty,#warehousePending:empty,#status:empty{display:none}
+.productionIdentity{display:grid;align-items:center;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;padding:10px 14px;margin-bottom:14px}
+#operator{display:grid;gap:2px;text-align:center;overflow-wrap:anywhere}
+#operatorRole{font-size:.9rem;color:#4f6676}
+#logout,#updateProduction{display:grid;place-items:center;width:48px;height:48px;padding:0;background:#eef4f8;color:#102f45}
+#warehousePanel{padding:clamp(12px,2.6vw,24px);min-width:0}
+#warehousePanel .warehouseHeading h2{color:#16394e}
+#warehouseInfoToggle{width:32px;flex-basis:32px;height:32px;min-height:32px;font-size:1.1rem;background:#e8eef2}
+.warehouseActions{gap:12px}
+.warehouseActions button{min-height:62px;line-height:1.2;padding:8px;font-size:.98rem;letter-spacing:.012em}
+.warehouseActions [data-view=transfer_out]{color:#fff;background:#285673}
+.warehouseActions [data-view=opening],.warehouseActions [data-view=openingHistory]{background:#fff}
+.warehouseActions [data-view=opening][hidden]+button{grid-column:1/-1}
+#warehouseHistoryNav{justify-content:stretch;grid-template-columns:minmax(0,1fr);position:static;background:transparent;border:none;box-shadow:none;padding:0}
+#warehouseStatus{font-size:.92rem;color:#355567;margin:14px 0;overflow-wrap:anywhere}
+#warehousePanel .tableWrap{max-width:100%;overflow:auto;border-radius:8px;margin-top:12px}
+#warehouseTable{width:100%;font-size:.88rem}
+#warehouseTable th{background:#e7eff4;color:#193b52;font-size:.82rem}
+#warehouseTable tbody tr:nth-child(even){background:#f3f7fa}
+#warehouseForm{margin-top:14px;box-shadow:none;color:#17384e}
+#warehouseForm label{font-size:.9rem;font-weight:650;letter-spacing:0}
+#warehouseForm input,#warehouseForm textarea,#warehouseForm select{font-size:1rem;min-width:0}
+#warehouseForm [type=submit]{background:#276647}
+.machineOptions{display:grid;max-height:14rem;overflow:auto;gap:4px;margin-top:6px}
+.machineOptions button{padding:10px 12px;width:100%;text-align:left}
+#warehouseReturnPicker,#warehouseForm [data-new-asset]{display:grid;gap:12px}
+#warehouseSearch,#warehouseReturnSearch,#warehouseExports button{max-width:100%}
+#warehouseExports button{flex:1;font-size:.9rem}
+#warehouseHistoryNav button{flex:1 1 0;min-width:0;padding-inline:5px}
+#warehouseForm .skCalendarText{font-size:1rem}
+#warehouseForm input.skCalendarEditor{background:transparent;border:none;outline:none;padding:0 12px}
+#warehousePanel #warehousePending p{line-height:1.4}
+#warehousePanel .tableWrap:has(tbody:empty){display:none}
+#warehouseForm :is([data-person],[data-keeper]) .machineOptions button{background:#e8f0f5}
+footer{text-align:center;color:#536b7c;font-size:.84rem;margin:18px auto 24px}
+footer #status,footer .appVersionStamp{color:inherit;font-weight:500;margin:8px auto;text-align:center}
+footer .appVersionStamp{font-size:.78rem}
+@media(max-width:580px){
+ #productionHeader .brand{flex-direction:column;align-items:flex-start;gap:2px;font-size:.77rem}
+ .brand img{width:42px;height:42px}
+ #headerLastSync{font-size:.63rem}
+ #sync{padding:7px 10px;min-height:38px}
+ .warehouseActions{gap:8px}
+ .warehouseActions button{font-size:.88rem;padding:6px 2px}
+ #warehousePanel .warehouseHeading h2{font-size:1.1rem}
+ #warehouseForm{padding:10px}
+ #warehouseHistoryNav [role=group] button{flex:1 1 42%}
+ .productionIdentity{margin-bottom:10px;padding:8px}
+ #warehouseTable td,#warehouseTable th{padding:8px}
+}
+
+@media(min-width:581px){#warehouseHistoryNav button{padding-inline:12px}}
+@media(max-width:580px){
+ #productionNavigation #changeProductionModule{width:44px;height:44px;min-height:44px;right:8px;bottom:10px}
+ #warehouseForm textarea{padding-right:36px}
+}
