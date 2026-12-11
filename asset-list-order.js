@@ -126,7 +126,8 @@ function listFields(asset,ownershipNote,query){
  const cells=Object.entries(pickerColumns).map(([key,title])=>{
   const value=values[key];
   const caption=key==='mark'&&!column&&!/^yt(?:\b|\d)/.test(norm(asset.clase))&&!asset.nuevaMarca?'Marca anterior':title;
-  return `<span class="assetListField"><span class="assetListCaption">${caption}</span><span class="assetListValue">${query.html(value&&norm(value)!=='no aplica'?value:'—')}</span></span>`;
+  const valueClass=key==='state'?'assetListValue assetStateValue':'assetListValue';
+  return `<span class="assetListField"><span class="assetListCaption">${caption}</span><span class="${valueClass}">${query.html(value&&norm(value)!=='no aplica'?value:'—')}</span></span>`;
  }).join('');
  return '<span class="assetListFields">'+cells+'</span>'+(detail?'<small>'+query.html(detail)+'</small>':'');
 }

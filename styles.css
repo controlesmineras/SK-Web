@@ -478,9 +478,11 @@ body:has(.adminHomeMenuOverlay) > #adminBack{display:none}
   border:0;border-bottom:1px solid #e1e7ec;border-radius:0;padding:.35rem .55rem;
   font:400 .91rem/1.2 system-ui,sans-serif!important;text-transform:none!important;letter-spacing:normal;
 }
-.assetPickerRows .assetRowRetired {background:#f2f4f6}
 .assetPickerRows .assetRowExternal {box-shadow:inset 3px 0 #b7791f}
 .assetPickerRows .assetRow:is(:hover,:focus-visible),:is(#assetListClasses,#novClassOptions,#assetQueryClasses) button:is(:hover,:focus-visible) {background:#e5f0f7}
+.assetPickerRows .assetRowRetired {background:#fceceb;color:#343940}
+.assetPickerRows .assetRowRetired:is(:hover,:focus-visible) {background:#f8dbd9}
+.assetRowRetired .assetStateValue {color:#842b34;font-weight:650}
 .assetPickerRows .assetRowExternalYt {box-shadow:inset 5px 0 #b7791f}
 .assetPickerRows .assetRowExternalYt:not(.assetRowRetired) {background-color:#fff8e8}
 .assetPickerRows .assetRowExternalYt:not(.assetRowRetired):is(:hover,:focus-visible) {background-color:#fff1cf}
