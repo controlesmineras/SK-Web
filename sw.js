@@ -1,4 +1,4 @@
-const VERSION='20261211-101003';
+const VERSION='20261211-105823';
 const CACHE=`sk-web-shell-${VERSION}`;
 const appLogos=['./plaza/icon-volqueta.svg','./produccion/produccion-perforadora-512.png','./desmin/icon-192.png?v=20261211-101003','./frentes/labor-192.png'];
 const laborRecoveryPath=new URL('./actualizar-labor.html',self.registration.scope).pathname;
