@@ -308,7 +308,7 @@
     const searchText=[...Object.values({...values,serial:window.SKAssetRules.searchSerial(asset.serial)}),origin,label,window.SKAssetOwnership.label(asset),external?'externo externa externos externas transitorio':''].join(' ');
     const searchIndex=window.SKAssetSearch.indexText(asset,searchText);
     values.acta='';
-    return {asset,clase:clase||'Sin clase',values,searchIndex,external,projection};
+    return {asset,clase:clase||'Sin clase',values,searchIndex,projection};
   }
 
  function updateClasses(){
@@ -418,11 +418,12 @@
    if(!highlighted.has(value))highlighted.set(value,query.html(value));
    return highlighted.get(value);
   }
-  body.innerHTML=visible.map(({asset,values,external})=>{
-   const title='Abrir ficha de '+[values.label,values.number,values.serial,values.mark].filter(Boolean).join(' · ');
+  body.innerHTML=visible.map(({asset,values})=>{
+   const appearance=window.SKAssetOwnership.externalAppearance(asset);
+   const title='Abrir ficha de '+[appearance.hint||values.label,values.number,values.serial,values.mark].filter(Boolean).join(' · ');
    const link='<button type="button" class="assetQueryLink" aria-controls="assetQueryDetail" aria-label="'+esc(title)+'">'+highlight(values.label||'Sin clase')+'</button>';
    const retired=window.SKAssetHistory.isRetiredState(values.state);
-   const detail=[external?'EXTERNO · TRANSITORIO':'',query.extra(asset,Object.values(values).join(' '))].filter(Boolean).join(' · ');
+   const detail=[appearance.note,query.extra(asset,Object.values(values).join(' '))].filter(Boolean).join(' · ');
    const cells=shownColumns.map(col=>{
     let value=highlight(clean(values[col.key])||'—');
     if(col.key==='label')value=link;
@@ -431,7 +432,8 @@
      :retired?'Sin enlace':'—';
     return '<td class="assetListField"><span class="assetListCaption">'+col.title+'</span><span class="assetListValue">'+value+'</span>'+(col.key==='label'&&detail?'<small>'+highlight(detail)+'</small>':'')+'</td>';
    });
-   return '<tr class="assetListFields assetRow'+(external?' assetRowExternal':'')+(retired?' assetRowRetired':'')+'" data-query-asset-id="'+esc(asset.id)+'">'+cells.join('')+'</tr>';
+   const hint=appearance.hint?' title="'+appearance.hint+'"':'';
+   return '<tr class="assetListFields assetRow'+appearance.classes+(retired?' assetRowRetired':'')+'"'+hint+' data-query-asset-id="'+esc(asset.id)+'">'+cells.join('')+'</tr>';
   }).join('');
   find('assetQueryCount').textContent=visible.length===1?'1 activo encontrado':visible.length+' activos encontrados';
   find('assetQueryAutoWidth').disabled=find('assetQueryExcel').disabled=find('assetQueryPdf').disabled=!visible.length;

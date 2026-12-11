@@ -1,9 +1,15 @@
-// Orden visual de Activos fijos: los equipos de minas distintas de Sandra K son transitorios y aparecen al final.
-// La CLASE se conserva: una Columna externa sigue siendo Columna, pero queda resaltada como equipo externo/transitorio.
+// Los activos de otras minas se muestran al final del listado de su consulta.
 (()=>{
 const clean=v=>(v??'').toString().trim();
 const norm=v=>clean(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 const isSK=a=>window.SKAssetRules.ownerMine(a)==='sandra k';
+function externalAppearance(asset){
+ if(isSK(asset))return {classes:'',note:'',hint:''};
+ if(window.SKAssetRules.isYtClass(asset.clase)){
+  return {classes:' assetRowExternal assetRowExternalYt',note:'',hint:'YT externa'};
+ }
+ return {classes:' assetRowExternal',note:'EXTERNO · TRANSITORIO',hint:''};
+}
 const group=a=>window.SKAssetRules.isYtClass(a.clase)?'YT':clean(a.clase);
 const num=a=>window.SKAssetFields.numero(a)||clean(a.orden);
 const baseLabel=a=>window.SKAssetRules?.isColumn(a)?window.SKAssetRules.columnLabel(a):window.SKAssetListLabel?window.SKAssetListLabel(a):[a?.clase,num(a),window.SKAssetFields?.marca?.(a)||a?.marcaActual||a?.marcaInterna,window.SKAssetRules?.searchSerial(a?.serial),a?.modelo&&`Mod. ${a.modelo}`].filter(Boolean).join(' - ');
@@ -17,11 +23,16 @@ const label=a=>{
 const compare=(a,b)=>{const pa=isSK(a)?0:1,pb=isSK(b)?0:1;if(pa!==pb)return pa-pb;const cls=group(a).localeCompare(group(b),'es',{numeric:true,sensitivity:'base'});if(cls)return cls;const na=num(a),nb=num(b);if(!!na!==!!nb)return na?-1:1;return na.localeCompare(nb,'es',{numeric:true,sensitivity:'base'})||label(a).localeCompare(label(b),'es',{numeric:true,sensitivity:'base'})};
 const arrivalDate=asset=>window.SKDateCalendar?.displayDate(asset.fechaIngreso)||'Sin registro';
 function matchingEntries(rows,query){
- const entries=query.rows(rows.filter(a=>!a.deleted),a=>[
-  label(a),
-  'Mina propietaria: '+(a.mina||'Sin registrar')+' · Ubicación: '+(a.ubicacion||'Sin ubicación')+' · '+(a.estado||'Sin estado')+(isSK(a)?'':' · TRANSITORIO')+' · Fecha de ingreso: '+arrivalDate(a),
-  isSK(a)?'':'EXTERNO'
- ]);
+ const entries=query.rows(rows.filter(a=>!a.deleted),asset=>{
+  const external=!isSK(asset);
+  const note=[
+   'Mina propietaria: '+(asset.mina||asset.minaOrigen||'Sin registrar'),
+   'Ubicación: '+(asset.ubicacion||'Sin ubicación'),asset.estado||'Sin estado'
+  ];
+  if(external&&!window.SKAssetRules.isYtClass(asset.clase))note.push('TRANSITORIO');
+  note.push('Fecha de ingreso: '+arrivalDate(asset));
+  return [label(asset),note.join(' · '),external?'EXTERNO':'',external?'externa externos externas transitorio':''];
+ });
  return entries.sort((a,b)=>compare(a.asset,b.asset));
 }
 function results(rows,value){
@@ -108,9 +119,9 @@ function pickerValues(asset){
  return {label:asset.clase,model,manufacturer:asset.fabricante||asset.marcaComercial,mark,markNumber:markNumber||'',
   number:classNumber,serial,mine:asset.mina,location:asset.ubicacion,state:asset.estado,arrival:arrivalDate(asset)};
 }
-function listFields(asset,external,query){
+function listFields(asset,ownershipNote,query){
  const values=pickerValues(asset),column=window.SKAssetRules?.isColumn(asset);
- const detail=[external?'EXTERNO · TRANSITORIO':'',column&&asset.minaOrigen?'Origen: '+asset.minaOrigen:'',
+ const detail=[ownershipNote,column&&asset.minaOrigen?'Origen: '+asset.minaOrigen:'',
   query.extra(asset,Object.values(values).join(' '))].filter(Boolean).join(' · ');
  const cells=Object.entries(pickerColumns).map(([key,title])=>{
   const value=values[key];
@@ -124,8 +135,9 @@ function renderPickerRows(box,status,rows,value,selectedClass){
  const hits=matchingEntries(filter?rows.filter(asset=>norm(group(asset))===filter):rows,query);
  const heading=hits.length?'<div class="assetListHeader" aria-hidden="true">'+Object.values(pickerColumns).map(name=>'<span>'+name+'</span>').join('')+'</div>':'';
  box.innerHTML=heading+hits.map(({asset})=>{
-  const external=!isSK(asset),retired=window.SKAssetHistory?.isRetiredState(asset.estado);
-  return `<button type="button" class="assetRow${external?' assetRowExternal':''}${retired?' assetRowRetired':''}" data-id="${window.SKAssetSearch.escape(asset.id)}">${listFields(asset,external,query)}</button>`;
+  const appearance=externalAppearance(asset),retired=window.SKAssetHistory?.isRetiredState(asset.estado);
+  const hint=appearance.hint?` title="${appearance.hint}"`:'';
+  return `<button type="button" class="assetRow${appearance.classes}${retired?' assetRowRetired':''}"${hint} data-id="${window.SKAssetSearch.escape(asset.id)}">${listFields(asset,appearance.note,query)}</button>`;
  }).join('');
  if(status)status.textContent=hits.length===0?'No hay activos que coincidan.':hits.length===1?'1 activo encontrado.':hits.length+' activos encontrados.';
 }
@@ -188,5 +200,5 @@ function setupPicker(){
 async function rerender(){if(typeof all!=='function')return;render(await all('assets'))}
 window.addEventListener('load',setupPicker);
 window.addEventListener('skweb-assets-normalized',rerender);
-window.SKAssetOwnership={isSK,compare,search,results,label,render,rerender,revealRow,revealNumberChange,showPicker,showEditor,bindClassFilter,fillPickerClasses,renderPickerRows,pickerColumns,pickerValues};
+window.SKAssetOwnership={isSK,externalAppearance,compare,search,results,label,render,rerender,revealRow,revealNumberChange,showPicker,showEditor,bindClassFilter,fillPickerClasses,renderPickerRows,pickerColumns,pickerValues};
 })();

@@ -481,6 +481,9 @@ body:has(.adminHomeMenuOverlay) > #adminBack{display:none}
 .assetPickerRows .assetRowRetired {background:#f2f4f6}
 .assetPickerRows .assetRowExternal {box-shadow:inset 3px 0 #b7791f}
 .assetPickerRows .assetRow:is(:hover,:focus-visible),:is(#assetListClasses,#novClassOptions,#assetQueryClasses) button:is(:hover,:focus-visible) {background:#e5f0f7}
+.assetPickerRows .assetRowExternalYt {box-shadow:inset 5px 0 #b7791f}
+.assetPickerRows .assetRowExternalYt:not(.assetRowRetired) {background-color:#fff8e8}
+.assetPickerRows .assetRowExternalYt:not(.assetRowRetired):is(:hover,:focus-visible) {background-color:#fff1cf}
 .assetPickerRows .assetRow:focus-visible {outline:2px solid #397696;outline-offset:-2px}
 .assetPickerRows .assetListFields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.25rem .65rem}
 .assetListField {display:block;min-width:0}
