@@ -31,6 +31,14 @@ for(const [dir,name,user,password] of apps)test(name+' conserva sus credenciales
   const precached=new Set(resources.map(entry=>new URL(entry,scope).href));
   const style=new URL(html.match(/href="([^"]*login\.css\?v=[^"]+)"/)[1],scope);
   const mark=new URL(card.match(/<img [^>]*src="([^"]+)"/)[1],scope);
+  const icon=fs.readFileSync(mark.pathname.slice(root.pathname.length));
+  if(mark.pathname.endsWith('.svg')){
+    assert.match(icon.toString(),/<svg [^>]*viewBox=/);
+    assert.doesNotMatch(icon.toString(),/<image\b/i,'El logo debe ser vectorial');
+  }else{
+    assert.equal(icon.toString('ascii',1,4),'PNG');
+    assert.ok(icon.readUInt32BE(16)>=512&&icon.readUInt32BE(20)>=512,'El logo de ingreso debe medir al menos 512 × 512');
+  }
   const logos=[...read('login.css').matchAll(/url\("([^"]+)"\)/g)].map(m=>new URL(m[1],style));
   assert.match(card,/class="skLoginHero/);
   assert.ok(logos.some(url=>url.pathname.endsWith('/branding/armadillo-inicio.webp')));
