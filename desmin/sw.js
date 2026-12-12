@@ -1,11 +1,11 @@
-const CACHE='sk-desmin-shell-obras-20261211';
+const CACHE='sk-desmin-shell-20261212-114858';
 const files=[
  "./",
  "./index.html",
- "./icon-512.png?v=20261211-101003",
- "manifest.webmanifest?v=20261211-105823",
- "logo-desmin.webp",
- "icon-192.png?v=20261211-101003",
+ "./icon-512.png?v=20261212-114858",
+ "manifest.webmanifest?v=20261212-114858",
+ "logo-desmin.webp?v=20261212-114858",
+ "icon-192.png?v=20261212-114858",
  "../styles.css?v=desmin-20261211-094057",
  "../app-update-icon.css?v=desmin-20261211-094057",
  "../inventory-reference.css?v=desmin-20261211-094057",

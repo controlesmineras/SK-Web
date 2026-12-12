@@ -13,7 +13,7 @@ function mount(){
  else (home.querySelector('.adminAccessRow')||home).append(button);
  const desmin=document.createElement('button');
  desmin.type='button';desmin.id='desminUsersBtn';desmin.className='homeAccessBtn';
- desmin.innerHTML='<span class="adminAccessLock" aria-hidden="true">🔐</span><span>USUARIOS DE DESMIN</span><img class="adminAccessLogo" src="desmin/icon-192.png?v=20261211-101003" width="34" height="34" alt="">';
+ desmin.innerHTML='<span class="adminAccessLock" aria-hidden="true">🔐</span><span>USUARIOS DE DESMIN</span><img class="adminAccessLogo" src="desmin/icon-192.png?v=20261212-114858" width="34" height="34" alt="">';
  button.after(desmin);
  const obras=document.createElement('button');
  obras.type='button';obras.id='obrasUsersBtn';obras.className='homeAccessBtn';
