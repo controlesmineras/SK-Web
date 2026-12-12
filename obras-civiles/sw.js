@@ -1,10 +1,12 @@
-const CACHE='sk-obras-shell-20261212-101602';
+const CACHE='sk-obras-shell-20261212-120429';
 const files=[
+ "../login.css?v=20261212-120429",
+ "../branding/logo-sk.webp",
+ "../desmin/logo-desmin.webp?v=20261212-114858",
  "./",
  "./index.html",
  "./icon-512.png?v=20261212-101602",
  "manifest.webmanifest?v=20261212-101602",
- "logo-obras.svg?v=20261212-101602",
  "icon-192.png?v=20261212-101602",
  "../styles.css?v=obras-20261211",
  "../app-update-icon.css?v=obras-20261211",
