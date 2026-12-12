@@ -1,11 +1,12 @@
-const CACHE='sk-obras-shell-20261212-124347';
+const CACHE='sk-obras-shell-20261212-125457';
 const files=[
- "../login.css?v=20261212-124347",
+ "../login.css?v=20261212-125457",
  "../branding/logo-sk.webp","../branding/armadillo-inicio.webp",
  "../desmin/logo-desmin.webp?v=20261212-114858",
  "./",
  "./index.html",
  "./icon-512.png?v=20261212-101602",
+ "./icon.svg?v=20261212-101602",
  "manifest.webmanifest?v=20261212-101602",
  "icon-192.png?v=20261212-101602",
  "../styles.css?v=obras-20261211",
@@ -13,7 +14,7 @@ const files=[
  "../inventory-reference.css?v=obras-20261211",
  "../date-calendar.css?v=obras-20261211",
  "../produccion/warehouse.css?v=obras-20261211",
- "../desmin/app.css?v=20261212-124347",
+ "../desmin/app.css?v=20261212-125457",
  "../sync-config.js",
  "../app-entry.js?v=obras-20261211",
  "../record-text-limits.js?v=obras-20261211",
@@ -26,7 +27,7 @@ const files=[
  "../plaza/spare-picker.js?v=obras-20261211",
  "../date-calendar.js?v=obras-20261211",
  "../consumption-query-v2.js?v=obras-20261211",
- "../desmin/app.js?v=20261212-124347",
+ "../desmin/app.js?v=20261212-125457",
  "../produccion/warehouse-store.js?v=obras-20261211",
  "../produccion/warehouse.js?v=obras-20261211",
  "../produccion/install-ui.js?v=obras-20261211"
