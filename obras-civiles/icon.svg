@@ -1,18 +1,29 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192">
   <title>Palustre de Obras Civiles</title>
   <defs>
-    <linearGradient id="fondo" x2="100%" y2="100%" gradientUnits="objectBoundingBox"><stop stop-color="#173d59"/><stop offset="1" stop-color="#081a2a"/></linearGradient>
-    <linearGradient id="acero" x2="100%" y2="100%"><stop stop-color="#f9fcff"/><stop offset=".44" stop-color="#b9c5ce"/><stop offset=".67" stop-color="#e7eef3"/><stop offset="1" stop-color="#8195a5"/></linearGradient>
-    <linearGradient id="oro" x2="100%" y2="100%"><stop stop-color="#ffe56c"/><stop offset=".58" stop-color="#f7c536"/><stop offset="1" stop-color="#c59016"/></linearGradient>
+    <linearGradient id="fondo" x2="100%" y2="100%"><stop stop-color="#173d59"/><stop offset="1" stop-color="#081a2a"/></linearGradient>
+    <linearGradient id="hoja" x1="70" y1="88" x2="96" y2="139" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#fbfdff"/><stop offset=".46" stop-color="#d3dfe7"/><stop offset="1" stop-color="#94a9ba"/>
+    </linearGradient>
+    <linearGradient id="mango" x1="0" y1="0" x2="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#ffe57f"/><stop offset=".48" stop-color="#f7c536"/><stop offset="1" stop-color="#ce901b"/>
+    </linearGradient>
   </defs>
   <rect width="192" height="192" rx="32" fill="url(#fondo)"/>
   <rect x="7" y="7" width="178" height="178" rx="26" fill="none" stroke="#375671" stroke-width="2"/>
-  <path d="M29 152 67 63q3-7 10-1l57 54q6 6-2 10l-94 37q-13 5-9-11Z" fill="#071624" transform="translate(2 4)"/>
-  <path d="M29 152 67 63q3-7 10-1l57 54q6 6-2 10l-94 37q-13 5-9-11Z" fill="url(#acero)" stroke="#e3ebf0" stroke-width="2"/>
-  <path d="m34 155 39-88 54 51" fill="none" stroke="#708695" stroke-width="2" opacity=".7"/>
-  <path d="m81 112 15-17 2-20 14-15" fill="none" stroke="#2c4354" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="m81 109 15-16 2-20 14-15" fill="none" stroke="url(#acero)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="m109 59 28-29q7-7 15 1l8 8q7 7 0 14l-31 25q-6 5-12-1l-8-8q-5-5 0-10Z" fill="url(#oro)" stroke="#ffe478" stroke-width="2"/>
-  <path d="m119 57 24-23m-17 29 24-23" stroke="#ad7914" opacity=".7" stroke-width="2" stroke-linecap="round"/>
-  <path d="M124 153h36" stroke="#ffcc42" stroke-width="4" stroke-linecap="round"/>
+
+  <!-- Hoja en perspectiva, con el canto visible en el lado cercano. -->
+  <path d="M25 148 Q44 123 72 91 Q78 84 82 81 Q85 79 90 81 L128 101 Q134 105 131 110 Q128 118 114 124 Q81 139 29 151 Q25 152 25 148Z" fill="#70899b" stroke="#0c2131" stroke-width="2.5" stroke-linejoin="round"/>
+  <path d="M25 147 Q46 119 72 89 Q79 81 83 79 Q86 78 90 80 L128 100 Q134 103 130 108 Q126 114 112 120 Q78 135 28 148 Q25 149 25 147Z" fill="url(#hoja)" stroke="#edf4f8" stroke-width="1.8" stroke-linejoin="round"/>
+
+  <!-- La espiga se estrecha sobre la hoja y sube hasta la virola. -->
+  <path d="M87 108 L95 96 V81 Q95 78 98 76 L113 66 L119 72 L104 82 V98 Q104 101 101 103 L89 109Z" fill="#526f82" stroke="#233e50" stroke-width="1.6" stroke-linejoin="round"/>
+  <path d="M87 108 L97 96 V82 Q97 80 99 78 L113 69 L115 71 L101 81 V97Z" fill="#c3d2dd"/>
+
+  <!-- Empuñadura de perfil con una virola de acero en su extremo. -->
+  <g transform="translate(109 74) rotate(-33)">
+    <path d="M6 -8 Q12 -9 18 -12 Q24 -15 38 -14 L57 -12 Q65 -11 66 -4 L66 4 Q65 11 57 12 L39 14 Q25 15 18 12 Q12 9 6 8Z" fill="url(#mango)" stroke="#0d2333" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M19 -8 Q27 -12 39 -10 L55 -9" fill="none" stroke="#ffeb94" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M0 -7 Q0 -8 2 -8 H9 V8 H2 Q0 8 0 7Z" fill="#b9cbd6" stroke="#223d50" stroke-width="2" stroke-linejoin="round"/>
+  </g>
 </svg>
