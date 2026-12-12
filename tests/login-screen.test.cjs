@@ -16,12 +16,15 @@ for(const [dir,name,user,password] of apps)test(name+' conserva sus credenciales
   const scope=new URL(dir,root).href;
   const html=read(dir+'index.html');
   const card=dir?html.match(/<section [^>]*skLoginCard[^>]*>([\s\S]*?)<\/section>/)[1]:read('admin-auth.js');
-  assert.ok(card.includes('<h1>'+name+'</h1>'));
+  const title='<h1>'+name+'</h1>';
+  assert.ok(card.includes(title)&&card.indexOf(title)<card.indexOf('<img '),'El nombre debe estar encima del logo');
   assert.doesNotMatch(card,/Bodega · SK 3\.7/);
   assert.ok(card.includes('name="'+user+'"'));
   assert.ok(card.includes('name="'+password+'"'));
   assert.match(card,/autocomplete="current-password"/);
-  if(['desmin/','obras-civiles/'].includes(dir))assert.match(card,/id="adminLogin"/);
+  assert.doesNotMatch(card,/id="adminLogin"|<button[^>]*>ADMIN<\/button>/);
+  const username=card.match(/<input [^>]*autocomplete="username"[^>]*>/)[0];
+  assert.doesNotMatch(username,/\b(?:readonly|disabled)\b|type="number"|inputmode="numeric"/i);
   const worker=read(dir+'sw.js');
   const resources=vm.runInNewContext(worker+';typeof files!=="undefined"?files:typeof CORE!=="undefined"?CORE:shell',
     {URL,self:{registration:{scope},addEventListener(){}}});

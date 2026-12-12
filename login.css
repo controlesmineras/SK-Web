@@ -98,7 +98,7 @@ body>main:has(>.skLoginCard:not([hidden])){
   display:block;
   width:90px;
   height:90px;
-  margin:0 auto 14px;
+  margin:14px auto 0;
   border-radius:20%;
   object-fit:contain;
 }
@@ -117,18 +117,6 @@ body>main:has(>.skLoginCard:not([hidden])){
   line-height:1.35;
   color:#627382;
 }
-.skLoginCard>#adminLogin{
-  display:block;
-  margin:12px auto 18px;
-  min-height:42px;
-  padding:8px 20px;
-  color:#14394f;
-  font:700 .875rem system-ui,sans-serif;
-  border:1px solid transparent;
-  border-radius:9px;
-  background:#e6eef4;
-}
-.skLoginCard>#adminLogin[aria-pressed="true"]{background:#173d59;color:white}
 :is(.skLoginCard,#adminAuthGate .adminAuthCard) form:not([hidden]){
   display:grid;
   grid-template-columns:minmax(0,1fr);

@@ -22,12 +22,10 @@ body>main{max-width:1080px;padding:0;margin:clamp(10px,2vw,22px) auto;background
 #access h1{margin:0 0 10px}
 #access h1 img{display:block;width:min(100%,280px);height:auto;margin:auto;border-radius:12px}
 .subtitle{margin:0 0 18px;color:#556d7d}
-#adminLogin,#installProduction{background:#e5eef4;color:#173d59;padding:8px 18px;font-size:.88rem}
-#adminLogin[aria-pressed=true]{background:#173d59;color:#fff}
+#installProduction{background:#e5eef4;color:#173d59;padding:8px 18px;font-size:.88rem}
 #login{display:grid;gap:16px;padding:0;margin:14px 0 0;border:0;text-align:left;background:transparent}
 #login label{display:grid;gap:6px;font-weight:600}
 #login input,#warehouseForm input:not(.skCalendarEditor),#warehouseForm select,textarea,#warehouseSearch,#warehouseReturnSearch,#warehouseLoanFilter{border:1px solid #aabfcd;border-radius:8px;min-height:46px;padding:10px 12px;background:#fff;color:#16394e;font-weight:400}
-#login input:read-only{background:#f0f4f6}
 #enter{background:#1b586c;font-weight:700;min-height:49px}
 #accessStatus{color:#814018;margin:14px 0 0;font-size:.9rem}
 #accessStatus:empty,#warehouseStatus:empty,#warehousePending:empty,#status:empty{display:none}

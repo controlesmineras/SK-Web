@@ -84,8 +84,7 @@ function closeSession(forced,message=''){
  byId('workspace').hidden=byId('productionHeader').hidden=byId('productionSync').hidden=true;
  byId('access').hidden=false;
  byId('operatorName').textContent=byId('operatorRole').textContent='';
- login.reset();login.elements.document.readOnly=false;
- byId('adminLogin').setAttribute('aria-pressed','false');
+ login.reset();
  status('');feedback.textContent=message;
 }
 async function openWorkspace(){
@@ -100,12 +99,6 @@ async function openWorkspace(){
  byId('workspace').hidden=byId('productionHeader').hidden=byId('productionSync').hidden=false;
  byId('access').hidden=true;login.reset();
 }
-byId('adminLogin').onclick=()=>{
- const field=login.elements.document,on=!field.readOnly;
- field.value=on?'admin':'';field.readOnly=on;
- byId('adminLogin').setAttribute('aria-pressed',String(on));
- (on?login.elements.password:field).focus();
-};
 login.onsubmit=async event=>{
  event.preventDefault();
  if(byId('enter').disabled)return;

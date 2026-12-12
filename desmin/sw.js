@@ -1,6 +1,6 @@
-const CACHE='sk-desmin-shell-20261212-121906';
+const CACHE='sk-desmin-shell-20261212-122418';
 const files=[
- "../login.css?v=20261212-121906",
+ "../login.css?v=20261212-122418",
  "../branding/logo-sk.webp",
  "./",
  "./index.html",
@@ -13,7 +13,7 @@ const files=[
  "../inventory-reference.css?v=desmin-20261211-094057",
  "../date-calendar.css?v=desmin-20261211-094057",
  "../produccion/warehouse.css?v=desmin-20261211-094057",
- "app.css?v=desmin-20261211-101003",
+ "app.css?v=20261212-122418",
  "../sync-config.js",
  "../app-entry.js?v=obras-20261211",
  "../record-text-limits.js?v=desmin-20261211-094057",
@@ -26,7 +26,7 @@ const files=[
  "../plaza/spare-picker.js?v=desmin-20261211-094057",
  "../date-calendar.js?v=desmin-20261211-094057",
  "../consumption-query-v2.js?v=desmin-20261211-094057",
- "app.js?v=obras-20261211",
+ "app.js?v=20261212-122418",
  "../produccion/warehouse-store.js?v=obras-20261211",
  "../produccion/warehouse.js?v=obras-20261211",
  "../produccion/install-ui.js?v=obras-20261211"
