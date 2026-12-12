@@ -284,14 +284,58 @@ body:has(>main>.skLoginCard:not([hidden])) :is(#installProduction,#installAppBtn
 
 /* Maqueta de acero: variante exclusiva del acceso de SK Web Admin. */
 #adminAuthGate:not([hidden]){
+  --admin-card-width:clamp(400px,68dvh,736px);
+  --brand-gap:clamp(12px,2.4vw,36px);
+  display:grid;
+  grid-template-columns:minmax(0,1fr) min(var(--admin-card-width),55%) minmax(0,1fr);
+  grid-template-areas:"sk acceso desmin";
+  gap:var(--brand-gap);
+  place-items:center;
+  align-content:safe center;
   padding:var(--login-space);
   background:
     radial-gradient(ellipse 84% 92% at 7% -9%,#12374d 0%,#0d3046 26%,#072336 58%,transparent 87%),
     linear-gradient(157deg,#072335,#021a2b 59%,#001525);
 }
+#adminAuthGate :is(.adminBrandSK,.adminBrandDesmin){
+  display:block;
+  box-sizing:border-box;
+  width:min(100%,420px);
+  height:auto;
+  opacity:.68;
+  pointer-events:none;
+}
+#adminAuthGate .adminBrandSK{
+  grid-area:sk;
+  padding:clamp(6px,1vw,16px);
+  border-radius:5px;
+  background:linear-gradient(150deg,#f7f5f3,#d9dfe3);
+}
+#adminAuthGate .adminBrandDesmin{
+  grid-area:desmin;
+  aspect-ratio:1.42;
+  object-fit:cover;
+  object-position:62% center;
+  mask-image:linear-gradient(to right,transparent,#000 10%,#000 90%,transparent),
+             linear-gradient(to bottom,transparent,#000 9%,#000 86%,transparent);
+  mask-composite:intersect;
+}
+@media(prefers-reduced-motion:no-preference){
+  #adminAuthGate :is(.adminBrandSK,.adminBrandDesmin){animation:skLoginMarks 1.5s ease-out}
+}
+@media(max-width:850px){
+  #adminAuthGate:not([hidden]){
+    grid-template-columns:repeat(2,minmax(0,calc((var(--admin-card-width) - var(--brand-gap)) / 2)));
+    grid-template-areas:"sk desmin" "acceso acceso";
+    row-gap:12px;
+  }
+  #adminAuthGate .adminBrandSK{max-width:190px}
+  #adminAuthGate .adminBrandDesmin{max-width:152px}
+}
 #adminAuthGate .adminAuthCard{
   container-type:inline-size;
-  width:min(100%,clamp(400px,68dvh,736px));
+  grid-area:acceso;
+  width:100%;
   max-width:736px;
   --card-padding:0px;
   border:1px solid #a6a9ad;

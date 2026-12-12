@@ -43,6 +43,11 @@ for(const [dir,name,user,password] of apps)test(name+' conserva sus credenciales
   assert.match(card,/class="skLoginHero/);
   assert.ok(logos.some(url=>url.pathname.endsWith('/branding/armadillo-inicio.webp')));
   assert.equal(new Set(logos.map(url=>url.href)).size,3);
+  if(!dir){
+    const brands=[...card.matchAll(/<img class="adminBrand\w+" src="([^"]+)"[^>]+alt="([^"]+)"/g)];
+    assert.deepEqual(brands.map(match=>match[2]),['Asociación Minera SK 3.7','DESMIN']);
+    for(const [,src] of brands)assert.ok(precached.has(new URL(src,scope).href),src);
+  }
   for(const url of [style,mark,...logos]){
     assert.ok(precached.has(url.href),url.href);
     assert.ok(fs.existsSync(url.pathname.slice(root.pathname.length)),url.pathname);
