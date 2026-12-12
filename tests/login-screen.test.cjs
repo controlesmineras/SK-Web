@@ -1,0 +1,37 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const root=new URL('https://example.test/SK-Web/');
+const read=path=>fs.readFileSync(path,'utf8');
+const apps=[
+  ['','SK ADMIN','username','password'],
+  ['plaza/','PLAZA BLENDING','document','pin'],
+  ['produccion/','PRODUCCIÓN','document','password'],
+  ['desmin/','DESMIN','document','password'],
+  ['obras-civiles/','OBRAS CIVILES','document','password'],
+  ['frentes/','LABOR','identity','password']
+];
+for(const [dir,name,user,password] of apps)test(name+' conserva sus credenciales y puede cargar los logos sin red',()=>{
+  const scope=new URL(dir,root).href;
+  const html=read(dir+'index.html');
+  const card=dir?html.match(/<section [^>]*skLoginCard[^>]*>([\s\S]*?)<\/section>/)[1]:read('admin-auth.js');
+  assert.ok(card.includes('<h1>'+name+'</h1>'));
+  assert.doesNotMatch(card,/Bodega · SK 3\.7/);
+  assert.ok(card.includes('name="'+user+'"'));
+  assert.ok(card.includes('name="'+password+'"'));
+  assert.match(card,/autocomplete="current-password"/);
+  if(['desmin/','obras-civiles/'].includes(dir))assert.match(card,/id="adminLogin"/);
+  const worker=read(dir+'sw.js');
+  const resources=vm.runInNewContext(worker+';typeof files!=="undefined"?files:typeof CORE!=="undefined"?CORE:shell',
+    {URL,self:{registration:{scope},addEventListener(){}}});
+  const precached=new Set(resources.map(entry=>new URL(entry,scope).href));
+  const style=new URL(html.match(/href="([^"]*login\.css\?v=[^"]+)"/)[1],scope);
+  const mark=new URL(card.match(/<img [^>]*src="([^"]+)"/)[1],scope);
+  const logos=[...read('login.css').matchAll(/url\("([^"]+)"\)/g)].map(m=>new URL(m[1],style));
+  assert.equal(new Set(logos.map(url=>url.href)).size,2);
+  for(const url of [style,mark,...logos]){
+    assert.ok(precached.has(url.href),url.href);
+    assert.ok(fs.existsSync(url.pathname.slice(root.pathname.length)),url.pathname);
+  }
+});

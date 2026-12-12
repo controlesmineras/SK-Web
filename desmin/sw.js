@@ -1,5 +1,7 @@
-const CACHE='sk-desmin-shell-20261212-114858';
+const CACHE='sk-desmin-shell-20261212-120429';
 const files=[
+ "../login.css?v=20261212-120429",
+ "../branding/logo-sk.webp",
  "./",
  "./index.html",
  "./icon-512.png?v=20261212-114858",
