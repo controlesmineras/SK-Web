@@ -281,3 +281,34 @@ body:has(>main>.skLoginCard:not([hidden])) :is(#installProduction,#installAppBtn
   :is(.skLoginCard,#adminAuthGate .adminAuthCard) form:not([hidden]){gap:14px}
   :is(.skLoginCard,#adminAuthGate .adminAuthCard)>:is(.skLoginIntro,#adminAuthIntro){margin:12px 0 19px}
 }
+
+/* Placa de SK Web Admin. El fondo, las marcas y las demás apps siguen compartidos. */
+#adminAuthGate .adminAuthCard{
+  background:#fbfaf7;
+  border-color:#a8b5bf;
+  box-shadow:0 20px 50px #05152655,0 3px 10px #09213830;
+}
+#adminAuthGate .skLoginHero{
+  padding:clamp(18px,5cqw,25px) 0 clamp(16px,4.5cqw,23px);
+}
+#adminAuthGate .skLoginHero::before{
+  inset:0;
+  border-bottom:2px solid #ba882b;
+  background:
+    repeating-linear-gradient(0deg,#ffffff22 0 1px,#29445313 1px 2px,transparent 2px 4px,#fff3 4px 5px,transparent 5px 7px),
+    linear-gradient(166deg,#f7f9fa 0%,#e2e8eb 19%,#cbd4da 44%,#e6eaed 61%,#a1aeb9 100%);
+  box-shadow:inset 0 1px 1px #fffffff0,inset 1px 0 0 #fff9,inset -1px 0 0 #6a7e8c40;
+}
+#adminAuthGate .skLoginHero::after{content:none}
+#adminAuthGate .skLoginHero h1{
+  font-size:clamp(20px,7.4cqw,34px);
+  color:#102b3e;
+  text-shadow:0 1px 0 #fff9;
+}
+#adminAuthGate .skLoginHero .adminAuthMark{
+  margin-top:clamp(13px,4cqw,18px);
+  box-shadow:0 0 0 1px #7b909f,0 7px 12px #0b273c47;
+}
+@media(forced-colors:active){
+  #adminAuthGate .skLoginHero::before{border-bottom-color:CanvasText;box-shadow:none}
+}
