@@ -17,7 +17,7 @@ function mount(){
  button.after(desmin);
  const obras=document.createElement('button');
  obras.type='button';obras.id='obrasUsersBtn';obras.className='homeAccessBtn';
- obras.innerHTML='<span class="adminAccessLock" aria-hidden="true">🔐</span><span>USUARIOS DE OBRAS CIVILES</span><img class="adminAccessLogo" src="obras-civiles/icon-192.png?v=obras-20261211" width="34" height="34" alt="">';
+ obras.innerHTML='<span class="adminAccessLock" aria-hidden="true">🔐</span><span>USUARIOS DE OBRAS CIVILES</span><img class="adminAccessLogo" src="obras-civiles/icon-192.png?v=20261212-101602" width="34" height="34" alt="">';
  desmin.after(obras);
 }
 
