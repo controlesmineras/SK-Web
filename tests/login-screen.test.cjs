@@ -5,7 +5,7 @@ const vm=require('node:vm');
 const root=new URL('https://example.test/SK-Web/');
 const read=path=>fs.readFileSync(path,'utf8');
 const apps=[
-  ['','SK ADMIN','username','password'],
+  ['','SK WEB ADMIN','username','password'],
   ['plaza/','PLAZA BLENDING','document','pin'],
   ['produccion/','PRODUCCIÓN','document','password'],
   ['desmin/','DESMIN','document','password'],
