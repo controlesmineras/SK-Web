@@ -39,7 +39,8 @@ body>main:has(>.skLoginCard:not([hidden])){
   max-width:450px;
   flex:none;
   margin:0 auto;
-  padding:28px;
+  --card-padding:28px;
+  padding:var(--card-padding);
   border:1px solid #b9c8d5;
   border-radius:17px;
   background:white;
@@ -94,25 +95,65 @@ body>main:has(>.skLoginCard:not([hidden])){
   @keyframes skLoginEntry{from{transform:translateY(4px)}to{transform:none}}
 }
 
-:is(.skLoginCard,#adminAuthGate .adminAuthCard) :is(.skLoginLogo,.adminAuthMark){
-  display:block;
-  width:90px;
-  height:90px;
-  margin:14px auto 0;
-  border-radius:20%;
-  object-fit:contain;
+/* La línea pasa por el centro del ícono. La mascota se apoya en ella. */
+.skLoginHero{
+  container-type:inline-size;
+  position:relative;
+  isolation:isolate;
+  --icon-size:clamp(108px,32cqw,144px);
+  margin:calc(-1 * var(--card-padding)) calc(-1 * var(--card-padding)) 0;
+  padding:var(--card-padding) 0 0;
 }
-:is(.skLoginCard,#adminAuthGate .adminAuthCard)>h1{
-  font-size:1.5rem;
-  line-height:1.25;
-  letter-spacing:normal;
-  font-weight:700;
+.skLoginHero::before{
+  content:"";
+  position:absolute;
+  z-index:-1;
+  inset:0 0 calc(var(--icon-size) / 2);
+  border-radius:16px 16px 0 0;
+  border-bottom:3px solid #ffc31a;
+  background:
+    repeating-radial-gradient(ellipse 128px 78px at -17% 0%,transparent 0 8px,#89cdec22 8.5px 9px,transparent 9.5px 11px) left top/28% 100% no-repeat,
+    repeating-radial-gradient(ellipse 97px 100px at 122% 137%,transparent 0 9px,#89cdec22 9.5px 10px,transparent 10.5px 12px) right top/28% 100% no-repeat,
+    radial-gradient(ellipse at 50% 105%,#205477,#11354d 56%,#0a253a);
+}
+.skLoginHero::after{
+  content:"";
+  position:absolute;
+  bottom:calc(var(--icon-size) / 2 + 1.5px);
+  right:calc(25% - var(--icon-size) * .605);
+  width:calc(var(--icon-size) * .71);
+  aspect-ratio:1;
+  transform:translateY(11%);
+  background:url("./branding/armadillo-inicio.webp") center/contain no-repeat;
+  pointer-events:none;
+}
+.skLoginCard .skLoginHero h1, #adminAuthGate .skLoginHero h1{
+  font:800 clamp(22px,8cqw,36px)/1.2 system-ui,-apple-system,"Segoe UI",sans-serif;
+  letter-spacing:.025em;
   text-align:center;
-  color:#102f45;
   margin:0;
+  padding:0 8px;
+  color:#fff;
+}
+.skLoginCard .skLoginHero.longTitle h1{font-size:7.25cqw;letter-spacing:.01em}
+.skLoginCard .skLoginHero.fullTitle h1{font-size:6.1cqw;letter-spacing:normal}
+.skLoginCard .skLoginHero .skLoginLogo, #adminAuthGate .skLoginHero .adminAuthMark{
+  display:block;
+  width:var(--icon-size);
+  height:var(--icon-size);
+  border-radius:22%;
+  object-fit:contain;
+  padding:0;
+  border:0;
+  margin:clamp(18px,5cqw,22px) auto 0;
+  background:#0b273c;
+  box-shadow:0 0 0 4px #fff,0 7px 16px #00193235;
+}
+@media(max-height:700px){
+  .skLoginHero{--icon-size:clamp(100px,28cqw,120px)}
 }
 :is(.skLoginCard,#adminAuthGate .adminAuthCard)>:is(.skLoginIntro,#adminAuthIntro){
-  margin:8px 0 26px;
+  margin:14px 0 22px;
   font-size:1rem;
   line-height:1.35;
   color:#627382;
@@ -236,7 +277,7 @@ body:has(>main>.skLoginCard:not([hidden])) :is(#installProduction,#installAppBtn
   :is(.skLoginCard,.adminAuthCard)::after{right:6%;left:auto;width:min(35%,144px)}
 }
 @media(max-width:540px),(max-height:680px){
-  :is(.skLoginCard,#adminAuthGate .adminAuthCard){padding:20px}
+  :is(.skLoginCard,#adminAuthGate .adminAuthCard){--card-padding:20px}
   :is(.skLoginCard,#adminAuthGate .adminAuthCard) form:not([hidden]){gap:14px}
-  :is(.skLoginCard,#adminAuthGate .adminAuthCard)>:is(.skLoginIntro,#adminAuthIntro){margin:6px 0 19px}
+  :is(.skLoginCard,#adminAuthGate .adminAuthCard)>:is(.skLoginIntro,#adminAuthIntro){margin:12px 0 19px}
 }

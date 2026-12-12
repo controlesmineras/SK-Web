@@ -32,7 +32,9 @@ for(const [dir,name,user,password] of apps)test(name+' conserva sus credenciales
   const style=new URL(html.match(/href="([^"]*login\.css\?v=[^"]+)"/)[1],scope);
   const mark=new URL(card.match(/<img [^>]*src="([^"]+)"/)[1],scope);
   const logos=[...read('login.css').matchAll(/url\("([^"]+)"\)/g)].map(m=>new URL(m[1],style));
-  assert.equal(new Set(logos.map(url=>url.href)).size,2);
+  assert.match(card,/class="skLoginHero/);
+  assert.ok(logos.some(url=>url.pathname.endsWith('/branding/armadillo-inicio.webp')));
+  assert.equal(new Set(logos.map(url=>url.href)).size,3);
   for(const url of [style,mark,...logos]){
     assert.ok(precached.has(url.href),url.href);
     assert.ok(fs.existsSync(url.pathname.slice(root.pathname.length)),url.pathname);
