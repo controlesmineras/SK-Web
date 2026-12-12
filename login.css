@@ -7,7 +7,10 @@ body:has(>main>.skLoginCard:not([hidden])), #adminAuthGate:not([hidden]){
   justify-content:center;
   justify-content:safe center;
   padding:var(--login-space);
-  background:#edf3f8;
+  background:
+    radial-gradient(ellipse 36% 62% at 15% 46%,#fcfdff,#f1f6faab 52%,transparent),
+    radial-gradient(ellipse 36% 68% at 85% 48%,#04304d,#02193098 52%,transparent),
+    linear-gradient(112deg,#d1deea 1%,#e6eef3 28%,#b6ccda 39%,#204966 53%,#011327 67%,#000b1d) #edf3f8;
   color:#102f45;
   font-family:system-ui,-apple-system,"Segoe UI",sans-serif;
   box-sizing:border-box;
@@ -37,13 +40,13 @@ body>main:has(>.skLoginCard:not([hidden])){
   flex:none;
   margin:0 auto;
   padding:28px;
-  border:1px solid #91a5b4;
+  border:1px solid #b9c8d5;
   border-radius:17px;
   background:white;
-  box-shadow:0 2px 6px #102f4514,0 12px 32px #102f4508;
+  box-shadow:0 18px 54px #001a3330,0 3px 10px #09213816;
   text-align:center;
   color:#102f45;
-  --mark-width:min(26vw,400px,calc(50vw - 265px));
+  --mark-width:min(450px,calc(44vw - 198px));
   --mark-offset:calc(25vw - 112.5px);
 }
 /* Marcas decorativas fuera de la tarjeta, sin interceptar toques. */
@@ -56,32 +59,39 @@ body>main:has(>.skLoginCard:not([hidden])){
   width:var(--mark-width);
   background-position:center;
   background-repeat:no-repeat;
-  opacity:.23;
+  opacity:.68;
 }
 :is(.skLoginCard,.adminAuthCard)::before{
   right:calc(100% + var(--mark-offset));
-  transform:translate(50%,-50%);
+  translate:50% -50%;
   aspect-ratio:1180/307;
   background-image:url("./branding/logo-sk.webp");
   background-size:contain;
 }
 :is(.skLoginCard,.adminAuthCard)::after{
   left:calc(100% + var(--mark-offset));
-  transform:translate(-50%,-50%);
-  width:calc(var(--mark-width) * .62);
-  aspect-ratio:1.23;
+  translate:-50% -50%;
+  width:calc(var(--mark-width) * .965);
+  aspect-ratio:1.42;
   background-image:url("./desmin/logo-desmin.webp?v=20261212-114858");
   background-size:cover;
-  background-position:61% center;
-  border-radius:10%;
+  background-position:62% center;
+  mask-image:linear-gradient(to right,transparent,#000 10%,#000 90%,transparent),
+             linear-gradient(to bottom,transparent,#000 9%,#000 86%,transparent);
+  mask-composite:intersect;
 }
-@supports (mask-mode:luminance){
+/* La tarjeta admite pulsaciones y escritura durante toda la entrada. */
+@media(prefers-reduced-motion:no-preference){
+  :is(.skLoginCard,.adminAuthCard)::before,
   :is(.skLoginCard,.adminAuthCard)::after{
-    background:linear-gradient(115deg,#916509 14%,#102f45 23%,#102f45 80%);
-    mask:url("./desmin/logo-desmin.webp?v=20261212-114858") 61% center / cover no-repeat;
-    mask-mode:luminance;
-    opacity:.31;
+    animation:skLoginMarks 1.5s ease-out;
   }
+  :is(.skLoginCard,.adminAuthCard){animation:skLoginEntry .28s ease-out}
+  @keyframes skLoginMarks{
+    0%,34%{opacity:1;transform:scale(1.055)}
+    100%{opacity:.68;transform:none}
+  }
+  @keyframes skLoginEntry{from{transform:translateY(4px)}to{transform:none}}
 }
 
 :is(.skLoginCard,#adminAuthGate .adminAuthCard) :is(.skLoginLogo,.adminAuthMark){
@@ -191,7 +201,21 @@ body:has(>main>.skLoginCard:not([hidden]))>header:has(#installAppBtn:not([hidden
 body:has(>main>.skLoginCard:not([hidden]))>header :is(.plazaBrand,.plazaHeaderCenter,.plazaSyncGroup){display:none!important}
 main:has(>.skLoginCard:not([hidden]))>footer{margin:14px auto 0}
 main:has(>.skLoginCard:not([hidden]))>#installBeforeLogin{order:2}
-main:has(>.skLoginCard:not([hidden]))>#status:not(:empty){margin:0 0 12px;color:#173d59}
+main:has(>.skLoginCard:not([hidden])) :is(#status,#installProductionHelp):not(:empty){
+  margin:10px 0;
+  color:#173d59;
+  background:#edf4f9;
+  border-radius:10px;
+  padding:10px;
+}
+main:has(>.skLoginCard:not([hidden]))>footer .appVersionStamp{
+  display:table;
+  margin:0 auto 10px;
+  padding:3px 10px;
+  border-radius:6px;
+  background:#0b243cde;
+  color:#f2f7fb;
+}
 body:has(>main>.skLoginCard:not([hidden])) :is(#installProduction,#installAppBtn){
   background:#e0eaf2;
   color:#173d59;
@@ -208,20 +232,20 @@ body:has(>main>.skLoginCard:not([hidden])) :is(#installProduction,#installAppBtn
 /* En el teléfono las marcas van sobre la tarjeta, nunca detrás de los campos. */
 @media(max-width:850px){
   body:has(>main>.skLoginCard:not([hidden])),#adminAuthGate:not([hidden]){
-    padding-top:calc(var(--login-space) + 72px);
+    --login-band:clamp(92px,27vw,128px);
+    padding-top:calc(var(--login-space) + var(--login-band));
+    background:linear-gradient(90deg,#e6eef3,#f7fafc 34%,#acc8da 44%,#073353 55%,#011a32 61%,#000b1d);
   }
   :is(.skLoginCard,#adminAuthGate .adminAuthCard){
-    --mark-width:min(52%,190px);
-    --mark-offset:0px;
+    --mark-width:44%;
   }
   :is(.skLoginCard,.adminAuthCard)::before,
   :is(.skLoginCard,.adminAuthCard)::after{
-    top:-44px;
-    transform:translateY(-50%);
-    opacity:.48;
+    top:calc(var(--login-band) / -2);
+    translate:0 -50%;
   }
-  :is(.skLoginCard,.adminAuthCard)::before{left:7%;right:auto}
-  :is(.skLoginCard,.adminAuthCard)::after{right:9%;left:auto;width:min(26%,78px);aspect-ratio:1.34}
+  :is(.skLoginCard,.adminAuthCard)::before{left:2%;right:auto}
+  :is(.skLoginCard,.adminAuthCard)::after{right:6%;left:auto;width:min(35%,144px)}
 }
 @media(max-width:540px),(max-height:680px){
   :is(.skLoginCard,#adminAuthGate .adminAuthCard){padding:20px}

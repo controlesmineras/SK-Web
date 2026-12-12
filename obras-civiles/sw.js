@@ -1,6 +1,6 @@
-const CACHE='sk-obras-shell-20261212-120429';
+const CACHE='sk-obras-shell-20261212-121906';
 const files=[
- "../login.css?v=20261212-120429",
+ "../login.css?v=20261212-121906",
  "../branding/logo-sk.webp",
  "../desmin/logo-desmin.webp?v=20261212-114858",
  "./",
