@@ -151,6 +151,7 @@ function checkDirectRecordText_(q){
 }
 
 function doPost(e){try{const q=JSON.parse(e.postData.contents||'{}');checkDirectRecordText_(q);
+if(q.action==='adminInventoryOverviewV1')return adminInventoryOverview_(q);
 if(q.action==='historyQueryV1'){if(typeof historyQuery_!=='function')throw new Error('Instala el módulo de historial en el servicio central.');return historyQuery_(q);}
 if(q.action==='sessionPulse'||q.action==='sessionLogout')return presenceSignal_(q);
 if(q.action==='sessionReport'||q.action==='delegatedAccessReport'){
@@ -690,17 +691,17 @@ function adminLogin_(q){
  requireAdminPerson_(user);
  return adminSession_(user);
 }
-function requireAdminPerson_(user){
+function requireAdminPerson_(user,cloud){
  if(!user.personId&&!user.document)return;
- const id=findFile_(),cloud=id?readFile_(id):{};
+ if(!cloud){const id=findFile_();cloud=id?readFile_(id):{};}
  const person=(cloud.personal||[]).find(row=>row&&!row.deleted&&row.active!==false&&
   (!user.personId||row.id===user.personId)&&(!user.document||String(row.documento||'').trim()===String(user.document).trim()));
  if(!person)throw new Error('La cuenta ya no tiene acceso a Web Admin. Revisa el estado del funcionario.');
 }
 function adminSession_(user){const expires=Date.now()+12*60*60*1000,payload=[user.username,['owner','admin'].includes(user.role)?user.role:'assistant',expires].join('|'),token=Utilities.base64EncodeWebSafe(payload)+'.'+sign_(payload);return presenceLogin_('admin',{ok:true,token:token,user:publicAdminUser_(user),expiresAt:new Date(expires).toISOString()})}
-function verifyAdminToken_(token){
- if(String(token||'').startsWith('sk2.'))return entryVerifySession_(token,'admin');
-const bits=String(token||'').split('.');if(bits.length!==2)throw new Error('Inicia sesión en Web Admin');const payload=Utilities.newBlob(Utilities.base64DecodeWebSafe(bits[0])).getDataAsString(),parts=payload.split('|');if(parts.length!==3||!safeEqual_(bits[1],sign_(payload))||Number(parts[2])<Date.now())throw new Error('La sesión de Web Admin venció');const user=adminUsers_().find(x=>x.username===parts[0]&&x.enabled!==false);if(!user||!['owner','admin','assistant'].includes(parts[1])||parts[1]!==user.role)throw new Error('La cuenta ya no tiene acceso a Web Admin');requireAdminPerson_(user);return{username:user.username,name:user.name||user.username,role:user.role}}
+function verifyAdminToken_(token,cloud){
+ if(String(token||'').startsWith('sk2.'))return entryVerifySession_(token,'admin',cloud);
+const bits=String(token||'').split('.');if(bits.length!==2)throw new Error('Inicia sesión en Web Admin');const payload=Utilities.newBlob(Utilities.base64DecodeWebSafe(bits[0])).getDataAsString(),parts=payload.split('|');if(parts.length!==3||!safeEqual_(bits[1],sign_(payload))||Number(parts[2])<Date.now())throw new Error('La sesión de Web Admin venció');const user=adminUsers_().find(x=>x.username===parts[0]&&x.enabled!==false);if(!user||!['owner','admin','assistant'].includes(parts[1])||parts[1]!==user.role)throw new Error('La cuenta ya no tiene acceso a Web Admin');requireAdminPerson_(user,cloud);return{username:user.username,name:user.name||user.username,role:user.role}}
 function canManageAssets_(auth){return Boolean(auth&&['owner','admin','assistant'].includes(auth.role))}
 function requireAssetManager_(auth){if(!canManageAssets_(auth))throw new Error('Inicia sesión en Web Admin para administrar activos fijos')}
 function requireAdmin_(auth){if(!isAdmin_(auth))throw new Error('Esta operación requiere el rol Administrador')}
@@ -1600,6 +1601,170 @@ function warehouseInventoryRows_(context){
    spareEquipment:truthy_(item.isYtSpare)?item.spareEquipment||'':''});
  }
  return rows.sort((a,b)=>a.name.localeCompare(b.name,'es',{numeric:true,sensitivity:'base'}));
+}
+
+// Consulta del inventario lógico. No recupera puentes ni modifica las fuentes.
+function inventoryOverviewRead_(name,label){
+ const files=DriveApp.getFilesByName(name),file=files.hasNext()?files.next():null;
+ if(!file)throw new Error('No se encontró la base de '+label+'.');
+ if(files.hasNext())throw new Error('Hay varias bases de '+label+'; selecciona una fuente única antes de consultar.');
+ const book=JSON.parse(file.getBlob().getDataAsString('UTF-8'));
+ if(!book||typeof book!=='object'||Array.isArray(book))throw new Error('La base de '+label+' no es válida.');
+ for(const key of ['inventoryCriteria','inventoryStock','assets','personal','blendingIncomes','blendingDeliveries','warehouseMovements','incomes','consumptions','inventoryCounts','historySpareBase'])
+  if(book[key]!==undefined&&!Array.isArray(book[key]))throw new Error('La colección '+key+' de '+label+' no es válida.');
+ for(const key of ['historyWarehouseBase','historyReceipts'])if(book[key]!==undefined&&(!book[key]||typeof book[key]!=='object'||Array.isArray(book[key])))throw new Error('La base histórica de '+label+' no es válida.');
+ return {book,fileId:file.getId()};
+}
+function inventoryOverviewSnapshot_(authorize){
+ const lock=LockService.getScriptLock();lock.waitLock(30000);
+ try{
+  const centralSource=inventoryOverviewRead_(CLOUD_FILE,'Plaza Blending'),central=centralSource.book;
+  if(typeof authorize==='function')authorize(central);
+  const warnings=[],sources=[{id:'plaza',label:'Plaza Blending',enabled:true,available:true,...centralSource}];
+  for(const target of [PROD_,...SATELLITES_]){
+   const settings=productionWarehouseSettings_(target),source={id:target.id,label:target.label,target,enabled:settings.enabled===true,settings,available:false,book:null};
+   try{Object.assign(source,inventoryOverviewRead_(target.file,target.label),{available:true});}
+   catch(error){warnings.push(String(error.message||error));}
+   sources.push(source);
+  }
+  return inventoryOverviewProject_(central,sources,warnings,new Date().toISOString());
+ }finally{lock.releaseLock();}
+}
+function adminInventoryOverview_(q){
+ return json_(inventoryOverviewSnapshot_(central=>requireAdmin_(verifyAdminToken_(q.token,central))));
+}
+function inventoryOverviewProject_(central,sources,warnings,sampledAt){
+ const valid=row=>row&&row.id&&!row.deleted&&!row.reversed&&!row.reversado&&!row.reversalOf&&!row.pending&&!row.syncRejected&&!row.syncError&&row.syncState!=='pending'&&row.status!=='rejected';
+ const unique=rows=>{const map=new Map();for(const row of rows||[])if(row?.id)map.set(row.id,choose_(row,map.get(row.id)));return [...map.values()];};
+ const criteria=unique(central.inventoryCriteria).filter(row=>!row.deleted&&row.recordType!=='formOptions'&&row.id!=='SYSTEM-FORM-OPTIONS-V1');
+ const rawById=new Map(criteria.map(row=>[row.id,row])),aliasSets=new Map(),aliases=new Map(criteria.map(row=>[row.id,row.id]));
+ const issue=message=>warnings.push(message);
+ const fixed=item=>truthy_(item?.isFixedAsset??item?.esActivoFijo??item?.fixedAsset??item?.CI_ES_A_FIJO);
+ for(const origin of ['YT28','YT29','Columna28','Columna29'])for(const part of productionCatalog_(central.parts||[],central.inventoryCriteria||[],origin).values()){
+  const candidates=criteria.filter(item=>truthy_(item.isYtSpare)&&part.aliases.includes(item.id));
+  if(!candidates.length)continue;
+  const canonical=(candidates.find(item=>item.active!==false)||candidates[0]).id;
+  for(const item of candidates)aliases.set(item.id,canonical);
+  for(const alias of part.aliases){const ids=aliasSets.get(alias)||new Set();ids.add(canonical);aliasSets.set(alias,ids);}
+ }
+ for(const [id,ids] of aliasSets)if(!rawById.has(id)&&ids.size===1)aliases.set(id,[...ids][0]);
+ const itemId=id=>aliases.get(id)||null;
+ const items=criteria.filter(row=>aliases.get(row.id)===row.id),itemsById=new Map(items.map(row=>[row.id,row]));
+ const catalog=items.map(row=>({id:row.id,name:row.name||row.nombre||row.elemento||row.CI_ELEMENTO||row.id,unit:row.unit||row.CI_UNIDAD_MEDIDA||'Unidad',
+  isFixedAsset:fixed(row),isYtSpare:truthy_(row.isYtSpare),fractionable:truthy_(row.fractionable),spareEquipment:row.spareEquipment||'',
+  aliases:[...aliases].filter(([,canonical])=>canonical===row.id).map(([id])=>id)}));
+ const sourceById=new Map(sources.map(source=>[source.id,source])),balances=[],loans=[],transfers=new Map(),unknown=new Set(),transitAssets=new Set();
+ const pair=(warehouse,id)=>warehouse+'|'+id;
+ const markUnknown=(warehouse,id,message)=>{if(id)unknown.add(pair(warehouse,id));issue(message);};
+ const receipt=(book,series,id)=>typeof historyReceipt_==='function'?historyReceipt_(book||{},series,id):null;
+ const centralDeliveries=unique(central.blendingDeliveries).filter(valid),centralIncomes=unique(central.blendingIncomes).filter(valid);
+ const people=new Map((central.personal||[]).filter(Boolean).map(person=>[person.id,person]));
+ const confirmedTransfer=(source,id)=>source.available&&((source.book.warehouseMovements||[]).some(row=>valid(row)&&row.sourceDeliveryId===id)||!!receipt(source.book,'warehouseMovements','plaza-'+id)?.v);
+ const addLoan=(warehouse,row,quantity)=>{
+  const id=itemId(row.itemId);if(!id||!(quantity>QUANTITY_EPSILON_))return;
+  const personId=row.recipientId||row.personId||'',person=people.get(personId);
+  loans.push({id:warehouse+':'+row.id,itemId:id,warehouseId:warehouse,assetId:row.assetId||'',personId,personName:row.recipientName||row.personName||person?.nombre||'',quantity,
+   loanedAt:row.recordedAt||row.sourceCreatedAt||row.createdAt||''});
+ };
+ for(const row of centralDeliveries){
+  const id=itemId(row.itemId),quantity=Number(row.quantity);
+  if(!id||!Number.isFinite(quantity)||quantity<=0||['DEVOLUCIÓN','REVERSIÓN'].includes(row.movementType))continue;
+  const target=sources.find(source=>source.target&&productionWarehouseDestination_(row,source.target));
+  if(cargoNorm_(row.deliveryType)==='prestamo'){
+   const returned=centralDeliveries.filter(back=>back.movementType==='DEVOLUCIÓN'&&back.loanId===row.id).reduce((n,back)=>n+Number(back.quantity||0),0);
+   const remaining=Math.max(0,quantity-returned);addLoan('plaza',row,remaining);
+   if(remaining>QUANTITY_EPSILON_&&target&&confirmedTransfer(target,row.id))
+    markUnknown(target.id,id,'El préstamo '+row.id+' de Plaza está incorporado en '+target.label+'. Revisa su custodia antes de consolidar el saldo.');
+   continue;
+  }
+  if(!target||!target.enabled||String(row.createdAt||'')<(target.settings?.transferStartAt||''))continue;
+  const status=!target.available?'unknown':confirmedTransfer(target,row.id)?'received':'in_transit';
+  transfers.set('plaza:'+row.id,{id:'plaza:'+row.id,itemId:id,sourceWarehouseId:'plaza',destinationWarehouseId:target.id,quantity,status,occurredAt:row.recordedAt||row.createdAt||'',assetId:row.assetId||''});
+  if(status!=='received'&&row.assetId)transitAssets.add(row.assetId);
+ }
+ for(const source of sources.filter(source=>source.target&&source.available)){
+  const rows=unique(source.book.warehouseMovements).filter(valid);
+  for(const row of rows){
+   const id=itemId(row.itemId),quantity=Number(row.quantity);if(!id||!Number.isFinite(quantity)||quantity<=0)continue;
+   if(row.kind==='loan'){
+    const returned=rows.filter(back=>back.kind==='return'&&back.loanId===row.id).reduce((n,back)=>n+Number(back.quantity||0),0);
+    addLoan(source.id,row,Math.max(0,quantity-returned));
+   }
+   if(row.kind==='transfer_out'){
+    const centralId=source.id+'-'+row.id,series=row.sourceLoanId?'blendingDeliveries':'blendingIncomes';
+    const confirmed=(row.sourceLoanId?centralDeliveries:centralIncomes).some(back=>back.id===centralId)||!!receipt(central,series,centralId)?.v;
+    if(row.sourceLoanId){
+     if(!confirmed)issue('La devolución '+row.id+' del préstamo de Plaza aún no está confirmada en su origen.');
+     if(!confirmed&&row.assetId)transitAssets.add(row.assetId);
+     continue;
+    }
+    const status=confirmed?'received':'in_transit';
+    transfers.set(source.id+':'+row.id,{id:source.id+':'+row.id,itemId:id,sourceWarehouseId:source.id,destinationWarehouseId:'plaza',quantity,status,occurredAt:row.recordedAt||row.sourceCreatedAt||row.createdAt||'',assetId:row.assetId||''});
+    if(!confirmed&&row.assetId)transitAssets.add(row.assetId);
+   }
+   if(row.kind==='transfer_in'&&row.sourceDeliveryId&&!row.sourceLoan&&!transfers.has('plaza:'+row.sourceDeliveryId))
+    transfers.set('plaza:'+row.sourceDeliveryId,{id:'plaza:'+row.sourceDeliveryId,itemId:id,sourceWarehouseId:'plaza',destinationWarehouseId:source.id,quantity,status:'received',occurredAt:row.sourceCreatedAt||row.recordedAt||row.createdAt||'',assetId:row.assetId||''});
+  }
+ }
+ const assets=unique(central.assets),assetsById=new Map(assets.map(asset=>[asset.id,asset]));
+ for(const source of sources.filter(source=>source.target&&source.available))for(const row of source.book.warehouseMovements||[]){
+  if(!valid(row)||!row.bridgePending||!row.assetId)continue;
+  if(Number(assetsById.get(row.assetId)?.[source.target.revision]||0)<Number(row.revision||0)){
+   transitAssets.add(row.assetId);issue('El activo '+row.assetId+' tiene una actualización de ubicación pendiente de confirmar.');
+  }
+ }
+ const fixedByClass=new Map();
+ for(const item of items.filter(fixed)){const key=cargoNorm_(item.name||item.nombre||item.elemento||item.CI_ELEMENTO),ids=fixedByClass.get(key)||[];ids.push(item.id);fixedByClass.set(key,ids);}
+ const counts=new Map(),rules=createAssetHistory();
+ for(const asset of rules.lossProfiles(central,assets)){
+  if(asset.deleted||transitAssets.has(asset.id)||rules.operationStatus(asset)!=='Sí'||!productionWarehouseCanIssue_(asset,asset.estado))continue;
+  const source=cargoNorm_(asset.ubicacion)==='bodega de superficie'?sourceById.get('plaza'):sources.find(row=>row.target&&warehouseLocation_(asset.ubicacion,row.target));
+  if(!source)continue;
+  let id=itemId(asset.criteriaId);
+  if(!id||!fixed(itemsById.get(id))){const ids=fixedByClass.get(cargoNorm_(asset.clase))||[];if(ids.length!==1){if(ids.length)for(const key of ids)unknown.add(pair(source.id,key));issue('El activo '+asset.id+' no tiene un criterio de clase único.');continue;}id=ids[0];}
+  if(loans.some(loan=>loan.assetId===asset.id))continue;
+  counts.set(pair(source.id,id),(counts.get(pair(source.id,id))||0)+1);
+ }
+ const stocks=new Map();
+ for(const row of unique(central.inventoryStock)){
+  if(row.deleted||row.active===false)continue;const id=itemId(row.itemId||row.criteriaId||row.idElemento);if(!id)continue;
+  const group=stocks.get(id)||[];group.push(row);stocks.set(id,group);
+ }
+ for(const source of sources){
+  let parts=null,sourceValid=source.available;
+  if(source.available&&source.book.historyState&&typeof historyWarehouseEffect_!=='function'){sourceValid=false;issue('Falta el módulo operativo del historial para comprobar '+source.label+'.');}
+  if(source.id==='production'&&sourceValid){
+   try{parts=productionPartBalancesByCriterion_(source.book,central);}catch(error){issue('No se pudieron comprobar los repuestos de Producción: '+String(error.message||error));}
+  }
+  const movements=new Map();
+  if(source.target&&sourceValid){
+   for(const [key,value] of Object.entries(source.book.historyWarehouseBase||{})){const id=itemId(key.slice(1));if(id)movements.set(id,{quantity:Number(value),revision:source.book.historyState?.warehouseBaseRevision||0});}
+   for(const row of unique(source.book.warehouseMovements)){
+    if(!valid(row))continue;const id=itemId(row.itemId);if(!id)continue;const old=movements.get(id)||{quantity:0,revision:0};
+    movements.set(id,{quantity:old.quantity+(typeof historyWarehouseEffect_==='function'?historyWarehouseEffect_(source.book,row):Number(row.delta||0)),revision:row.revision||old.revision});
+   }
+  }
+  for(const item of items){
+   const id=item.id,isFixed=fixed(item),supported=!source.target||warehouseAccepts_(item,source.target);let quantity=null,stockRevision='';
+   if(sourceValid&&supported){
+    if(isFixed){quantity=counts.get(pair(source.id,id))||0;stockRevision='assets|'+(central.updatedAt||'')+'|'+(source.book.warehouseRevision||0);}
+    else if(source.id==='plaza'){
+     const rows=stocks.get(id)||[],nonzero=rows.filter(row=>Number(row.quantity??row.cantidad??0)!==0);
+     if(nonzero.length>1){unknown.add(pair(source.id,id));issue('Hay varios saldos de Plaza para los alias de '+(item.name||id)+'.');}
+     const row=nonzero[0]||rows[0];quantity=Number(row?.quantity??row?.cantidad??0);stockRevision=row?.updatedAt||row?.createdAt||'';
+    }else if(source.id==='production'&&truthy_(item.isYtSpare)){
+     const group=parts&&(parts.get(id)||parts.get(item.productionPartId));
+     quantity=group?.quantity??null;stockRevision=String(movements.get(id)?.revision||0)+'|'+quantity;
+     if(quantity===null)issue('No se pudo identificar el saldo canónico de '+(item.name||id)+' en Producción.');
+    }else{const row=movements.get(id);quantity=row?.quantity??0;stockRevision=String(row?.revision||0)+'|'+quantity;}
+   }else if(sourceValid&&!supported)quantity=0;
+   if(quantity!==null&&(!Number.isFinite(quantity)||quantity<0)){issue('El saldo de '+(item.name||id)+' en '+source.label+' requiere revisión.');quantity=null;}
+   if(unknown.has(pair(source.id,id)))quantity=null;
+   balances.push({itemId:id,warehouseId:source.id,quantity,stockRevision,integerOnly:isFixed||truthy_(item.isYtSpare)||Boolean(source.target&&!truthy_(item.fractionable))});
+  }
+ }
+ if([...transfers.values()].some(row=>row.status!=='received'))issue('Hay traslados en tránsito o sin destino verificable; esas cantidades no están incluidas en las existencias disponibles del destino.');
+ return {ok:true,protocol:'inventory-overview-v1',sampledAt,warehouses:sources.map(({id,label,enabled,available})=>({id,label,enabled,available})),catalog,balances,loans,transfers:[...transfers.values()],warnings:[...new Set(warnings)]};
 }
 
 function warehouseInventoryCuts_(context,validated,inventoryId,recordedAt){

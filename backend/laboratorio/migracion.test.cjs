@@ -1,0 +1,91 @@
+const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const {prepararMigracionInventarioPrueba_:prepare}=require('./migracion.cjs');
+const clone=value=>JSON.parse(JSON.stringify(value));
+function fixture(){
+ const keys=['central','production','desmin','obras','selectivos'],warehouses=['plaza',...keys.slice(1)],at='2026-12-13T20:00:00.000Z';
+ const sourceManifest={version:1,mode:'test',ready:true,id:'lab-1',scriptId:'script-lab',sourceScriptId:'script-original',sources:Object.fromEntries(keys.map(key=>[key,{sourceId:'original-'+key,baselineId:'baseline-'+key,workingId:'working-'+key,sha256:'hash-'+key,sourceUpdatedAt:at}]))};
+ const item={id:'tool',name:'Llave',unit:'Unidad',isFixedAsset:false,isYtSpare:false,fractionable:false,spareEquipment:'',aliases:['tool']};
+ const overview={ok:true,protocol:'inventory-overview-v1',sampledAt:at,warehouses:warehouses.map(id=>({id,label:id,enabled:true,available:true})),catalog:[item],
+  balances:warehouses.map((warehouseId,index)=>({itemId:'tool',warehouseId,quantity:[6,4,3,0,0][index],stockRevision:'revision-'+warehouseId,integerOnly:true})),loans:[],transfers:[],warnings:[]};
+ const central={inventoryCriteria:[{id:'tool',name:'Llave',unit:'Unidad',allowLoan:true}],assets:[],personal:[{id:'borrower',nombre:'Responsable'}],blendingIncomes:[{id:'old-income',quantity:999}],blendingDeliveries:[{id:'old-delivery',quantity:900}]};
+ return {overview,central,sourceManifest};
+}
+function addAsset(input,asset){
+ input.central.inventoryCriteria.push({id:'drill',name:'Taladro',unit:'Unidad',isFixedAsset:true,usesSerial:true});
+ input.overview.catalog.push({id:'drill',name:'Taladro',unit:'Unidad',isFixedAsset:true,isYtSpare:false,fractionable:false,spareEquipment:'',aliases:['drill']});
+ input.central.assets.push(asset);
+ input.overview.balances.push(...input.overview.warehouses.map(row=>({itemId:'drill',warehouseId:row.id,quantity:row.id==='plaza'?1:0,stockRevision:'assets-v1',integerOnly:true})));
+}
+const sum=candidate=>candidate.balances.reduce((value,row)=>value+row.quantity,0);
+test('crea aperturas 6+4+3=13 y conserva historia por referencia sin mutar ni reconstruir movimientos',()=>{
+ const input=fixture(),before=clone(input),{candidate,report}=prepare(input);
+ assert.equal(report.status,'ready');assert.equal(report.applied,false);assert.equal(report.requiresApproval,true);assert.equal(sum(candidate),13);
+ assert.ok(candidate.balances.every(row=>row.kind==='opening'&&row.sourceSnapshot.sampledAt===input.overview.sampledAt));
+ assert.equal(candidate.transactions.length,0);assert.equal(candidate.blendingIncomes,undefined);assert.equal(candidate.blendingDeliveries,undefined);
+ assert.equal(candidate.historyReferences.length,5);assert.equal(candidate.historyReferences[0].baselineFileId,'baseline-central');assert.equal(candidate.catalog[0].allowLoan,true);
+ assert.ok(report.differences.every(row=>row.comparable&&row.difference===0));assert.deepEqual(input,before);
+});
+test('un traslado aplicado conserva total 13 y su identidad separada de las aperturas',()=>{
+ const input=fixture();input.overview.balances[0].quantity=4;input.overview.balances[2].quantity=5;
+ input.overview.transfers=[{id:'transfer',itemId:'tool',sourceWarehouseId:'plaza',destinationWarehouseId:'desmin',quantity:2,status:'received',occurredAt:input.overview.sampledAt}];
+ const {candidate,report}=prepare(input);assert.equal(report.status,'ready');assert.equal(sum(candidate),13);assert.deepEqual(candidate.transfers,input.overview.transfers);assert.equal(candidate.transactions.length,0);
+});
+test('préstamo mantiene 11 disponibles y dos pendientes, nunca los vuelve a sumar al saldo',()=>{
+ const input=fixture();input.overview.balances[0].quantity=4;
+ input.overview.loans=[{id:'loan',itemId:'tool',warehouseId:'plaza',assetId:'',personId:'borrower',personName:'Responsable',quantity:2,loanedAt:input.overview.sampledAt}];
+ const {candidate,report}=prepare(input);assert.equal(report.status,'ready');assert.equal(sum(candidate),11);assert.equal(candidate.loans[0].quantity,2);assert.equal(sum(candidate)+candidate.loans[0].quantity,13);
+ assert.equal(report.checks.loansPreserved,true);assert.deepEqual(report.loanDifferences,[{id:'loan',before:2,after:2,difference:0,comparable:true,responsiblePreserved:true}]);
+});
+test('saldo desconocido bloquea la migración y no se convierte en cero',()=>{
+ const input=fixture();input.overview.balances[1].quantity=null;input.overview.warehouses[1].available=false;
+ const {candidate,report}=prepare(input);assert.equal(report.status,'blocked');assert.equal(candidate.balances.some(row=>row.warehouseId==='production'),false);
+ assert.equal(report.unknownBalances[0].quantity,null);assert.equal(report.checks.balancesPreserved,false);assert.equal(report.differences.find(row=>row.warehouseId==='production').comparable,false);
+});
+test('tránsito exige revisión sin inventar recepción ni modificar total disponible',()=>{
+ const input=fixture();input.overview.balances[0].quantity=4;
+ input.overview.transfers=[{id:'transit',itemId:'tool',sourceWarehouseId:'plaza',destinationWarehouseId:'desmin',quantity:2,status:'in_transit',occurredAt:input.overview.sampledAt}];
+ const {candidate,report}=prepare(input);assert.equal(report.status,'review');assert.equal(sum(candidate),11);assert.equal(candidate.transfers[0].quantity,2);assert.equal(report.applied,false);
+});
+test('activos conservan ficha completa, mina y marcación; su cantidad se deriva y no crea apertura editable',()=>{
+ const input=fixture(),asset={id:'AF-1',criteriaId:'drill',clase:'Taladro',serial:'SERIAL-1',marcaActual:'ABC',mina:'Providencia',minaOrigen:'Sandra K',estado:'Operativo/a',ubicacion:'Bodega de Superficie',disponibleEntrega:'Sí',legacyFields:{serialAnterior:'OLD'}};
+ addAsset(input,asset);const {candidate,report}=prepare(input);
+ assert.equal(report.status,'ready');assert.deepEqual(candidate.assets,[asset]);assert.equal(candidate.balances.some(row=>row.itemId==='drill'),false);assert.equal(candidate.assetAssignments[0].warehouseId,'plaza');assert.equal(candidate.assetAssignments[0].available,true);
+ assert.equal(report.checks.fixedAssetsUnchanged,true);assert.equal(candidate.catalog.find(row=>row.id==='drill').usesSerial,true);
+});
+test('una ubicación distinta del snapshot produce diferencias y bloquea en vez de corregir la mina o el saldo',()=>{
+ const input=fixture(),asset={id:'AF-1',criteriaId:'drill',clase:'Taladro',serial:'S',mina:'Providencia',estado:'Operativo/a',ubicacion:'Producción'};
+ addAsset(input,asset);const {candidate,report}=prepare(input);assert.equal(report.status,'blocked');assert.equal(candidate.assets[0].mina,'Providencia');assert.equal(candidate.assets[0].ubicacion,'Producción');
+ assert.ok(report.differences.some(row=>row.isFixedAsset&&row.difference!==0));assert.ok(report.issues.some(row=>row.code==='balance-difference'));
+});
+test('duplicados de fichas se reportan y las versiones conflictivas nunca quedan listas',()=>{
+ const input=fixture(),asset={id:'AF-1',criteriaId:'drill',clase:'Taladro',serial:'S',mina:'Providencia',estado:'Operativo/a',ubicacion:'Bodega de Superficie'};
+ addAsset(input,asset);input.central.assets.push(clone(asset));const same=prepare(input);assert.equal(same.report.status,'review');assert.equal(same.report.duplicateAssets.length,1);assert.equal(same.candidate.assets.length,1);
+ input.central.assets[1].serial='DIFFERENT';const conflict=prepare(input);assert.equal(conflict.report.status,'blocked');assert.equal(conflict.report.duplicateAssets[0].conflict,true);assert.equal(conflict.candidate.assets[0].serial,'S');
+});
+test('alias que apuntan a dos criterios impiden aprobar un catálogo ambiguo',()=>{
+ const input=fixture();input.central.inventoryCriteria.push({id:'other',name:'Otra llave',unit:'Unidad'});input.overview.catalog.push({...input.overview.catalog[0],id:'other',name:'Otra llave',aliases:['tool','other']});
+ const {report}=prepare(input);assert.equal(report.status,'blocked');assert.ok(report.issues.some(row=>row.code==='ambiguous-alias'));
+});
+test('un criterio original omitido del catálogo común bloquea una pérdida silenciosa',()=>{
+ const input=fixture();input.central.inventoryCriteria.push({id:'missing',name:'Elemento sin saldo',unit:'Unidad'});
+ const {report}=prepare(input);assert.equal(report.status,'blocked');assert.ok(report.issues.some(row=>row.code==='omitted-criterion'));
+});
+test('un histórico compactado exige conservar la referencia completa a su copia SQLite',()=>{
+ const input=fixture();input.central.historyState={version:1,epoch:2};
+ const missing=prepare(input);assert.equal(missing.report.status,'blocked');assert.ok(missing.report.issues.some(row=>row.code==='missing-central-history'));
+ input.sourceManifest.histories={central:{sourceId:'sqlite-original',baselineId:'sqlite-baseline',workingId:'sqlite-working',sha256:'sqlite-baseline-hash',sourceSha256:'sqlite-source-hash'}};
+ const retained=prepare(input);assert.equal(retained.report.status,'ready');assert.deepEqual(retained.candidate.historyReferences[0].archive,input.sourceManifest.histories.central);assert.equal(retained.candidate.transactions.length,0);
+});
+test('custodia heredada entre bodegas conserva la advertencia y nunca queda lista automáticamente',()=>{
+ const input=fixture();input.overview.warnings=['El préstamo antiguo está incorporado en Producción. Revisa su custodia.'];
+ const {report}=prepare(input);assert.equal(report.status,'review');assert.ok(report.issues.some(row=>row.code==='legacy-custody'));
+});
+test('un manifiesto de producción o IDs compartidos bloquean el candidato',()=>{
+ const input=fixture();input.sourceManifest.mode='production';assert.equal(prepare(input).report.status,'blocked');
+ input.sourceManifest.mode='test';input.sourceManifest.sources.central.workingId=input.sourceManifest.sources.central.sourceId;
+ const result=prepare(input);assert.equal(result.report.status,'blocked');assert.equal(result.report.checks.sourceIsolation,false);
+});
+test('el mismo código ejecuta en Apps Script sin module, require ni APIs de Node',()=>{
+ const ctx=vm.createContext({input:fixture()});vm.runInContext(fs.readFileSync(require.resolve('./migracion.cjs'),'utf8'),ctx);
+ const result=clone(vm.runInContext('prepararMigracionInventarioPrueba_(input)',ctx));assert.equal(result.report.status,'ready');assert.equal(result.candidate.schema,'unified-inventory-v1');
+});
