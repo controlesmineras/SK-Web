@@ -4,7 +4,7 @@ const fs=require('node:fs');
 const vm=require('node:vm');
 const {webcrypto}=require('node:crypto');
 const source=fs.readFileSync('warehouse-inventory-admin.js','utf8').replace('window.SKWarehouseInventory={mount,open};',
- 'window.SKWarehouseInventory={mount,open,parseCount,requestRows,prepareRequest,acknowledged,save,loadSnapshot,restore,key,state:()=>({draft,report,busy})};');
+ 'window.SKWarehouseInventory={mount,open,parseCount,requestRows,prepareRequest,prepareImport,importFile,inputCount,clear,acknowledged,save,loadSnapshot,restore,key,state:()=>({draft,report,busy})};');
 const plain=value=>JSON.parse(JSON.stringify(value));
 const protocol='warehouse-inventory-v1';
 const sample={itemId:'item-1',name:'Brocas',unit:'Unidad',quantity:8,stockRevision:'revision-1',integerOnly:true};
@@ -13,14 +13,14 @@ function app(response){
  const data=new Map(),nodes=new Map(),requests=[],events=[];
  const node=selector=>{if(!nodes.has(selector))nodes.set(selector,{value:'',textContent:'',innerHTML:'',hidden:false,disabled:false,addEventListener(){},append(){}});return nodes.get(selector)};
  const section={querySelector:node,querySelectorAll:()=>[]};
- let username='admin',admin=true,storageFailure=false;
- const window={addEventListener(){},confirm:()=>true,dispatchEvent:event=>events.push(event.type),skSyncApi:{schedule:()=>events.push('sync')},SKAdminAuth:{
-  requireActive(){},user:()=>({username}),isAdmin:()=>admin,request:async(action,body)=>{requests.push({action,...plain(body)});return response?response(body):plain(snapshot)}
+ let username='admin',admin=true,storageFailure=false,token='session-1';
+ const window={SK_SYNC_CONFIG:{apiUrl:'https://test.invalid/exec'},addEventListener(){},confirm:()=>true,dispatchEvent:event=>events.push(event.type),skSyncApi:{schedule:()=>events.push('sync')},SKAdminAuth:{
+  requireActive(){},token:()=>token,user:()=>({username}),isAdmin:()=>admin,request:async(action,body)=>{requests.push({action,...plain(body)});return response?response(body):plain(snapshot)}
  }};
  const localStorage={getItem:key=>data.get(key)||null,setItem:(key,value)=>{if(storageFailure)throw Error('Almacenamiento lleno');data.set(key,value)},removeItem:key=>data.delete(key)};
  const ctx=vm.createContext({window,document:{createElement:()=>section,querySelector:node},localStorage,navigator:{onLine:true},crypto:webcrypto,Event:class{constructor(type){this.type=type}}});
  vm.runInContext(source,ctx);
- return {api:window.SKWarehouseInventory,window,ctx,data,node,requests,events,user:value=>{username=value},admin:value=>{admin=value},storageFailure:value=>{storageFailure=value}};
+ return {api:window.SKWarehouseInventory,window,ctx,data,node,requests,events,user:value=>{username=value},token:value=>{token=value},admin:value=>{admin=value},storageFailure:value=>{storageFailure=value}};
 }
 function receipt(request,status='accepted'){
  return {ok:true,protocol,warehouse:request.warehouse,operationId:request.operationId,status,inventory:{id:request.operationId,recordedAt:'2026-12-13T18:30:00Z',recordedByName:'Administrador',
@@ -122,4 +122,112 @@ test('auxiliar no descarga ni guarda inventarios; permisos y menú retiran los a
  assert.doesNotMatch(auth.match(/const assistantViews=([^;]+)/)[1],/inventoryQuantities|warehouseInventory/);
  assert.doesNotMatch(nav.match(/const buttons=limited\?`([^`]+)`/)[1],/inventoryQuantities|warehouseInventory/);
  assert.match(nav,/data-open="warehouseInventory"/);
+});
+
+const lab={environment:'test',labId:'lab-copy-1'};
+function importReview(changes={}){
+ return {protocol:'inventory-import-v1',valid:true,errors:[],sampledAt:'2026-12-12T18:00:00Z',...lab,
+  rows:[{itemId:'item-1',warehouseId:'plaza',name:'Brocas',quantity:6,observedQuantity:8,stockRevision:'revision-1'}],...changes};
+}
+async function importFile(a,value){
+ const text=JSON.stringify(value),target=a.node('#warehouseInventoryImportFile');
+ target.files=[{size:Buffer.byteLength(text),text:async()=>text}];target.value='conteo.json';
+ await target.onchange({target});
+}
+test('una revisión del escritorio se prepara sin solicitudes y solo Guardar confirma los conteos originales',async()=>{
+ const {prepareImport}=require('../desktop/lib/data.cjs');
+ const overview={ok:true,protocol:'inventory-overview-v1',sampledAt:'2026-12-12T18:00:00Z',...lab,
+  warehouses:[{id:'plaza',label:'Plaza Blending',enabled:true,available:true}],
+  catalog:[{id:'item-1',name:'Brocas',unit:'Unidad',isFixedAsset:false,isYtSpare:false,fractionable:false,spareEquipment:''}],
+  balances:[{itemId:'item-1',warehouseId:'plaza',quantity:8,stockRevision:'revision-1',integerOnly:true}],loans:[],transfers:[],warnings:[]};
+ const prepared=prepareImport('itemId;bodega;cantidadFisica\nitem-1;plaza;6',overview);
+ const a=app(request=>request.mode==='get'?{...plain(snapshot),...lab}:{...receipt(request),...lab});
+ await a.api.open();await importFile(a,prepared);
+ assert.equal(a.requests.length,1);assert.equal(a.requests[0].mode,'get');assert.deepEqual(a.events,[]);
+ const draft=a.api.state().draft;assert.equal(draft.values['item-1'].raw,'6');assert.deepEqual(plain(draft.values['item-1'].reference),{observedQuantity:8,stockRevision:'revision-1'});
+ assert.match(a.node('#warehouseInventoryRows').innerHTML,/Conteo importado/);assert.match(a.node('#warehouseInventoryStatus').textContent,/No se ha enviado ningún cambio/);
+ assert.equal(a.node('#warehouseInventoryImportFile').value,'');
+ await a.api.save();
+ assert.equal(a.requests.length,3);assert.deepEqual(a.requests[2].rows,[{itemId:'item-1',quantity:6,observedQuantity:8,stockRevision:'revision-1'}]);
+ assert.equal(a.requests[1].mode,'get');assert.equal(a.requests[2].sampledAt,prepared.sampledAt);assert.equal(a.api.state().report.rows[0].physical,6);assert.equal(a.api.state().draft,null);
+});
+test('una referencia importada en conflicto se conserva al guardar, actualizar saldos y editar la diferencia',async()=>{
+ let balance=10;
+ const a=app(request=>request.mode==='get'?{...plain(snapshot),...lab,rows:[{...sample,quantity:balance,stockRevision:'revision-'+balance}]}:Promise.reject(Error('La cantidad cambió en la base central.')));
+ await a.api.open();await importFile(a,importReview());
+ assert.match(a.node('#warehouseInventoryRows').innerHTML,/Consulta actual: 10/);assert.match(a.node('#warehouseInventorySummary').textContent,/referencias del archivo cambiaron/);
+ await a.api.save();assert.equal(a.api.state().draft.attempt,undefined);assert.equal(a.api.state().report,null);
+ assert.equal(a.requests[2].rows[0].observedQuantity,8);assert.equal(a.requests[2].rows[0].stockRevision,'revision-1');
+ balance=12;await a.api.loadSnapshot(true);
+ const after=a.api.prepareRequest(a.api.state().draft);assert.equal(after.rows[0].quantity,6);assert.equal(after.rows[0].observedQuantity,8);assert.equal(after.rows[0].stockRevision,'revision-1');
+ const other={textContent:''},error={textContent:''},tr={querySelector:selector=>selector==='[data-count-error]'?error:other};
+ const input={value:'-1',validity:{badInput:false},dataset:{countItem:'item-1',mode:'difference'},setAttribute(){},closest:selector=>selector==='tr'?tr:input};
+ a.api.inputCount({target:input});
+ const edited=a.api.prepareRequest(a.api.state().draft);assert.equal(edited.rows[0].quantity,7);assert.equal(edited.rows[0].observedQuantity,8);assert.equal(edited.rows[0].stockRevision,'revision-1');
+ assert.equal(edited.sampledAt,importReview().sampledAt);assert.match(a.node('#warehouseInventoryRows').innerHTML,/Consulta actual: 12/);
+});
+test('el archivo de varias bodegas carga solo la seleccionada y mantiene visible lo que falta importar',async()=>{
+ const a=app(()=>({...plain(snapshot),...lab}));await a.api.open();
+ const value=importReview();value.rows.push({...value.rows[0],warehouseId:'desmin',quantity:2,stockRevision:'2|3',observedQuantity:3});
+ await importFile(a,value);
+ assert.equal(a.api.state().draft.importMeta.skippedRows,1);assert.equal(a.api.prepareRequest(a.api.state().draft).rows.length,1);
+ assert.match(a.node('#warehouseInventoryStamp').textContent,/1 filas de otras bodegas sin cargar/);assert.match(a.node('#warehouseInventoryStatus').textContent,/selecciona cada bodega/);
+ const before=plain(a.api.state().draft);await importFile(a,importReview({rows:[value.rows[1]]}));
+ assert.deepEqual(plain(a.api.state().draft),before);assert.match(a.node('#warehouseInventoryStatus').textContent,/no contiene conteos para Plaza Blending/);assert.equal(a.requests.length,1);
+});
+test('versiones, procedencia, catálogo, activos, cantidades y revisiones inválidas no alteran el borrador',async()=>{
+ const a=app(()=>({...plain(snapshot),...lab}));await a.api.open();a.api.state().draft.values['item-1']={raw:'4',mode:'physical'};
+ const badFiles=[importReview({protocol:'inventory-import-v2'}),importReview({valid:false}),importReview({errors:[{message:'pendiente'}]}),
+  importReview({labId:'other-lab'}),importReview({labId:undefined,environment:undefined}),
+  ...[{itemId:'fixed-asset'}, {quantity:1.5},{quantity:-1},{quantity:'6'},{observedQuantity:null},{stockRevision:''},{stockRevision:12}].map(change=>{
+   const value=importReview();Object.assign(value.rows[0],change);return value;
+  })];
+ const duplicate=importReview();duplicate.rows.push({...duplicate.rows[0]});badFiles.push(duplicate);
+ for(const value of badFiles){const before=plain(a.api.state().draft);await importFile(a,value);assert.deepEqual(plain(a.api.state().draft),before);}
+ assert.equal(a.requests.length,1);assert.equal(a.events.length,0);
+ const fixed=app(()=>({...plain(snapshot),...lab,rows:[{...sample,isFixedAsset:true}]}));await fixed.api.open();await importFile(fixed,importReview());
+ assert.match(fixed.node('#warehouseInventoryStatus').textContent,/activos fijos/);assert.deepEqual(plain(fixed.api.state().draft.values),{});
+ const unmarked=app();await unmarked.api.open();await importFile(unmarked,importReview());assert.match(unmarked.node('#warehouseInventoryStatus').textContent,/mismo laboratorio/);
+});
+test('cancelar el reemplazo o fallar el guardado local conserva el conteo previo sin enviar solicitudes',async()=>{
+ for(const failure of ['cancel','storage']){
+  const a=app(()=>({...plain(snapshot),...lab}));await a.api.open();a.api.state().draft.values['item-1']={raw:'4',mode:'physical'};
+  const before=plain(a.api.state().draft);if(failure==='cancel')a.window.confirm=()=>false;else a.storageFailure(true);
+  await importFile(a,importReview());assert.deepEqual(plain(a.api.state().draft),before);assert.equal(a.requests.length,1);assert.equal(a.events.length,0);
+ }
+});
+test('restaurar una importación exige verificar el laboratorio y un endpoint distinto no recibe el conteo',async()=>{
+ const a=app(()=>({...plain(snapshot),...lab}));await a.api.open();await importFile(a,importReview());await a.api.open();
+ await a.api.save();assert.equal(a.requests.length,1);assert.match(a.node('#warehouseInventoryStatus').textContent,/Actualiza los saldos/);
+ await a.api.loadSnapshot(true);assert.equal(a.requests.length,2);assert.equal(a.api.prepareRequest(a.api.state().draft).rows[0].observedQuantity,8);
+ a.window.SK_SYNC_CONFIG.apiUrl='https://another.invalid/exec';await a.api.save();assert.equal(a.requests.length,2);assert.match(a.node('#warehouseInventoryStatus').textContent,/otro servicio/);
+});
+test('cambiar de sesión mientras se lee el archivo o importar un archivo enorme no carga datos',async()=>{
+ const a=app(()=>({...plain(snapshot),...lab}));await a.api.open();
+ let finish;const target=a.node('#warehouseInventoryImportFile');target.files=[{size:100,text:()=>new Promise(resolve=>{finish=resolve})}];
+ const reading=target.onchange({target});a.token('session-2');finish(JSON.stringify(importReview()));await reading;
+ assert.deepEqual(plain(a.api.state().draft.values),{});assert.equal(a.requests.length,1);
+ await a.api.loadSnapshot(true);let read=false;target.files=[{size:5*1024*1024+1,text:async()=>{read=true;return '{}'}}];
+ await target.onchange({target});assert.equal(read,false);assert.match(a.node('#warehouseInventoryStatus').textContent,/5 MiB/);assert.equal(a.requests.length,2);
+});
+test('un guardado importado incierto conserva operación y referencia al reintentar y no admite otro archivo',async()=>{
+ let calls=0;const a=app(request=>request.mode==='get'?{...plain(snapshot),...lab}:++calls===1?Promise.reject(Error('Respuesta perdida')):{...receipt(request,'already-applied'),...lab});
+ await a.api.open();await importFile(a,importReview());await a.api.save();const pending=plain(a.api.state().draft.attempt);
+ const other=importReview();other.rows[0].quantity=99;await importFile(a,other);assert.deepEqual(plain(a.api.state().draft.attempt),pending);
+ await a.api.open();await a.api.save();const writes=a.requests.filter(row=>row.mode==='save');assert.equal(writes.length,2);assert.deepEqual(writes[0],writes[1]);assert.equal(a.api.state().report.rows[0].physical,6);
+});
+test('una respuesta con otro laboratorio no confirma ni elimina el conteo importado',async()=>{
+ const a=app(request=>request.mode==='get'?{...plain(snapshot),...lab}:{...receipt(request),...lab,labId:'other-lab'});
+ await a.api.open();await importFile(a,importReview());await a.api.save();
+ assert.equal(a.api.state().report,null);assert.ok(a.api.state().draft.attempt);assert.ok(a.data.has(a.api.key('admin','plaza')));
+ assert.equal(a.events.length,0);assert.match(a.node('#warehouseInventoryStatus').textContent,/No se recibió la confirmación/);
+});
+test('un reintento comprueba labId antes de enviar si la misma URL cambió de laboratorio',async()=>{
+ let currentLab='lab-copy-1';
+ const a=app(request=>request.mode==='get'?{...plain(snapshot),environment:'test',labId:currentLab}:Promise.reject(Error('Respuesta perdida')));
+ await a.api.open();await importFile(a,importReview());await a.api.save();
+ const pending=plain(a.api.state().draft.attempt);assert.ok(pending);assert.equal(a.requests.filter(row=>row.mode==='save').length,1);
+ await a.api.open();currentLab='other-lab';await a.api.save();
+ assert.equal(a.requests.filter(row=>row.mode==='save').length,1);assert.equal(a.requests.at(-1).mode,'get');
+ assert.deepEqual(plain(a.api.state().draft.attempt),pending);assert.match(a.node('#warehouseInventoryStatus').textContent,/mismo laboratorio/);
 });

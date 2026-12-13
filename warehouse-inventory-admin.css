@@ -14,6 +14,7 @@
 #warehouseInventory td input{min-width:95px;max-width:160px;text-align:right;padding:8px;background:#fff}
 #warehouseInventory small{display:block;color:#516677;font-weight:400}
 #warehouseInventory [data-count-error]{color:#a22a2a}
+#warehouseInventory [data-count-import-review]{color:#8a4b10}
 #warehouseInventory [aria-invalid=true]{border-color:#a22a2a;background:#fff3f3}
 #warehouseInventory .warehouseInventoryStamp,#warehouseInventorySummary{font-size:.93rem;margin:10px 0;font-variant-numeric:tabular-nums}
 #warehouseInventory [hidden]{display:none!important}
