@@ -1,0 +1,19 @@
+{
+  "name": "sk-escritorio",
+  "productName": "SK Escritorio",
+  "version": "1.0.0",
+  "description": "Consulta de inventario por bodega, históricos y preparación de importaciones de SK Web",
+  "private": true,
+  "main": "main.cjs",
+  "author": "SK 3.7",
+  "license": "UNLICENSED",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test tests/*.test.cjs",
+    "package:windows": "node scripts/package-windows.cjs"
+  },
+  "devDependencies": {
+    "@electron/packager": "20.3.1",
+    "electron": "45.7.0"
+  }
+}

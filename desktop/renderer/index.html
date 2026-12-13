@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>SK Web · Inventario · Pruebas</title>
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#mainContent">Ir al contenido</a>
+  <aside class="sidebar" aria-label="Navegación principal">
+    <div class="brand">
+      <img class="brand-mark" src="assets/sk-web.png" width="54" height="54" alt="">
+      <div><strong>SK WEB</strong><span>INVENTARIO · ESCRITORIO</span><span class="environment-tag">PRUEBAS</span></div>
+    </div>
+    <div class="workspace-label">CONSULTAS</div>
+    <nav class="navigation">
+      <button class="nav-item active" type="button" data-view="inventory" aria-current="page">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8.5 12 4l9 4.5v11L12 24l-9-4.5z" transform="translate(0 -2)"/><path d="m3 6.5 9 4.5 9-4.5M12 11v11M7.5 4.25l9 4.5"/></svg>
+        <span>Inventario general</span>
+      </button>
+      <button class="nav-item" type="button" data-view="loans">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h15m-4-4 4 4-4 4M20 16H5m4-4-4 4 4 4"/></svg>
+        <span>Préstamos</span><span class="nav-count" id="navLoanCount" hidden></span>
+      </button>
+      <button class="nav-item" type="button" data-view="history">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l3 2"/></svg>
+        <span>Histórico</span>
+      </button>
+    </nav>
+    <div class="workspace-label second-label">HERRAMIENTAS</div>
+    <nav class="navigation" aria-label="Herramientas">
+      <button class="nav-item" type="button" data-view="import">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H5v18h14V8zM14 3v5h5M12 11v7m-3-3 3 3 3-3"/></svg>
+        <span>Preparar importación</span>
+      </button>
+    </nav>
+    <div class="sidebar-bottom">
+      <button type="button" class="admin-link" data-action="open-admin">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6m0-6-9 9M10 4H4v16h16v-6"/></svg>
+        <span>Abrir SK Web Admin</span>
+      </button>
+      <div class="sidebar-foot"><span class="mode-dot"></span><span>Consulta y preparación</span></div>
+      <span class="version" id="appVersion">SK 3.7</span>
+    </div>
+  </aside>
+
+  <main class="main" id="mainContent" tabindex="-1">
+    <header class="page-header">
+      <div class="page-heading"><div class="eyebrow">SK 3.7 / ENTORNO DE PRUEBAS</div><h1 id="pageTitle">Inventario general</h1><p id="pageSubtitle">Existencias disponibles por bodega.</p></div>
+      <div class="header-actions">
+        <div class="connection" id="connectionBadge"><span class="connection-dot"></span><span id="connectionText">Consulta local</span></div>
+        <button class="button secondary" type="button" data-action="open-snapshot"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h7l2 2h9v12H3zM3 12h18"/></svg>Abrir copia</button>
+        <button class="button primary" type="button" data-action="connect" id="connectButton"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 8V3m6 5V3M7 8h10v4a5 5 0 0 1-10 0zM12 17v4"/></svg>Conectar</button>
+        <button class="button secondary" type="button" data-action="disconnect" id="disconnectButton" hidden>Desconectar</button>
+      </div>
+    </header>
+
+    <div class="message" id="globalMessage" role="status" aria-live="polite" hidden><span id="globalMessageText"></span><button type="button" id="dismissMessage" aria-label="Cerrar aviso">×</button></div>
+    <div class="warning-panel" id="warningPanel" hidden><strong>Datos por revisar</strong><ul id="warningList"></ul></div>
+
+    <section class="page" data-page="inventory" aria-label="Inventario general">
+      <div class="summary-grid">
+        <article class="summary-card"><span class="summary-label">REFERENCIAS DEL CATÁLOGO</span><strong id="catalogCount">—</strong><span class="summary-note">Un elemento, todas las bodegas</span></article>
+        <article class="summary-card"><span class="summary-label">BODEGAS DISPONIBLES</span><strong id="warehouseCount">—</strong><span class="summary-note">De las 5 bodegas del sistema</span></article>
+        <article class="summary-card"><span class="summary-label">PRÉSTAMOS PENDIENTES</span><strong id="loanCount">—</strong><span class="summary-note">Registros para consultar aparte</span></article>
+        <article class="summary-card snapshot-card"><span class="summary-label">CORTE DE LA CONSULTA</span><strong class="date-value" id="snapshotDate">Sin datos</strong><span class="summary-note" id="snapshotSource">Abre una copia o conecta el servicio</span></article>
+      </div>
+
+      <section class="panel">
+        <div class="panel-header"><div><h2>Catálogo unificado</h2><p>Compara el mismo elemento entre bodegas.</p></div><div class="toolbar-actions"><button type="button" class="button secondary compact" data-action="save-snapshot" id="saveSnapshotButton" disabled>Guardar copia</button><button type="button" class="button secondary compact" data-action="export-inventory" id="exportInventoryButton" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M4 16v5h16v-5"/></svg>Exportar</button><button type="button" class="button secondary compact" data-action="refresh" id="refreshButton" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M6 6a8 8 0 0 1 13 4M5 14a8 8 0 0 0 13 4"/></svg>Actualizar</button></div></div>
+        <div class="filter-row"><label class="search-field"><span class="sr-only">Buscar en el inventario</span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><input id="inventorySearch" type="search" placeholder="Buscar elemento o repuesto…" autocomplete="off"></label><label class="select-field"><span class="sr-only">Tipo de elemento</span><select id="inventoryType"><option value="all">Todos los elementos</option><option value="fixed">Activos fijos</option><option value="common">Elementos comunes</option><option value="spares">Repuestos YT y Columna</option></select></label><label class="check-field"><input id="onlyAvailable" type="checkbox"><span>Con disponibilidad</span></label></div>
+        <div class="empty-state" id="inventoryEmpty"><span class="empty-icon"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="m7 14 17-8 17 8v22l-17 8-17-8zM7 14l17 8 17-8M24 22v22M15 10l17 8"/></svg></span><h3>Tu inventario, en una sola vista</h3><p>Abre una copia guardada o conecta el servicio central para consultar las existencias.</p><div class="empty-actions"><button class="button primary" type="button" data-action="open-snapshot">Abrir copia local</button><button class="button secondary" type="button" data-action="connect">Conectar servicio</button></div><span class="empty-note">Las consultas no modifican los inventarios.</span></div>
+        <div class="table-scroll" id="inventoryTableWrap" tabindex="0" aria-label="Tabla de existencias por bodega" hidden><table class="inventory-table"><thead><tr><th scope="col" class="element-column">Elemento</th><th scope="col" class="unit-column">Unidad</th><th scope="col" class="number-column" data-warehouse-heading="plaza">Plaza B.</th><th scope="col" class="number-column" data-warehouse-heading="production">Producción</th><th scope="col" class="number-column" data-warehouse-heading="desmin">DESMIN</th><th scope="col" class="number-column" data-warehouse-heading="obras">Obras Civiles</th><th scope="col" class="number-column" data-warehouse-heading="selectivos">Selectivos</th><th scope="col" class="number-column total-column">Total<br>disponible</th></tr></thead><tbody id="inventoryBody"></tbody></table></div>
+        <div class="no-results" id="inventoryNoResults" hidden>No hay elementos que coincidan con la búsqueda.</div>
+        <footer class="panel-footer"><span id="inventoryRowsLabel">Sin catálogo cargado</span><span class="legend"><span class="unknown-mark">—</span> Dato no disponible</span></footer>
+      </section>
+      <p class="section-note">Los préstamos se consultan por separado. En activos fijos, las cantidades corresponden a las fichas disponibles.</p>
+    </section>
+
+    <section class="page" data-page="loans" aria-label="Préstamos" hidden>
+      <section class="panel"><div class="panel-header"><div><h2>Préstamos pendientes</h2><p>Consulta el elemento, su origen y quién lo tiene.</p></div><span class="label-pill" id="loanRowsLabel">Sin datos</span></div><div class="filter-row"><label class="search-field"><span class="sr-only">Buscar préstamo</span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><input id="loanSearch" type="search" placeholder="Buscar elemento o responsable…" autocomplete="off"></label><label class="select-field"><span class="sr-only">Bodega de origen</span><select id="loanWarehouse"><option value="all">Todas las bodegas</option></select></label></div><div class="empty-state short" id="loansEmpty"><span class="empty-icon"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M8 16h32M32 8l8 8-8 8M40 32H8m8-8-8 8 8 8"/></svg></span><h3 id="loansEmptyTitle">Abre una consulta de inventario</h3><p id="loansEmptyText">Los préstamos pendientes aparecerán con su responsable y bodega de origen.</p></div><div class="table-scroll" id="loansTableWrap" tabindex="0" aria-label="Tabla de préstamos pendientes" hidden><table><thead><tr><th scope="col">Elemento</th><th scope="col">Bodega de origen</th><th scope="col">Responsable</th><th scope="col" class="numeric">Cantidad</th><th scope="col">Fecha del préstamo</th><th scope="col">Estado</th></tr></thead><tbody id="loansBody"></tbody></table></div></section>
+    </section>
+
+    <section class="page" data-page="history" aria-label="Histórico" hidden>
+      <section class="panel"><div class="panel-header"><div><h2>Archivo histórico</h2><p id="historyFileLabel">Abre una copia SQLite guardada en este equipo.</p></div><div class="toolbar-actions"><button type="button" class="button secondary compact" data-action="export-history" id="exportHistoryButton" disabled>Exportar consulta</button><button type="button" class="button primary compact" data-action="open-history">Abrir histórico SQLite</button></div></div><form class="filter-row history-filters" id="historyForm"><label class="search-field"><span class="sr-only">Buscar en el histórico</span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><input id="historySearch" type="search" placeholder="Buscar en los movimientos…" autocomplete="off"></label><label class="date-field">Desde<input id="historyDateFrom" type="date"></label><label class="date-field">Hasta<input id="historyDateTo" type="date"></label><button type="submit" class="button secondary" id="historyQueryButton" disabled>Consultar</button></form><div class="empty-state" id="historyEmpty"><span class="empty-icon"><svg viewBox="0 0 48 48" aria-hidden="true"><ellipse cx="24" cy="10" rx="16" ry="6"/><path d="M8 10v27c0 3 7 6 16 6s16-3 16-6V10M8 23c0 3 7 6 16 6s16-3 16-6"/></svg></span><h3 id="historyEmptyTitle">Consulta el historial de una bodega</h3><p id="historyEmptyText">Selecciona un archivo SQLite. Puedes buscar y filtrar por fechas sin conectarte.</p></div><div class="table-scroll" id="historyTableWrap" tabindex="0" aria-label="Resultados del archivo histórico" hidden><table class="history-table"><thead><tr><th scope="col">Fecha</th><th scope="col">Movimiento</th><th scope="col">Elemento</th><th scope="col">Responsable</th><th scope="col" class="numeric">Cantidad</th><th scope="col"><span class="sr-only">Detalle</span></th></tr></thead><tbody id="historyBody"></tbody></table></div><footer class="panel-footer history-footer"><span id="historyRowsLabel">Sin archivo abierto</span><div class="pagination"><label class="page-size"><span>Filas</span><select id="historyPageSize" aria-label="Filas por página"><option value="25">25</option><option value="50" selected>50</option><option value="100">100</option></select></label><button type="button" class="icon-button" id="historyPrevious" aria-label="Página anterior" disabled>‹</button><span id="historyPageLabel">Página 1</span><button type="button" class="icon-button" id="historyNext" aria-label="Página siguiente" disabled>›</button></div></footer></section>
+    </section>
+
+    <section class="page" data-page="import" aria-label="Preparar importación" hidden>
+      <div class="import-intro"><div class="intro-copy"><span class="eyebrow">REVISIÓN ANTES DE IMPORTAR</span><h2>Prepara los conteos de inventario</h2><p>Abre el CSV, revisa las diferencias y exporta el archivo para SK Web.</p></div><div class="import-steps" aria-label="Pasos"><span><b>1</b>Abrir CSV</span><span><b>2</b>Revisar</span><span><b>3</b>Exportar</span></div></div>
+      <section class="panel"><div class="panel-header"><div><h2>Vista previa de la importación</h2><p id="importFileLabel">El inventario central se actualiza desde SK Web Admin.</p></div><div class="toolbar-actions"><button type="button" class="button secondary compact" data-action="save-import-template" id="saveImportTemplateButton" disabled>Descargar plantilla</button><button type="button" class="button secondary compact" data-action="save-import" id="saveImportButton" disabled>Exportar revisión</button><button type="button" class="button primary compact" data-action="prepare-import" id="prepareImportButton">Abrir CSV</button></div></div><div class="import-status" id="importStatus" hidden><strong id="importStatusTitle"></strong><span id="importStatusText"></span></div><div class="empty-state" id="importEmpty"><span class="empty-icon"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M29 5H11v38h27V14zM29 5v9h9M18 23h14M18 30h14M18 37h8"/></svg></span><h3>Revisa tu archivo antes de importarlo</h3><p>Se comprobarán los elementos, las bodegas y las cantidades contra la copia de inventario abierta.</p><span class="empty-note" id="importPrerequisite">Abre primero una copia de inventario o conecta el servicio.</span></div><div class="table-scroll" id="importTableWrap" tabindex="0" aria-label="Vista previa del archivo CSV" hidden><table><thead><tr><th scope="col">Elemento</th><th scope="col">Bodega</th><th scope="col" class="numeric">Saldo consultado</th><th scope="col" class="numeric">Cantidad propuesta</th><th scope="col" class="numeric">Diferencia</th></tr></thead><tbody id="importBody"></tbody></table></div><footer class="panel-footer"><span id="importRowsLabel">Sin archivo seleccionado</span><span>La vista previa no modifica saldos.</span></footer></section>
+      <section class="panel import-errors" id="importErrorsPanel" hidden><div class="panel-header"><div><h2>Correcciones del archivo</h2><p>Corrige estas filas en el CSV y vuelve a abrirlo.</p></div><span class="label-pill error-pill" id="importErrorsCount"></span></div><div class="table-scroll"><table><thead><tr><th scope="col" class="line-column">Línea</th><th scope="col">Detalle</th></tr></thead><tbody id="importErrorsBody"></tbody></table></div></section>
+    </section>
+  </main>
+
+  <dialog class="dialog login-dialog" id="connectDialog" aria-labelledby="connectDialogTitle">
+    <form id="connectForm"><div class="dialog-heading"><div><div class="eyebrow">SERVICIO CENTRAL</div><h2 id="connectDialogTitle">Conectar con SK Web</h2></div><button class="icon-button close-dialog" type="button" data-close-dialog="connectDialog" aria-label="Cerrar">×</button></div><p class="dialog-description">Usa el acceso de administrador del servicio de pruebas.</p><label class="field">Enlace del servicio de pruebas<input id="apiUrlInput" name="apiUrl" type="url" autocomplete="url" placeholder="https://script.google.com/macros/s/…/exec" required></label><label class="field">Usuario<input id="usernameInput" name="username" type="text" autocomplete="username" placeholder="Usuario administrador" required></label><label class="field">Contraseña<input id="passwordInput" name="password" type="password" autocomplete="current-password" required></label><p class="inline-error" id="connectError" role="alert" hidden></p><p class="dialog-note">Conecta únicamente el servicio de pruebas, con copias de los datos.</p><div class="dialog-actions"><button type="button" class="button secondary" data-close-dialog="connectDialog">Cancelar</button><button type="submit" class="button primary" id="connectSubmit">Conectar</button></div></form>
+  </dialog>
+
+  <dialog class="dialog detail-dialog" id="itemDialog" aria-labelledby="itemDialogTitle"><div class="dialog-heading"><div><div class="eyebrow">DISPONIBILIDAD POR BODEGA</div><h2 id="itemDialogTitle">Elemento</h2><p id="itemDialogUnit"></p></div><button class="icon-button close-dialog" type="button" data-close-dialog="itemDialog" aria-label="Cerrar ficha">×</button></div><div class="item-balances" id="itemBalances"></div><section class="detail-section"><h3>Préstamos pendientes</h3><div id="itemLoans"></div></section><section class="detail-section"><h3>Traslados entre bodegas</h3><div id="itemTransfers"></div></section></dialog>
+  <dialog class="dialog detail-dialog" id="recordDialog" aria-labelledby="recordDialogTitle"><div class="dialog-heading"><div><div class="eyebrow">REGISTRO HISTÓRICO</div><h2 id="recordDialogTitle">Detalle del movimiento</h2></div><button class="icon-button close-dialog" type="button" data-close-dialog="recordDialog" aria-label="Cerrar detalle">×</button></div><dl class="record-details" id="recordDetails"></dl></dialog>
+</body>
+</html>
