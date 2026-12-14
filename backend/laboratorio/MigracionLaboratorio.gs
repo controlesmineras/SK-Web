@@ -19,6 +19,12 @@ function skLabMigrationFolder_(config) {
 function skLabMigrationFingerprints_(config) {
   const result=[];
   for(const [kind,entries] of [['json',config.sources],['sqlite',config.histories||{}]])for(const key of Object.keys(entries).sort()){
+    const source=entries[key];
+    if(kind==='json'&&source.available===false&&source.status==='missing'){
+      result.push({key,kind,fileId:null,sha256:null,updatedAt:null,stable:true,available:false,declaredMissing:true,
+        expectedName:source.expectedName,absence:JSON.parse(JSON.stringify(source.absence))});
+      continue;
+    }
     const id=entries[key].workingId;
     try{
       const file=skLabFile_(id),before=file.getLastUpdated().toISOString(),blob=file.getBlob(),after=file.getLastUpdated().toISOString();
@@ -32,6 +38,10 @@ function skLabMigrationChanged_(before,after) {
   const byKey=new Map(after.map(row=>[row.kind+':'+row.key,row])),changes=[];
   for(const old of before){
     const current=byKey.get(old.kind+':'+old.key);
+    if(old.declaredMissing===true&&current?.declaredMissing===true&&old.expectedName===current.expectedName&&
+        JSON.stringify(old.absence)===JSON.stringify(current.absence)){
+      byKey.delete(old.kind+':'+old.key);continue;
+    }
     if(!old.available||!old.stable||!current?.available||!current.stable||old.fileId!==current.fileId||old.sha256!==current.sha256||old.updatedAt!==current.updatedAt)
       changes.push({key:old.key,kind:old.kind,before:old,after:current||null});
     byKey.delete(old.kind+':'+old.key);
@@ -77,9 +87,10 @@ function ejecutarMigracionLaboratorio() {
     sourceManifest:manifestIdentity,capturedAt:overview.sampledAt,overview,central};
   const artifacts={
     snapshot:skLabMigrationCreate_(folder,'snapshot-'+runId+'.json',snapshot),
+    overview:skLabMigrationCreate_(folder,'consulta-escritorio-'+runId+'.json',{...overview,environment:'test',labId:config.id}),
     candidate:skLabMigrationCreate_(folder,'candidato-'+runId+'.json',candidate)
   };
-  // La comparación también detecta cambios ocurridos mientras se guardaban los dos primeros artefactos.
+  // La comparación también detecta cambios ocurridos mientras se guardaban los primeros artefactos.
   // No escribe un saldo de destino ni convierte esta ventana de lectura en un corte productivo.
   const beforeReport=skLabMigrationFingerprints_(config),changes=[...skLabMigrationChanged_(before,afterSnapshot),...skLabMigrationChanged_(before,beforeReport)];
   const uniqueChanges=[...new Map(changes.map(row=>[row.kind+':'+row.key,row])).values()];
@@ -101,7 +112,10 @@ function ejecutarMigracionLaboratorio() {
   skLabMigrationManifest_(config,manifestIdentity);
   const manifest=skLabMigrationCreate_(skLabMigrationFolder_(config),'ejecucion-'+runId+'.json',runManifest);
   const response={ok:true,environment:'test',labId:config.id,runId,status:report.status,applied:false,requiresApproval:true,
-    sourceCommit:build.sourceCommit,sourceSha256:build.sourceSha256,artifacts,manifest};
+    sourceCommit:build.sourceCommit,sourceSha256:build.sourceSha256,
+    summary:{counts:report.counts,checks:report.checks,issues:report.issues.reduce((rows,issue)=>{
+      const key=issue.severity+':'+issue.code;rows[key]=(rows[key]||0)+1;return rows;
+    },{})},artifacts,manifest};
   console.log(JSON.stringify(response));
   return response;
 }

@@ -8,7 +8,7 @@ const source=fs.readFileSync(path.join(__dirname,'Laboratorio.gs'),'utf8');
 
 function sandbox(){
   let nextId=1;
-  const files=new Map(),folders=new Map(),values={},calls=[];
+  const files=new Map(),folders=new Map(),values={},calls=[],logs=[];
   const keys=['central','production','desmin','obras','selectivos'];
   const ids=Object.fromEntries(keys.map(key=>[key,'original_file_'+key]));
   Object.assign(values,{SK_LAB_SOURCE_SCRIPT_ID:'original_script',SK_LAB_SOURCE_IDS:JSON.stringify(ids),
@@ -36,7 +36,7 @@ function sandbox(){
   }
   for(const key of keys)file(ids[key],`sk-web-${key}.json`,JSON.stringify(key==='central'?{inventoryCriteria:[],inventoryStock:[],assets:[],personal:[]}:{consumptions:[],incomes:[],warehouseMovements:[]}));
   const props={getProperty:key=>values[key]??null,getProperties:()=>({...values}),setProperty:(key,value)=>{values[key]=value;},setProperties:input=>Object.assign(values,input),deleteProperty:key=>delete values[key]};
-  const context=vm.createContext({console,PropertiesService:{getScriptProperties:()=>props},ScriptApp:{getScriptId:()=> 'test_script'},
+  const context=vm.createContext({console:{log:value=>logs.push(value)},PropertiesService:{getScriptProperties:()=>props},ScriptApp:{getScriptId:()=> 'test_script'},
     SK_LAB_BUILD_:{sourceCommit:'a'.repeat(40),sourceDirty:false,sourceSha256:'b'.repeat(64)},
     historyRowVersion_:row=>crypto.createHash('sha256').update(JSON.stringify(row)).digest('base64url'),
     LockService:{getScriptLock:()=>({waitLock(){},releaseLock(){}})},
@@ -46,7 +46,19 @@ function sandbox(){
       base64EncodeWebSafe:bytes=>Buffer.from(bytes).toString('base64url'),getUuid:()=>crypto.randomUUID(),formatDate:()=> '2026-12-13_170000',newBlob:(bytes,type,name)=>blob(bytes,name)}
   });
   vm.runInContext(source,context);
-  return {context,values,files,folders,calls,ids,file};
+  return {context,values,files,folders,calls,ids,file,logs};
+}
+
+function declareMissing(s,keys){
+  const ids=JSON.parse(s.values.SK_LAB_SOURCE_IDS),searches=[];
+  for(const key of keys){delete ids[key];s.files.delete(s.ids[key]);}
+  s.values.SK_LAB_SOURCE_IDS=JSON.stringify(ids);s.values.SK_LAB_MISSING_SOURCES=JSON.stringify(keys);
+  s.context.DriveApp.getFilesByName=name=>{
+    assert.ok(keys.some(key=>name===`sk-web-${key}.json`),'Solo puede buscarse el nombre exacto de una fuente declarada ausente.');
+    searches.push(name);const rows=[...s.files.values()].filter(file=>file.getName()===name);let index=0;
+    return {hasNext:()=>index<rows.length,next:()=>rows[index++]};
+  };
+  return searches;
 }
 
 test('sin configuración bloquea antes de cualquier acceso a Drive',()=>{
@@ -61,6 +73,8 @@ test('el proyecto original y un proyecto con credenciales previas no se preparan
 test('la preparación conserva contenido e IDs internos y el backend solo cambia la copia de trabajo',()=>{
   const s=sandbox();const before=Object.fromEntries([...s.files].map(([id,file])=>[id,file.getBlob().getDataAsString()]));
   const result=s.context.prepararLaboratorioInventario();assert.equal(result.environment,'test');assert.ok(result.labId);
+  assert.equal(JSON.parse(s.logs[0]).labId,result.labId);
+  for(const secret of ['SK_AUTH_SECRET','SK_AUTH_SALT','SK_SYNC_KEY'])assert.ok(!s.logs.join('').includes(s.values[secret]));
   const config=JSON.parse(s.values.SK_LAB_CONFIG),adapter=s.context.skLabDrive_();
   for(const [key,entry] of Object.entries(config.sources)){
     assert.equal(s.files.get(entry.baselineId).getBlob().getDataAsString(),before[s.ids[key]]);
@@ -89,6 +103,94 @@ test('IDs repetidos o una copia eliminada no permiten fallback',()=>{
   assert.throws(()=>a.context.prepararLaboratorioInventario(),/distintos/);
   const b=sandbox();b.context.prepararLaboratorioInventario();const config=JSON.parse(b.values.SK_LAB_CONFIG);
   b.files.delete(config.sources.central.workingId);assert.throws(()=>b.context.skLabDrive_().getFilesByName('sk-web-central.json'),/missing/);
+});
+test('copia únicamente fuentes existentes y conserva la ausencia explícita sin crear bases vacías',()=>{
+  const s=sandbox(),missing=['desmin','obras','selectivos'],searches=declareMissing(s,missing);
+  const originals=Object.fromEntries([...s.files].map(([id,file])=>[id,file.getBlob().getDataAsString()]));
+  const result=s.context.prepararLaboratorioInventario(),config=JSON.parse(s.values.SK_LAB_CONFIG);
+  assert.deepEqual(Array.from(result.sources),['central','production']);assert.deepEqual(Array.from(result.missingSources),missing);
+  assert.deepEqual(searches,missing.concat(missing).map(key=>`sk-web-${key}.json`));
+  assert.deepEqual(Object.keys(config.sources),['central','production',...missing]);
+  for(const key of missing){
+    const entry=config.sources[key];assert.equal(entry.available,false);assert.equal(entry.status,'missing');
+    assert.equal(entry.expectedName,`sk-web-${key}.json`);assert.equal(entry.absence.method,'exact-drive-name');
+    assert.equal(entry.absence.before.count,0);assert.equal(entry.absence.after.count,0);
+    assert.ok(Date.parse(entry.absence.before.checkedAt)<=Date.parse(entry.absence.after.checkedAt));
+    for(const field of ['sourceId','workingId','baselineId','sha256'])assert.equal(Object.hasOwn(entry,field),false);
+    assert.equal([...s.files.values()].some(file=>file.getName()===entry.expectedName),false);
+    assert.equal(config.histories[key],undefined);
+  }
+  const manifest=JSON.parse(s.files.get(s.values.SK_LAB_MANIFEST_FILE_ID).getBlob().getDataAsString());assert.deepEqual(manifest,config);
+  s.context.DriveApp.getFilesByName=()=>{throw Error('NO GLOBAL LOOKUP AFTER CAPTURE');};
+  const adapter=s.context.skLabDrive_(),beforeCount=s.files.size;
+  for(const key of missing){
+    assert.throws(()=>adapter.getFilesByName(`sk-web-${key}.json`),/declarada ausente/);
+    assert.throws(()=>adapter.createFile(`sk-web-${key}.json`,'{}'),/reemplazo/);
+    assert.throws(()=>adapter.getFolderById(config.archiveFolderId).createFile(s.context.Utilities.newBlob('','application/vnd.sqlite3',`sk-history-${key}-new.sqlite`)),/declarada ausente/);
+  }
+  assert.equal(s.files.size,beforeCount);
+  const audit=s.context.comprobarReferenciasLaboratorio();assert.equal(audit.ok,true);
+  for(const row of audit.sources.filter(row=>row.available===false)){
+    assert.equal(row.referenceMatches,null);assert.equal(row.workingMatches,null);assert.equal(row.absence.after.count,0);
+  }
+  for(const [id,body] of Object.entries(originals))assert.equal(s.files.get(id).getBlob().getDataAsString(),body);
+  assert.equal(s.calls.some(([action])=>action==='write'),false);
+});
+test('no omite fuentes sin declaración, no permite central ausente ni declaraciones contradictorias',()=>{
+  for(const corrupt of [
+    s=>{const ids=JSON.parse(s.values.SK_LAB_SOURCE_IDS);delete ids.desmin;s.values.SK_LAB_SOURCE_IDS=JSON.stringify(ids);},
+    s=>{s.values.SK_LAB_MISSING_SOURCES='["central"]';},
+    s=>{s.values.SK_LAB_MISSING_SOURCES='["desmin","desmin"]';},
+    s=>{s.values.SK_LAB_MISSING_SOURCES='["otra"]';},
+    s=>{s.values.SK_LAB_MISSING_SOURCES='["desmin"]';},
+    s=>{declareMissing(s,['desmin']);s.values.SK_LAB_HISTORY_IDS='{"desmin":{"id":"history-absent","sha256":"hash"}}';}
+  ]){
+    const s=sandbox();corrupt(s);assert.throws(()=>s.context.prepararLaboratorioInventario(),/ausente|ausentes|obligatoria|opcionales|existentes/);
+    assert.equal(s.folders.size,0);assert.equal(s.values.SK_LAB_CONFIG,undefined);assert.deepEqual(s.calls,[]);
+  }
+});
+test('una ausencia falsa o un archivo aparecido durante la copia bloquea la activación',()=>{
+  for(const appearOnSearch of [1,2]){
+    const s=sandbox();declareMissing(s,['desmin']);let count=0;
+    const search=s.context.DriveApp.getFilesByName;
+    s.context.DriveApp.getFilesByName=name=>{
+      if(++count===appearOnSearch)s.file('newly_found_desmin','sk-web-desmin.json','{"consumptions":[]}');
+      return search(name);
+    };
+    assert.throws(()=>s.context.prepararLaboratorioInventario(),/declarada ausente, pero existe/);
+    assert.equal(s.values.SK_LAB_CONFIG,undefined);assert.equal(s.values.SK_AUTH_SECRET,undefined);
+    assert.equal(s.values.SK_LAB_MANIFEST_FILE_ID,undefined);assert.equal(s.calls.some(([action])=>action==='write'),false);
+    if(appearOnSearch===1)assert.equal(s.folders.size,0);
+    assert.equal([...s.files.values()].filter(file=>file.getName()==='sk-web-desmin.json').length,1);
+  }
+});
+test('el overview real mantiene saldos nulos de fuentes ausentes y la sincronización de esas bodegas se rechaza',()=>{
+  const s=sandbox(),missing=['desmin','obras','selectivos'];declareMissing(s,missing);
+  const central=JSON.parse(s.files.get(s.ids.central).getBlob().getDataAsString());
+  central.inventoryCriteria=[{id:'tool',name:'Llave',unit:'Unidad'}];central.inventoryStock=[{id:'stock-tool',itemId:'tool',quantity:6}];
+  central.personal=[{id:'test-person',nombre:'Persona de pruebas'}];
+  s.files.get(s.ids.central).setContent(JSON.stringify(central));s.calls.length=0;
+  s.context.prepararLaboratorioInventario();const config=JSON.parse(s.values.SK_LAB_CONFIG);
+  s.context.DriveApp.getFilesByName=()=>{throw Error('NO GLOBAL LOOKUP AFTER CAPTURE');};
+  const code=fs.readFileSync(path.join(__dirname,'../apps-script/Code.gs'),'utf8').replace(/\bDriveApp\b/g,'skLabDrive_()');
+  vm.runInContext(code,s.context);s.calls.length=0;
+  const snapshot=s.context.inventoryOverviewSnapshot_();assert.equal(snapshot.ok,true);
+  assert.equal(snapshot.balances.find(row=>row.itemId==='tool'&&row.warehouseId==='plaza').quantity,6);
+  for(const key of missing){
+    assert.equal(snapshot.warehouses.find(row=>row.id===key).available,false);
+    assert.equal(snapshot.balances.find(row=>row.itemId==='tool'&&row.warehouseId===key).quantity,null);
+  }
+  assert.equal(snapshot.warehouses.find(row=>row.id==='production').available,true);
+  s.context.findFile_=()=>config.sources.central.workingId;
+  s.context.readFile_=id=>JSON.parse(s.context.skLabFile_(id).getBlob().getDataAsString());
+  s.context.verifyProductionToken_=()=>({personId:'test-person'});s.context.productionCan_=()=>true;
+  for(const key of missing){
+    const target={id:key,file:`sk-web-${key}.json`,label:key};
+    assert.throws(()=>s.context.productionWarehouseSync_({token:'test',pending:[]},target),/declarada ausente/);
+    assert.throws(()=>s.context.productionSaveData_(null,{consumptions:[],incomes:[]},target),/reemplazo/);
+  }
+  assert.equal(s.calls.some(([action])=>action==='write'),false);
+  assert.equal(s.calls.some(([action,id])=>action==='read'&&Object.values(s.ids).includes(id)),false);
 });
 test('una fuente compactada exige su SQLite antes de crear carpetas',()=>{
   const s=sandbox();s.files.get(s.ids.production).setContent(JSON.stringify({consumptions:[],historyState:{version:1}}));

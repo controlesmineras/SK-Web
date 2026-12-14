@@ -41,6 +41,16 @@ function skLabConfig_() {
     throw new Error('La configuración debe conservar las cinco fuentes del laboratorio.');
   for(const key of Object.keys(SK_LAB_FILES_)){
     const source=config.sources?.[key];
+    if(source?.available===false){
+      const absence=source.absence,before=absence?.before,after=absence?.after;
+      if(key==='central'||source.status!=='missing'||source.expectedName!==SK_LAB_FILES_[key]||
+          ['sourceId','workingId','baselineId','sha256'].some(field=>Object.prototype.hasOwnProperty.call(source,field))||
+          absence?.method!=='exact-drive-name'||before?.count!==0||after?.count!==0||
+          !Number.isFinite(Date.parse(before?.checkedAt))||!Number.isFinite(Date.parse(after?.checkedAt))||
+          Date.parse(before.checkedAt)>Date.parse(after.checkedAt)||config.histories?.[key])
+        throw new Error('Falta la constancia de ausencia de '+key+'. Se bloqueó el laboratorio.');
+      continue;
+    }
     if(!source?.sourceId||!source.workingId||!source.baselineId||!source.sha256)
       throw new Error('Falta la copia de '+key+'. Se bloqueó el laboratorio.');
     ids.push(source.sourceId,source.workingId,source.baselineId);
@@ -69,6 +79,7 @@ function skLabInFolder_(file,folderId) {
 }
 function skLabFile_(id) {
   const config=skLabConfig_(),sources=Object.values(config.sources);
+  if(typeof id!=='string'||!id)throw new Error('No se indicó un archivo de trabajo autorizado.');
   if(sources.some(source=>source.sourceId===id||source.baselineId===id)||
       Object.values(config.histories||{}).some(source=>source.sourceId===id||source.baselineId===id))
     throw new Error('El backend de pruebas no puede abrir un original ni una copia de referencia.');
@@ -76,8 +87,11 @@ function skLabFile_(id) {
   const file=DriveApp.getFileById(id);
   if(file.isTrashed()||!skLabInFolder_(file,working?config.workingFolderId:config.archiveFolderId))
     throw new Error('El archivo no pertenece a los datos de trabajo del laboratorio.');
-  if(!working&&!/^sk-history-(central|production|desmin|obras|selectivos)-.+\.sqlite$/.test(file.getName()))
-    throw new Error('El archivo no es un histórico del laboratorio.');
+  if(!working){
+    const archive=file.getName().match(/^sk-history-(central|production|desmin|obras|selectivos)-.+\.sqlite$/);
+    if(!archive)throw new Error('El archivo no es un histórico del laboratorio.');
+    if(config.sources[archive[1]].available===false)throw new Error('La fuente '+archive[1]+' está declarada ausente en este laboratorio.');
+  }
   const result={
     getId:()=>file.getId(),getName:()=>file.getName(),getBlob:()=>file.getBlob(),
     getLastUpdated:()=>file.getLastUpdated(),isTrashed:()=>file.isTrashed(),
@@ -99,9 +113,11 @@ function skLabArchiveFolder_() {
     getId:()=>folder.getId(),isTrashed:()=>folder.isTrashed(),getSharingAccess:()=>folder.getSharingAccess(),
     getEditors:()=>folder.getEditors(),getViewers:()=>folder.getViewers(),
     createFile:blob=>{
-      skLabConfig_();
-      if(!blob||typeof blob.getName!=='function'||!/^sk-history-(central|production|desmin|obras|selectivos)-.+\.sqlite$/.test(blob.getName()))
+      const current=skLabConfig_(),archive=blob&&typeof blob.getName==='function'&&blob.getName().match(/^sk-history-(central|production|desmin|obras|selectivos)-.+\.sqlite$/);
+      if(!archive)
         throw new Error('Solo se admiten copias SQLite del laboratorio.');
+      if(current.sources[archive[1]].available===false)throw new Error('La fuente '+archive[1]+' está declarada ausente en este laboratorio.');
+      if(folder.isTrashed()||!skLabInFolder_(folder,current.rootFolderId))throw new Error('La carpeta del histórico salió del laboratorio.');
       return skLabFile_(folder.createFile(blob).getId());
     }
   });
@@ -114,6 +130,7 @@ function skLabDrive_() {
     getFilesByName:name=>{
       const key=Object.keys(SK_LAB_FILES_).find(key=>SK_LAB_FILES_[key]===name);
       if(!key)throw new Error('Nombre de archivo no autorizado en el laboratorio.');
+      if(config.sources[key].available===false)throw new Error('La fuente '+key+' está declarada ausente en este laboratorio. No se permite consultar ni modificar una base vacía.');
       return skLabIterator_([skLabFile_(config.sources[key].workingId)]);
     },
     createFile:()=>{throw new Error('No se permite crear una base de reemplazo. Revisa la copia configurada.');},
@@ -133,14 +150,32 @@ function skLabReadInputs_() {
     throw new Error('Usa un proyecto nuevo: se encontraron propiedades de una instalación existente.');
   const sourceScriptId=values.SK_LAB_SOURCE_SCRIPT_ID;
   if(!sourceScriptId||sourceScriptId===ScriptApp.getScriptId())throw new Error('Indica el proyecto original; el laboratorio debe ser otro proyecto.');
-  const sources=JSON.parse(values.SK_LAB_SOURCE_IDS||'null');
-  if(!sources||Object.keys(sources).length!==5||Object.keys(SK_LAB_FILES_).some(key=>!/^[-\w]{10,200}$/.test(sources[key]||''))||
-      new Set(Object.values(sources)).size!==5)throw new Error('Indica los cinco IDs originales distintos en SK_LAB_SOURCE_IDS.');
+  const sources=JSON.parse(values.SK_LAB_SOURCE_IDS||'null'),missing=JSON.parse(values.SK_LAB_MISSING_SOURCES||'[]'),keys=Object.keys(SK_LAB_FILES_);
+  if(!Array.isArray(missing)||new Set(missing).size!==missing.length||missing.some(key=>key==='central'||!keys.includes(key)))
+    throw new Error('Declara solo bodegas opcionales distintas en SK_LAB_MISSING_SOURCES; central es obligatoria.');
+  if(!sources||typeof sources!=='object'||Array.isArray(sources)||Object.keys(sources).some(key=>!keys.includes(key)||missing.includes(key))||
+      Object.keys(sources).length+missing.length!==keys.length||
+      keys.some(key=>!missing.includes(key)&&(typeof sources[key]!=='string'||!/^[-\w]{10,200}$/.test(sources[key])))||
+      new Set(Object.values(sources)).size!==Object.keys(sources).length)
+    throw new Error('Indica IDs originales distintos en SK_LAB_SOURCE_IDS y declara explícitamente cada fuente ausente en SK_LAB_MISSING_SOURCES.');
   const settings=JSON.parse(values.SK_LAB_PRODUCTION_SETTINGS||'null');
   if(!settings||typeof settings.enabled!=='boolean'||typeof settings.allowSpareDelivery!=='boolean'||typeof settings.transferStartAt!=='string')
     throw new Error('Copia la configuración de bodega de Producción en SK_LAB_PRODUCTION_SETTINGS.');
   const histories=JSON.parse(values.SK_LAB_HISTORY_IDS||'{}');
-  return {sourceScriptId,sources,settings,histories,build:skLabBuild_()};
+  if(!histories||typeof histories!=='object'||Array.isArray(histories)||Object.keys(histories).some(key=>!keys.includes(key)||missing.includes(key)))
+    throw new Error('Solo se admiten históricos de fuentes existentes declaradas.');
+  return {sourceScriptId,sources,missing,settings,histories,build:skLabBuild_()};
+}
+
+function skLabVerifyAbsentSource_(key) {
+  if(key==='central'||!Object.prototype.hasOwnProperty.call(SK_LAB_FILES_,key))throw new Error('La fuente ausente no es una bodega opcional.');
+  const name=SK_LAB_FILES_[key],files=DriveApp.getFilesByName(name);
+  while(files.hasNext()){
+    const file=files.next();
+    if(!file.isTrashed()&&file.getName()===name)
+      throw new Error('La fuente '+key+' fue declarada ausente, pero existe '+name+'. Repite la inspección antes de preparar el laboratorio.');
+  }
+  return {checkedAt:new Date().toISOString(),count:0};
 }
 
 function skLabHistoryRequirements_(key,data) {
@@ -184,10 +219,13 @@ function skLabVerifyHistoryRows_(key,requirements,db) {
 function prepararLaboratorioInventario() {
   const lock=LockService.getScriptLock();lock.waitLock(30000);
   try{
-    const input=skLabReadInputs_(),captured={},historyCopies={};
+    const input=skLabReadInputs_(),captured={},historyCopies={},absenceBefore={};
+    for(const key of input.missing)absenceBefore[key]=skLabVerifyAbsentSource_(key);
     for(const key of Object.keys(SK_LAB_FILES_)){
+      if(input.missing.includes(key))continue;
       const file=DriveApp.getFileById(input.sources[key]);
       if(file.isTrashed())throw new Error('El original de '+key+' está en la papelera.');
+      if(file.getName()!==SK_LAB_FILES_[key])throw new Error('El original de '+key+' no tiene el nombre esperado.');
       const before=file.getLastUpdated().getTime(),blob=file.getBlob(),updatedAt=file.getLastUpdated().getTime();
       if(!Number.isFinite(before)||before!==updatedAt)throw new Error('La fuente '+key+' cambió durante la captura. Vuelve a preparar el laboratorio.');
       const data=JSON.parse(blob.getDataAsString('UTF-8'));
@@ -232,7 +270,7 @@ function prepararLaboratorioInventario() {
       const original=baseline.createFile(entry.blob.copyBlob().setName(name)),copy=working.createFile(entry.blob.copyBlob().setName(name));
       if(skLabHash_(original.getBlob())!==entry.sha256||skLabHash_(copy.getBlob())!==entry.sha256)
         throw new Error('La copia de '+key+' no coincide con el original. Se conserva la carpeta para revisión.');
-      config.sources[key]={sourceId:input.sources[key],baselineId:original.getId(),workingId:copy.getId(),sha256:entry.sha256,sourceUpdatedAt:entry.updatedAt};
+      config.sources[key]={available:true,sourceId:input.sources[key],baselineId:original.getId(),workingId:copy.getId(),sha256:entry.sha256,sourceUpdatedAt:entry.updatedAt};
       if(SK_LAB_BRIDGES_[key]){
         const copiedData=JSON.parse(copy.getBlob().getDataAsString('UTF-8'));
         if(copiedData.warehouseMovements!==undefined&&!Array.isArray(copiedData.warehouseMovements))
@@ -260,6 +298,12 @@ function prepararLaboratorioInventario() {
         historyProperties['SK_HISTORY_SQL_'+key]=JSON.stringify({id:active.getId(),sha256,sourceKey:key,sourceFileId:copy.getId(),previous:null,at:config.createdAt});
       }
     }
+    for(const key of input.missing){
+      const after=skLabVerifyAbsentSource_(key);
+      config.sources[key]={available:false,status:'missing',expectedName:SK_LAB_FILES_[key],
+        absence:{method:'exact-drive-name',before:absenceBefore[key],after}};
+    }
+    config.sources=Object.fromEntries(Object.keys(SK_LAB_FILES_).map(key=>[key,config.sources[key]]));
     config.ready=true;
     const manifestPayload=JSON.stringify(config,null,2),manifest=baseline.createFile('manifiesto.json',manifestPayload,MimeType.PLAIN_TEXT);
     const manifestHash=skLabHash_(Utilities.newBlob(manifestPayload,MimeType.PLAIN_TEXT,'manifiesto.json'));
@@ -269,7 +313,9 @@ function prepararLaboratorioInventario() {
       SK_PRODUCTION_WAREHOUSE:JSON.stringify(input.settings),
       SK_AUTH_SECRET:Utilities.getUuid()+Utilities.getUuid(),SK_AUTH_SALT:Utilities.getUuid()+Utilities.getUuid(),SK_SYNC_KEY:Utilities.getUuid()+Utilities.getUuid()
     }));
-    return {ok:true,environment:'test',labId:id,folderUrl:root.getUrl(),sources:Object.keys(config.sources),histories:Object.keys(config.histories)};
+    const result={ok:true,environment:'test',labId:id,folderUrl:root.getUrl(),sources:Object.keys(captured),missingSources:input.missing,histories:Object.keys(config.histories)};
+    console.log(JSON.stringify(result));
+    return result;
   }finally{lock.releaseLock();}
 }
 
@@ -288,9 +334,15 @@ function crearAdministradorLaboratorio() {
 function comprobarReferenciasLaboratorio() {
   const config=skLabConfig_(),sources=[];
   for(const [key,source] of Object.entries(config.sources)){
+    if(source.available===false){
+      sources.push({key,available:false,status:'missing',expectedName:source.expectedName,absence:source.absence,referenceMatches:null,workingMatches:null});
+      continue;
+    }
     const reference=DriveApp.getFileById(source.baselineId);
-    sources.push({key,referenceMatches:skLabInFolder_(reference,config.baselineFolderId)&&skLabHash_(reference.getBlob())===source.sha256,
+    sources.push({key,available:true,referenceMatches:skLabInFolder_(reference,config.baselineFolderId)&&skLabHash_(reference.getBlob())===source.sha256,
       workingMatches:skLabHash_(skLabFile_(source.workingId).getBlob())===source.sha256});
   }
-  return {ok:sources.every(row=>row.referenceMatches),labId:config.id,sources};
+  const result={ok:sources.every(row=>row.available===false||row.referenceMatches),labId:config.id,sources};
+  console.log(JSON.stringify(result));
+  return result;
 }

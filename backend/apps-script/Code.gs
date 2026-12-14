@@ -1475,6 +1475,57 @@ function warehouseQuantityEligible_(item,target){
  return Boolean(item?.id&&!item.deleted&&item.active!==false&&item.recordType!=='formOptions'&&item.id!=='SYSTEM-FORM-OPTIONS-V1'&&
   !truthy_(item.isFixedAsset??item.esActivoFijo??item.fixedAsset??item.CI_ES_A_FIJO)&&(!target||warehouseAccepts_(item,target)));
 }
+// Identidad de consulta compartida. Conserva los registros físicos y sus IDs.
+function inventoryIdentity_(central){
+ const byId=new Map(),repeated=new Set();
+ for(const row of central.inventoryCriteria||[])if(row?.id){if(byId.has(row.id))repeated.add(row.id);byId.set(row.id,choose_(row,byId.get(row.id)));}
+ const criteria=[...byId.values()].filter(row=>!row.deleted&&row.recordType!=='formOptions'&&row.id!=='SYSTEM-FORM-OPTIONS-V1');
+ const aliases=new Map(criteria.map(row=>[row.id,row.id])),groups=[],byItem=new Map(),legacy=new Map();
+ const stockItem=row=>row.itemId||row.criteriaId||row.idElemento;
+ const activeStocks=(central.inventoryStock||[]).filter(row=>row&&!row.deleted&&row.active!==false);
+ const rules=row=>JSON.stringify([cargoNorm_(row.unit||row.CI_UNIDAD_MEDIDA||'Unidad'),
+  truthy_(row.isFixedAsset??row.esActivoFijo??row.fixedAsset??row.CI_ES_A_FIJO),truthy_(row.fractionable),
+  cargoNorm_(row.spareEquipment).replace(/\s/g,'')]);
+ for(const origin of ['YT28','YT29','Columna28','Columna29'])for(const part of productionCatalog_(central.parts||[],central.inventoryCriteria||[],origin).values()){
+  const members=criteria.filter(row=>truthy_(row.isYtSpare)&&part.aliases.includes(row.id));
+  if(!members.length)continue;
+  const stocks=activeStocks.filter(row=>part.aliases.includes(stockItem(row)));
+  let item=members.find(row=>warehouseQuantityEligible_(row,null))||members[0],problem='';
+  if(stocks.length===1){
+   const owner=members.find(row=>row.id===stocks[0].itemId);
+   if(owner&&warehouseQuantityEligible_(owner,null))item=owner;
+   else problem='El saldo está asociado a un alias que no admite edición.';
+  }else if(stocks.length>1)problem='Hay varios registros activos de existencias para los alias de este repuesto.';
+  if(members.some(row=>repeated.has(row.id)))problem='Hay criterios repetidos para los alias de este repuesto.';
+  if(members.some(row=>rules(row)!==rules(item)))problem='Los alias del repuesto tienen reglas de inventario incompatibles.';
+  const group={id:item.id,item,origin,partId:part.partId,aliases:[...new Set([...part.aliases,...members.map(row=>row.id)])],
+   stock:stocks.length===1?stocks[0]:null,problem};
+  groups.push(group);
+  for(const member of members){
+   if(byItem.has(member.id)&&byItem.get(member.id)!==group){group.problem='El criterio corresponde a varios repuestos.';byItem.get(member.id).problem=group.problem;}
+   byItem.set(member.id,group);aliases.set(member.id,item.id);
+  }
+  for(const alias of group.aliases){const owners=legacy.get(alias)||new Set();owners.add(group);legacy.set(alias,owners);}
+ }
+ for(const [alias,owners] of legacy)if(!byId.has(alias)&&owners.size===1){const group=[...owners][0];aliases.set(alias,group.id);}
+ return {criteria,aliases,groups,byItem};
+}
+function warehouseInventoryIdentity_(context){return context.inventoryIdentity||(context.inventoryIdentity=inventoryIdentity_(context.central));}
+function warehouseInventoryReferences_(context){
+ if(context.inventoryReferences)return context.inventoryReferences;
+ const {target,central,book}=context,stocks=new Map(),movements=new Map(),baseRevision=Number(book.historyState?.warehouseBaseRevision)||0;
+ for(const row of central.inventoryStock||[])if(row?.itemId&&!stocks.has(row.itemId))stocks.set(row.itemId,row);
+ if(target){
+  for(const [key,value] of Object.entries(book.historyWarehouseBase||{}))movements.set(key.slice(1),{quantity:Number(value),revision:baseRevision});
+  for(const row of book.warehouseMovements||[]){
+   if(row.status==='rejected')continue;
+   const before=movements.get(row.itemId)||{quantity:0,revision:baseRevision};
+   movements.set(row.itemId,{quantity:before.quantity+(typeof historyWarehouseEffect_==='function'?historyWarehouseEffect_(book,row):Number(row.delta||0)),
+    revision:Math.max(before.revision,Number(row.revision)||0)});
+  }
+ }
+ return context.inventoryReferences={stocks,movements,baseRevision,parts:target===PROD_?productionPartBalancesByCriterion_(book,central):null};
+}
 function warehouseQuantityItem_(context,itemId){
  const item=(context.central.inventoryCriteria||[]).find(row=>row.id===itemId);
  if(!warehouseQuantityEligible_(item,context.target))throw new Error('Este criterio no permite editar la cantidad en esta bodega.');
@@ -1482,13 +1533,22 @@ function warehouseQuantityItem_(context,itemId){
 }
 function warehouseQuantityState_(context,item){
  const {target,central,book}=context;
+ const identity=warehouseInventoryIdentity_(context),group=identity.byItem.get(item.id),index=warehouseInventoryReferences_(context);
+ if(group?.problem)throw new Error('Este criterio no permite editar el grupo de alias. '+group.problem+' Revisa el catálogo y sus existencias.');
+ if(!target&&group?.stock&&group.stock.itemId!==item.id)
+  throw new Error('Este criterio no permite editar este alias. Consulta el inventario vigente para usar el identificador de su existencia.');
  const ledger=target?(book.warehouseMovements||[]):(central.warehouseQuantityHistory||[]);
- const current=!target&&(central.inventoryStock||[]).find(row=>row.itemId===item.id);
+ const current=!target&&index.stocks.get(item.id);
  if(current&&(current.deleted||current.active===false))throw new Error('La existencia fue retirada.');
- const quantity=target?productionWarehouseBalance_(book,item,central,target):Number(current?.quantity||0);
+ let quantity,revision;
+ if(target===PROD_&&truthy_(item.isYtSpare)){
+  const own=index.parts.get(item.id),legacy=index.parts.get(item.productionPartId),part=own&&legacy?(own.order<legacy.order?own:legacy):(own||legacy);
+  if(!part)throw new Error('El repuesto no tiene inventario de origen configurado.');
+  quantity=part.quantity;
+  revision=String(Math.max(index.baseRevision,...part.part.aliases.map(id=>index.movements.get(id)?.revision||0)))+'|'+quantity;
+ }else if(target){const state=index.movements.get(item.id);quantity=state?.quantity??0;revision=String(state?.revision??index.baseRevision)+'|'+quantity;}
+ else{quantity=Number(current?.quantity||0);revision=current?.updatedAt||current?.createdAt||'';}
  if(!Number.isFinite(quantity))throw new Error('El saldo de este elemento no es válido.');
- const last=target?ledger.filter(row=>row.itemId===item.id&&row.status!=='rejected').at(-1):null;
- const revision=target?String(last?.revision||0)+'|'+quantity:(current?.updatedAt||current?.createdAt||'');
  const stock=target?{id:item.id,itemId:item.id,quantity,updatedAt:revision}:
   current||{id:'stock-'+item.id,itemId:item.id,quantity:0,updatedAt:''};
  return {ledger,current,quantity,revision,stock};
@@ -1535,6 +1595,7 @@ function applyWarehouseQuantity_(context,item,q,auth,legacy=false){
   (central.warehouseQuantityHistory||(central.warehouseQuantityHistory=[])).push(event);
   central.updatedAt=nextRevision_(central.updatedAt);
  }
+ delete context.inventoryReferences;delete context.inventoryIdentity;
  context.changed=true;
  return {stock,adjustment,status:'accepted'};
 }
@@ -1570,34 +1631,23 @@ function warehouseInventoryHistory_(book){
   ({id,recordedAt,recordedByName,countedAt,count,totalDifferences}));
 }
 function warehouseInventoryKey_(context,item){
+ const group=warehouseInventoryIdentity_(context).byItem.get(item.id);
+ if(group)return JSON.stringify(['spare',group.origin,group.partId]);
  const spare=context.target===PROD_?productionSpare_(item,context.central):null;
  return spare?spare.origen+'|'+spare.partId:item.id;
 }
 function warehouseInventoryRows_(context){
- const {target,central,book}=context,rows=[],seen=new Set();
- const stocks=new Map((central.inventoryStock||[]).map(row=>[row.itemId,row]));
- const movements=new Map(Object.entries(book.historyWarehouseBase||{}).map(([id,quantity])=>[id.slice(1),{quantity,revision:book.historyState?.warehouseBaseRevision||0}])),parts=target===PROD_?productionPartBalancesByCriterion_(book,central):null;
- for(const row of book.warehouseMovements||[]){
-  if(row.status==='rejected')continue;
-  const previous=movements.get(row.itemId);
-  movements.set(row.itemId,{quantity:(previous?.quantity??0)+(typeof historyWarehouseEffect_==='function'?historyWarehouseEffect_(book,row):Number(row.delta??0)),revision:row.revision||previous?.revision||0});
- }
+ const {target,central}=context,rows=[],seen=new Set(),identity=warehouseInventoryIdentity_(context);
  for(const item of central.inventoryCriteria||[]){
   if(!warehouseQuantityEligible_(item,target))continue;
-  const stock=!target&&stocks.get(item.id),movement=movements.get(item.id);
+  if(identity.aliases.get(item.id)!==item.id)continue;
+  const stock=!target&&warehouseInventoryReferences_(context).stocks.get(item.id);
   if(stock&&(stock.deleted||stock.active===false))continue;
-  let key=item.id,quantity=target?(movement?.quantity??0):Number(stock?.quantity||0);
-  if(target===PROD_&&truthy_(item.isYtSpare)){
-   const own=parts.get(item.id),legacy=parts.get(item.productionPartId);
-   const part=own&&legacy?(own.order<legacy.order?own:legacy):(own||legacy);
-   if(!part)throw new Error((item.name||item.id)+': el repuesto no tiene inventario de origen configurado.');
-   key=part;quantity=part.quantity;
-  }
-  if(!Number.isFinite(quantity))throw new Error((item.name||item.id)+': el saldo no es válido.');
+  const key=warehouseInventoryKey_(context,item);let state;
+  try{state=warehouseQuantityState_(context,item)}catch(error){throw new Error((item.name||item.id)+': '+error.message)}
   if(seen.has(key))continue;seen.add(key);
-  const revision=target?String(movement?.revision||0)+'|'+quantity:(stock?.updatedAt||stock?.createdAt||'');
   rows.push({itemId:item.id,name:item.name||item.CI_ELEMENTO||item.id,unit:item.unit||item.CI_UNIDAD_MEDIDA||'',
-   quantity,stockRevision:revision,integerOnly:truthy_(item.isYtSpare)||Boolean(target&&!truthy_(item.fractionable)),
+   quantity:state.quantity,stockRevision:state.revision,integerOnly:truthy_(item.isYtSpare)||Boolean(target&&!truthy_(item.fractionable)),
    spareEquipment:truthy_(item.isYtSpare)?item.spareEquipment||'':''});
  }
  return rows.sort((a,b)=>a.name.localeCompare(b.name,'es',{numeric:true,sensitivity:'base'}));
@@ -1636,18 +1686,10 @@ function adminInventoryOverview_(q){
 function inventoryOverviewProject_(central,sources,warnings,sampledAt){
  const valid=row=>row&&row.id&&!row.deleted&&!row.reversed&&!row.reversado&&!row.reversalOf&&!row.pending&&!row.syncRejected&&!row.syncError&&row.syncState!=='pending'&&row.status!=='rejected';
  const unique=rows=>{const map=new Map();for(const row of rows||[])if(row?.id)map.set(row.id,choose_(row,map.get(row.id)));return [...map.values()];};
- const criteria=unique(central.inventoryCriteria).filter(row=>!row.deleted&&row.recordType!=='formOptions'&&row.id!=='SYSTEM-FORM-OPTIONS-V1');
- const rawById=new Map(criteria.map(row=>[row.id,row])),aliasSets=new Map(),aliases=new Map(criteria.map(row=>[row.id,row.id]));
+ const identity=inventoryIdentity_(central),{criteria,aliases}=identity;
  const issue=message=>warnings.push(message);
  const fixed=item=>truthy_(item?.isFixedAsset??item?.esActivoFijo??item?.fixedAsset??item?.CI_ES_A_FIJO);
- for(const origin of ['YT28','YT29','Columna28','Columna29'])for(const part of productionCatalog_(central.parts||[],central.inventoryCriteria||[],origin).values()){
-  const candidates=criteria.filter(item=>truthy_(item.isYtSpare)&&part.aliases.includes(item.id));
-  if(!candidates.length)continue;
-  const canonical=(candidates.find(item=>item.active!==false)||candidates[0]).id;
-  for(const item of candidates)aliases.set(item.id,canonical);
-  for(const alias of part.aliases){const ids=aliasSets.get(alias)||new Set();ids.add(canonical);aliasSets.set(alias,ids);}
- }
- for(const [id,ids] of aliasSets)if(!rawById.has(id)&&ids.size===1)aliases.set(id,[...ids][0]);
+ for(const group of identity.groups)if(group.problem)issue((group.item.name||group.id)+': '+group.problem+' Revisa los alias antes de importar un conteo.');
  const itemId=id=>aliases.get(id)||null;
  const items=criteria.filter(row=>aliases.get(row.id)===row.id),itemsById=new Map(items.map(row=>[row.id,row]));
  const catalog=items.map(row=>({id:row.id,name:row.name||row.nombre||row.elemento||row.CI_ELEMENTO||row.id,unit:row.unit||row.CI_UNIDAD_MEDIDA||'Unidad',
@@ -1731,10 +1773,11 @@ function inventoryOverviewProject_(central,sources,warnings,sampledAt){
   const group=stocks.get(id)||[];group.push(row);stocks.set(id,group);
  }
  for(const source of sources){
+  const referenceContext={central,book:source.book,target:source.target||null,warehouse:source.id,inventoryIdentity:identity};
   let parts=null,sourceValid=source.available;
   if(source.available&&source.book.historyState&&typeof historyWarehouseEffect_!=='function'){sourceValid=false;issue('Falta el módulo operativo del historial para comprobar '+source.label+'.');}
   if(source.id==='production'&&sourceValid){
-   try{parts=productionPartBalancesByCriterion_(source.book,central);}catch(error){issue('No se pudieron comprobar los repuestos de Producción: '+String(error.message||error));}
+   try{parts=warehouseInventoryReferences_(referenceContext).parts;}catch(error){issue('No se pudieron comprobar los repuestos de Producción: '+String(error.message||error));}
   }
   const movements=new Map();
   if(source.target&&sourceValid){
@@ -1760,6 +1803,15 @@ function inventoryOverviewProject_(central,sources,warnings,sampledAt){
    }else if(sourceValid&&!supported)quantity=0;
    if(quantity!==null&&(!Number.isFinite(quantity)||quantity<0)){issue('El saldo de '+(item.name||id)+' en '+source.label+' requiere revisión.');quantity=null;}
    if(unknown.has(pair(source.id,id)))quantity=null;
+   if(sourceValid&&supported&&!isFixed){
+    if(quantity!==null){
+     try{
+      const state=warehouseQuantityState_(referenceContext,item);
+      if(Math.abs(state.quantity-quantity)>QUANTITY_EPSILON_)throw new Error('El saldo lógico no coincide con el registro editable.');
+      stockRevision=state.revision;
+     }catch(error){quantity=null;stockRevision=null;issue((item.name||id)+' en '+source.label+': '+String(error.message||error));}
+    }else stockRevision=null;
+   }
    balances.push({itemId:id,warehouseId:source.id,quantity,stockRevision,integerOnly:isFixed||truthy_(item.isYtSpare)||Boolean(source.target&&!truthy_(item.fractionable))});
   }
  }

@@ -126,3 +126,33 @@ test('disabled warehouses remain unknown in the matrix even when a stale numeric
   const prepared=prepareImport('itemId;bodega;cantidadFisica\ntool-1;production;0',data);
   assert.equal(prepared.valid,false);assert.match(prepared.errors[0].message,/habilitada/);
 });
+
+test('numeric or blank local revisions cannot produce an import bundle or a template row',()=>{
+  const {importTemplateCsv}=require('../main.cjs');
+  for(const revision of [0,12,'',' \t\n',null,undefined]){
+    const data=snapshot();data.balances[0].stockRevision=revision;
+    const current=validateOverview(data);
+    assert.equal(current.balances[0].stockRevision,null);
+    assert.equal(current.balances[0].quantity,4);
+    const result=prepareImport('itemId;bodega;cantidadFisica\ntool-1;plaza;2',current);
+    assert.equal(result.valid,false);assert.equal(result.rows.length,0);assert.match(result.errors[0].message,/revisión verificable/);
+    assert.doesNotMatch(importTemplateCsv(current),/"tool-1";"plaza"/);
+  }
+  const data=snapshot();data.balances[0].stockRevision='12';
+  const valid=prepareImport('itemId;bodega;cantidadFisica\ntool-1;plaza;2',data);
+  assert.equal(valid.valid,true);assert.equal(valid.rows[0].stockRevision,'12');
+});
+
+test('a copy with only Plaza and Production keeps the other three warehouses unknown',()=>{
+  const data=snapshot(),present=new Set(['plaza','production']);
+  data.warehouses=data.warehouses.filter(row=>present.has(row.id));
+  data.balances=data.balances.filter(row=>present.has(row.warehouseId));
+  const current=validateOverview(data),row=inventoryRows(current).find(item=>item.itemId==='tool-1');
+  assert.deepEqual(current.warehouses.map(source=>source.id),['plaza','production']);
+  assert.deepEqual(row.quantities,{plaza:4,production:0,desmin:null,obras:null,selectivos:null});
+  assert.equal(row.totalAvailable,null);
+  for(const id of ['desmin','obras','selectivos']){
+    const result=prepareImport('itemId;bodega;cantidadFisica\ntool-1;'+id+';0',current);
+    assert.equal(result.valid,false);assert.equal(result.rows.length,0);assert.match(result.errors[0].message,/bodega/);
+  }
+});

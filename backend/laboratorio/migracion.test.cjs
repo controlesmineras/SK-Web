@@ -17,6 +17,66 @@ function addAsset(input,asset){
  input.overview.balances.push(...input.overview.warehouses.map(row=>({itemId:'drill',warehouseId:row.id,quantity:row.id==='plaza'?1:0,stockRevision:'assets-v1',integerOnly:true})));
 }
 const sum=candidate=>candidate.balances.reduce((value,row)=>value+row.quantity,0);
+test('una fuente declarada ausente conserva su evidencia y no crea aperturas de saldo cero',()=>{
+ const input=fixture(),at=input.overview.sampledAt;
+ for(const key of ['desmin','obras','selectivos']){
+  input.sourceManifest.sources[key]={available:false,status:'missing',expectedName:'sk-web-'+key+'.json',
+   absence:{method:'exact-drive-name',before:{checkedAt:at,count:0},after:{checkedAt:at,count:0}}};
+  input.overview.warehouses.find(row=>row.id===key).available=false;
+  input.overview.balances.find(row=>row.warehouseId===key).quantity=null;
+ }
+ const {candidate,report}=prepare(input);
+ assert.equal(report.status,'blocked');assert.equal(report.checks.sourceIsolation,true);assert.equal(report.checks.allSourcesAvailable,false);
+ assert.equal(candidate.balances.length,2);assert.equal(sum(candidate),10);
+ assert.equal(candidate.historyReferences.filter(row=>row.status==='missing').length,3);
+ assert.ok(!report.issues.some(row=>row.code==='missing-source'));
+ assert.equal(report.unknownBalances.length,3);assert.ok(report.unknownBalances.every(row=>row.quantity===null));
+});
+test('una ausencia contradicha, incompleta o atribuida a central bloquea la procedencia',()=>{
+ for(const invalid of ['evidence','evidence-time','ids','empty-ids','central']){
+  const input=fixture(),key=invalid==='central'?'central':'desmin',at=input.overview.sampledAt;
+  input.sourceManifest.sources[key]={available:false,status:'missing',expectedName:'sk-web-'+key+'.json',
+   absence:{method:'exact-drive-name',before:{checkedAt:at,count:0},after:{checkedAt:at,count:0}}};
+  if(invalid==='evidence')input.sourceManifest.sources[key].absence.after.count=1;
+  if(invalid==='evidence-time')input.sourceManifest.sources[key].absence.after.checkedAt='2025-01-01T00:00:00.000Z';
+  if(invalid==='ids')input.sourceManifest.sources[key].workingId='invented';
+  if(invalid==='empty-ids')input.sourceManifest.sources[key].workingId=null;
+  const result=prepare(input);assert.equal(result.report.status,'blocked');assert.equal(result.report.checks.sourceIsolation,false);
+  assert.ok(result.report.issues.some(row=>row.code==='invalid-absence-evidence'));
+ }
+});
+test('un saldo numérico no habilita una apertura cuando la fuente se documentó como ausente',()=>{
+ const input=fixture(),at=input.overview.sampledAt;
+ input.sourceManifest.sources.desmin={available:false,status:'missing',expectedName:'sk-web-desmin.json',
+  absence:{method:'exact-drive-name',before:{checkedAt:at,count:0},after:{checkedAt:at,count:0}}};
+ const {candidate,report}=prepare(input);
+ assert.equal(candidate.warehouses.find(row=>row.id==='desmin').available,false);
+ assert.ok(!candidate.balances.some(row=>row.warehouseId==='desmin'));assert.equal(report.status,'blocked');
+ assert.ok(report.issues.some(row=>row.code==='unproven-balance'));assert.ok(report.issues.some(row=>row.code==='unproven-warehouse'));
+});
+test('una lectura no disponible impide aperturas numéricas y no figura como fuente completa',()=>{
+ const input=fixture();input.overview.warehouses.find(row=>row.id==='production').available=false;
+ const {candidate,report}=prepare(input);
+ assert.equal(report.status,'blocked');assert.equal(report.checks.allSourcesAvailable,false);
+ assert.ok(!candidate.balances.some(row=>row.warehouseId==='production'));
+ assert.ok(report.issues.some(row=>row.code==='unproven-balance'));
+});
+test('los activos de una bodega no verificada conservan la ficha y disponibilidad desconocida',()=>{
+ for(const missing of [true,false]){
+  const input=fixture(),at=input.overview.sampledAt;
+  addAsset(input,{id:'af-unknown',criteriaId:'drill',clase:'Taladro',ubicacion:'Bodega Desmin',estado:'Operativo',minaPropietaria:'Sandra K.'});
+  input.overview.warehouses.find(row=>row.id==='desmin').available=false;
+  for(const row of input.overview.balances)if(row.warehouseId==='desmin')row.quantity=null;
+  if(missing)input.sourceManifest.sources.desmin={available:false,status:'missing',expectedName:'sk-web-desmin.json',
+   absence:{method:'exact-drive-name',before:{checkedAt:at,count:0},after:{checkedAt:at,count:0}}};
+  const {candidate,report}=prepare(input),assignment=candidate.assetAssignments.find(row=>row.assetId==='af-unknown');
+  assert.equal(assignment.available,null);assert.equal(assignment.warehouseId,'desmin');
+  assert.deepEqual(candidate.assets[0],input.central.assets[0]);
+  const difference=report.differences.find(row=>row.warehouseId==='desmin'&&row.itemId==='drill');
+  assert.equal(difference.before,null);assert.equal(difference.after,null);assert.equal(difference.comparable,false);
+  assert.ok(!candidate.balances.some(row=>row.warehouseId==='desmin'));assert.equal(report.status,'blocked');
+ }
+});
 test('crea aperturas 6+4+3=13 y conserva historia por referencia sin mutar ni reconstruir movimientos',()=>{
  const input=fixture(),before=clone(input),{candidate,report}=prepare(input);
  assert.equal(report.status,'ready');assert.equal(report.applied,false);assert.equal(report.requiresApproval,true);assert.equal(sum(candidate),13);
@@ -84,6 +144,15 @@ test('un manifiesto de producción o IDs compartidos bloquean el candidato',()=>
  const input=fixture();input.sourceManifest.mode='production';assert.equal(prepare(input).report.status,'blocked');
  input.sourceManifest.mode='test';input.sourceManifest.sources.central.workingId=input.sourceManifest.sources.central.sourceId;
  const result=prepare(input);assert.equal(result.report.status,'blocked');assert.equal(result.report.checks.sourceIsolation,false);
+});
+test('la consulta marcada debe corresponder al laboratorio del manifiesto',()=>{
+ for(const marker of [{environment:'test',labId:'another-lab'},{environment:'test'},{labId:'lab-1'}]){
+  const input=fixture();Object.assign(input.overview,marker);
+  const result=prepare(input);assert.equal(result.report.status,'blocked');
+  assert.ok(result.report.issues.some(row=>row.code==='wrong-laboratory-overview'));
+ }
+ const input=fixture();Object.assign(input.overview,{environment:'test',labId:input.sourceManifest.id});
+ assert.equal(prepare(input).report.status,'ready');
 });
 test('el mismo código ejecuta en Apps Script sin module, require ni APIs de Node',()=>{
  const ctx=vm.createContext({input:fixture()});vm.runInContext(fs.readFileSync(require.resolve('./migracion.cjs'),'utf8'),ctx);

@@ -20,8 +20,8 @@ function unique(rows,key,label){
 }
 function revision(value){
   if(value===undefined||value===null||value==='')return null;
-  if(typeof value==='string'&&!value.includes('\u0000'))return value;
-  if(Number.isSafeInteger(value)&&value>=0)return value;
+  if(typeof value==='string'&&!value.includes('\u0000'))return value.trim()?value:null;
+  if(Number.isSafeInteger(value)&&value>=0)return null;
   fail('La revisión del saldo no es válida.');
 }
 function validateOverview(snapshot){

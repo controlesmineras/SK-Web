@@ -49,17 +49,41 @@ function sandbox(){
  const artifact=role=>JSON.parse(created.find(row=>row.getName().startsWith(role+'-')).getBlob().getDataAsString());
  return {context,config,build,files,folders,created,reads,logs,state,properties,central,overview,file,artifact};
 }
-test('el ejecutor guarda cuatro archivos nuevos y trazables sin modificar ninguna copia de datos',()=>{
+test('el ejecutor guarda cinco archivos nuevos y trazables sin modificar ninguna copia de datos',()=>{
  const s=sandbox(),original=[...s.files].map(([id,row])=>[id,row.body]);
  const result=s.context.ejecutarMigracionLaboratorio();
- assert.equal(result.status,'ready');assert.equal(result.applied,false);assert.equal(s.created.length,4);
+ assert.equal(result.status,'ready');assert.equal(result.applied,false);assert.equal(s.created.length,5);
  for(const [id,body] of original)assert.equal(s.files.get(id).body,body);
  assert.deepEqual(s.artifact('snapshot').central,s.central);assert.equal(s.artifact('candidato').balances.reduce((total,row)=>total+row.quantity,0),13);
+ const desktop=s.artifact('consulta-escritorio');assert.equal(desktop.protocol,'inventory-overview-v1');assert.equal(desktop.environment,'test');assert.equal(desktop.labId,'lab');
+ assert.equal(desktop.central,undefined);assert.deepEqual(desktop.catalog,s.overview.catalog);
  const manifest=s.artifact('ejecucion');assert.equal(manifest.sourceCommit,s.build.sourceCommit);assert.equal(manifest.laboratoryManifest.fileId,'lab-manifest');
  assert.equal(manifest.workingSources.before.length,5);assert.equal(s.artifact('reporte').checks.workingSourcesStable,true);
  for(const metadata of Object.values(manifest.artifacts))assert.equal(metadata.sha256,hash(s.files.get(metadata.fileId).body));
  assert.equal(result.manifest.sha256,hash(s.files.get(result.manifest.fileId).body));
  assert.ok(s.reads.every(id=>id.startsWith('work-')||id.startsWith('artifact-')));assert.doesNotMatch(s.logs.join(''),/PRIVATE NAME/);
+});
+test('las ausencias documentadas conservan fuentes estables y saldos desconocidos sin abrir IDs ficticios',()=>{
+ const s=sandbox(),at=s.overview.sampledAt;
+ for(const key of ['desmin','obras','selectivos']){
+  s.config.sources[key]={available:false,status:'missing',expectedName:'sk-web-'+key+'.json',
+   absence:{method:'exact-drive-name',before:{checkedAt:at,count:0},after:{checkedAt:at,count:0}}};
+  s.files.delete('work-'+key);s.overview.warehouses.find(row=>row.id===key).available=false;
+  s.overview.balances.find(row=>row.warehouseId===key).quantity=null;
+ }
+ const result=s.context.ejecutarMigracionLaboratorio(),report=s.artifact('reporte');
+ assert.equal(result.status,'blocked');assert.equal(report.checks.workingSourcesStable,true);assert.equal(report.checks.sourceIsolation,true);
+ assert.ok(!report.issues.some(row=>row.code==='working-source-changed'));
+ assert.equal(s.artifact('candidato').balances.length,2);assert.equal(s.artifact('candidato').balances.reduce((sum,row)=>sum+row.quantity,0),10);
+ const missing=s.artifact('ejecucion').workingSources.before.filter(row=>row.declaredMissing);
+ assert.equal(missing.length,3);assert.ok(missing.every(row=>row.fileId===null&&row.available===false&&row.stable===true));
+ assert.ok(s.reads.every(id=>id==='work-central'||id==='work-production'||id.startsWith('artifact-')));
+});
+test('perder una copia existente no se confunde con una ausencia declarada',()=>{
+ const s=sandbox();s.files.delete('work-desmin');
+ s.context.ejecutarMigracionLaboratorio();const report=s.artifact('reporte');
+ assert.equal(report.status,'blocked');assert.equal(report.checks.workingSourcesStable,false);
+ assert.ok(report.issues.some(row=>row.code==='working-source-changed'&&row.details.key==='desmin'));
 });
 test('cambios durante el snapshot o durante el guardado bloquean el informe aunque el candidato sea legible',()=>{
  for(const moment of ['snapshot','creation']){

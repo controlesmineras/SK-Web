@@ -123,6 +123,52 @@ test('los alias de un repuesto no permiten contar dos veces el mismo saldo',()=>
  q.rows.push({...q.rows[0],itemId:'alias'});
  assert.throws(()=>r.inventory(q),/repetidos/);assert.equal(r.writes,0);
 });
+function ownAliasStock(r){
+ const central=r.books.get(fileNames.plaza);
+ central.inventoryStock.push({id:'physical-alias-stock',itemId:'alias',quantity:8,updatedAt:'alias-revision'});
+ return central;
+}
+test('guardar el alias representativo actualiza el registro físico de Plaza y conserva identidad incluso en cero',()=>{
+ const r=service();ownAliasStock(r);const snap=r.snapshot('plaza'),row=snap.rows.find(row=>row.itemId==='alias');
+ assert.equal(row.quantity,8);assert.equal(snap.rows.some(row=>row.itemId==='spare'),false);
+ const first=r.request(snap,{alias:6});assert.equal(r.inventory(first).status,'accepted');
+ let stocks=r.books.get(fileNames.plaza).inventoryStock;assert.equal(stocks.find(row=>row.itemId==='alias').id,'physical-alias-stock');
+ assert.equal(stocks.find(row=>row.itemId==='alias').quantity,6);assert.equal(stocks.some(row=>row.itemId==='spare'),false);
+ const zero=r.request(r.snapshot('plaza'),{alias:0});r.inventory(zero);
+ assert.equal(r.snapshot('plaza').rows.find(row=>row.itemId==='alias').quantity,0);assert.equal(r.inventory(first).status,'already-applied');
+ stocks=r.books.get(fileNames.plaza).inventoryStock;assert.equal(stocks.find(row=>row.itemId==='alias').quantity,0);assert.equal(stocks.some(row=>row.itemId==='spare'),false);
+});
+test('un alias distinto del dueño físico y un saldo cambiado no crean un segundo stock ni alteran el original',()=>{
+ const r=service(),central=ownAliasStock(r),snap=r.snapshot('plaza'),pending=r.request(snap,{alias:6});
+ const other={...pending,operationId:randomUUID(),rows:[{itemId:'spare',quantity:6,observedQuantity:0,stockRevision:''}]};
+ assert.throws(()=>r.inventory(other),/no permite editar este alias/);assert.equal(r.writes,0);
+ central.inventoryStock.find(row=>row.itemId==='alias').quantity=9;
+ assert.throws(()=>r.inventory(pending),/cantidad cambió/);assert.equal(r.writes,0);
+ assert.equal(central.inventoryStock.find(row=>row.itemId==='alias').quantity,9);assert.equal(central.inventoryStock.some(row=>row.itemId==='spare'),false);
+});
+test('Plaza también rechaza contar dos aliases de un grupo sin existencias previas',()=>{
+ const r=service(),snap=r.snapshot('plaza'),q=r.request(snap,{spare:2});q.rows.push({...q.rows[0],itemId:'alias'});
+ assert.throws(()=>r.inventory(q),/repetidos/);assert.equal(r.writes,0);
+ assert.equal(r.books.get(fileNames.plaza).inventoryStock.some(row=>['spare','alias'].includes(row.itemId)),false);
+});
+test('Producción comparte revisión entre aliases y detecta movimientos con efecto neto cero',()=>{
+ const r=service();ownAliasStock(r);const book=r.books.get(fileNames.production);
+ book.incomes=[{id:'opening',kind:'initial',partId:'part',origen:'YT29',cantidad:8,fechaISO:day}];
+ book.warehouseMovements=[{id:'prior',itemId:'spare',revision:7,delta:0,kind:'quantity_adjustment',status:'synced'}];book.warehouseRevision=7;
+ const snap=r.snapshot('production'),row=snap.rows.find(row=>row.itemId==='alias');assert.equal(row.quantity,8);assert.equal(row.stockRevision,'7|8');
+ const pending=r.request(snap,{alias:6});
+ book.warehouseMovements.push({id:'plus',itemId:'spare',revision:8,delta:1,status:'synced'},{id:'minus',itemId:'spare',revision:9,delta:-1,status:'synced'});book.warehouseRevision=9;
+ assert.throws(()=>r.inventory(pending),/cantidad cambió/);assert.equal(r.writes,0);
+ const fresh=r.snapshot('production');assert.equal(fresh.rows.find(row=>row.itemId==='alias').stockRevision,'9|8');
+ const result=r.inventory(r.request(fresh,{alias:6}));assert.equal(result.status,'accepted');assert.equal(r.quantity('production','alias').quantity,6);
+ assert.equal(r.books.get(fileNames.production).warehouseMovements.at(-1).itemId,'alias');assert.equal(r.quantity('plaza','alias').quantity,8);
+});
+test('un grupo con dos registros de Plaza bloquea el lote completo sin escrituras',()=>{
+ const r=service(),central=ownAliasStock(r),snap=r.snapshot('plaza'),q=r.request(snap,{common:1,alias:6});
+ central.inventoryStock.push({id:'conflicting-stock',itemId:'spare',quantity:2,updatedAt:'conflict'});
+ assert.throws(()=>r.inventory(q),/varios registros activos/);assert.equal(r.writes,0);assert.equal(central.inventoryStock.find(row=>row.itemId==='common').quantity,10);
+ assert.throws(()=>r.snapshot('plaza'),/varios registros activos/);
+});
 
 test('un saldo corrupto se informa y no desaparece del inventario',()=>{
  const r=service();r.books.get(fileNames.plaza).inventoryStock[0].quantity='mal';

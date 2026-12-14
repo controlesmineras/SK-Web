@@ -92,6 +92,59 @@ test('los alias de repuestos comparten una sola fila y saldo de Producción',()=
  production.incomes=[{id:'initial',kind:'initial',partId:'legacy-part',origen:'YT29',cantidad:10,fechaISO:today}];production.consumptions=[{id:'use',partId:'spare-b',origen:'YT29',cantidad:2,fechaISO:today}];
  const result=r.call();assert.equal(result.ok,true);assert.deepEqual(result.catalog.filter(row=>row.isYtSpare).map(row=>row.id),['spare-a']);assert.equal(quantity(result,'production','spare-a'),8);assert.equal(result.balances.some(row=>row.itemId==='spare-b'),false);
 });
+function aliasSources(){
+ const r=runtime(),central=r.rows.get('sk-web-central.json'),production=r.rows.get('sk-web-production.json');
+ const a={id:'spare-a',name:'Pieza YT29',unit:'Unidad',isYtSpare:true,spareEquipment:'YT29',productionPartId:'legacy-part'},b={...a,id:'spare-b'};
+ central.inventoryCriteria.push(a,b);central.parts=[{id:'legacy-part',clase:'YT',detalle:'29',nombre:'Pieza'}];
+ central.inventoryStock.push({id:'physical-stock-b',itemId:'spare-b',quantity:8,updatedAt:'revision-b'});
+ production.incomes=[{id:'initial',kind:'initial',partId:'legacy-part',origen:'YT29',cantidad:10,fechaISO:today}];
+ production.consumptions=[{id:'use',partId:'spare-a',origen:'YT29',cantidad:2,fechaISO:today}];
+ production.warehouseMovements.push({id:'other-alias',itemId:'spare-a',kind:'income',quantity:2,delta:2,revision:7,status:'synced'},
+  {id:'older-alias',itemId:'spare-b',kind:'income',quantity:1,delta:1,revision:3,status:'synced'});production.warehouseRevision=7;
+ return {r,central,production,a,b};
+}
+test('el único stock de Plaza define la misma identidad, cantidad y revisión en overview, editor y validador',()=>{
+ const {r,central,production}=aliasSources(),before=clone([...r.rows]),result=r.call();
+ assert.deepEqual(result.catalog.filter(row=>row.isYtSpare).map(row=>row.id),['spare-b']);
+ for(const [warehouse,target,book] of [['plaza',null,central],['production',vm.runInContext('PROD_',r.ctx),production]]){
+  const context={warehouse,target,central,book},rows=r.ctx.warehouseInventoryRows_(context),row=rows.find(row=>row.itemId==='spare-b');
+  const overview=result.balances.find(row=>row.warehouseId===warehouse&&row.itemId==='spare-b');
+  const item=central.inventoryCriteria.find(row=>row.id==='spare-b'),state=r.ctx.warehouseQuantityState_(context,item);
+  assert.ok(row);assert.equal(rows.some(row=>row.itemId==='spare-a'),false);assert.equal(row.quantity,8);
+  assert.equal(overview.quantity,row.quantity);assert.equal(overview.stockRevision,row.stockRevision);
+  assert.equal(state.quantity,row.quantity);assert.equal(state.revision,row.stockRevision);
+  assert.equal(row.stockRevision,warehouse==='plaza'?'revision-b':'7|8');
+ }
+ assert.deepEqual([...r.rows],before);assert.deepEqual([...r.reads.values()],[1,1,1,1,1]);
+});
+test('el representante conserva su ID con saldo cero y al cambiar el orden de los criterios',()=>{
+ const {r,central}=aliasSources();central.inventoryStock.find(row=>row.itemId==='spare-b').quantity=0;
+ central.inventoryCriteria.reverse();
+ const result=r.call();assert.equal(result.catalog.some(row=>row.id==='spare-a'),false);assert.equal(quantity(result,'plaza','spare-b'),0);
+ const rows=r.ctx.warehouseInventoryRows_({target:null,central,book:central});assert.ok(rows.some(row=>row.itemId==='spare-b'&&row.quantity===0));
+});
+test('saldos múltiples, dueño inactivo y reglas incompatibles de aliases quedan desconocidos y sin revisión importable',()=>{
+ for(const corrupt of [
+  ({central})=>central.inventoryStock.push({id:'another-stock',itemId:'spare-a',quantity:0,updatedAt:'other'}),
+  ({b})=>{b.active=false;},
+  ({b})=>{b.unit='Metro';}
+ ]){
+  const fixture=aliasSources();corrupt(fixture);const {r,central}=fixture,before=clone([...r.rows]),result=r.call();
+  const canonical=result.catalog.find(row=>row.isYtSpare).id,row=result.balances.find(row=>row.itemId===canonical&&row.warehouseId==='plaza');
+  assert.equal(row.quantity,null);assert.equal(row.stockRevision,null);assert.match(result.warnings.join(' '),/alias/);
+  assert.throws(()=>r.ctx.warehouseInventoryRows_({target:null,central,book:central}),/alias/);assert.deepEqual([...r.rows],before);
+ }
+});
+test('el estado archivado conserva revisión compartida al restaurar movimientos anteriores de otro alias',()=>{
+ const {r,central,production}=aliasSources();production.incomes=[];production.consumptions=[];
+ production.historyState={version:1,warehouseBaseRevision:12};production.historyWarehouseBase={$tool:4,'$spare-a':3};
+ production.historySpareBase=[{origin:'YT29',partId:'legacy-part',aliases:['legacy-part','spare-a','spare-b'],quantity:8}];
+ production.warehouseMovements=[{id:'restored',itemId:'spare-a',kind:'income',quantity:3,delta:3,revision:5,status:'synced'}];
+ production.historyReceipts={warehouseMovements:{$restored:{v:'confirmed',e:3}}};
+ const result=r.call(),row=result.balances.find(row=>row.itemId==='spare-b'&&row.warehouseId==='production');
+ const context={target:vm.runInContext('PROD_',r.ctx),central,book:production},editable=r.ctx.warehouseInventoryRows_(context).find(row=>row.itemId==='spare-b');
+ assert.equal(row.quantity,8);assert.equal(row.stockRevision,'12|8');assert.equal(editable.quantity,row.quantity);assert.equal(editable.stockRevision,row.stockRevision);
+});
 test('las bases archivadas y un movimiento restaurado conservan su saldo sin sumarlo otra vez',()=>{
  const r=runtime(),desmin=r.rows.get('sk-web-desmin.json');desmin.warehouseMovements=[{id:'restored',itemId:'tool',kind:'income',delta:2,quantity:2,revision:4,status:'synced'}];
  desmin.historyState={version:1,warehouseBaseRevision:4};desmin.historyWarehouseBase={$tool:3};desmin.historyReceipts={warehouseMovements:{$restored:{v:'known',e:2}}};
