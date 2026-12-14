@@ -1,4 +1,4 @@
-const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),crypto=require('node:crypto');
 const {prepararMigracionInventarioPrueba_:prepare}=require('./migracion.cjs');
 const clone=value=>JSON.parse(JSON.stringify(value));
 function fixture(){
@@ -9,6 +9,21 @@ function fixture(){
   balances:warehouses.map((warehouseId,index)=>({itemId:'tool',warehouseId,quantity:[6,4,3,0,0][index],stockRevision:'revision-'+warehouseId,integerOnly:true})),loans:[],transfers:[],warnings:[]};
  const central={inventoryCriteria:[{id:'tool',name:'Llave',unit:'Unidad',allowLoan:true}],assets:[],personal:[{id:'borrower',nombre:'Responsable'}],blendingIncomes:[{id:'old-income',quantity:999}],blendingDeliveries:[{id:'old-delivery',quantity:900}]};
  return {overview,central,sourceManifest};
+}
+function initializedFixture(){
+ const input=fixture(),keys=['desmin','obras','selectivos'],at=input.overview.sampledAt,hash=value=>crypto.createHash('sha256').update(value).digest('base64url');
+ const manifest=input.sourceManifest;manifest.manifestId='base-manifest';manifest.manifestSha256=hash('base');
+ const initialData={schema:3,updatedAt:at,consumptions:[],incomes:[],warehouseMovements:[],inventoryCounts:[],warehouseInventories:[],warehouseRevision:0};
+ manifest.initializations={schema:'laboratory-zero-initialization-v1',environment:'test',id:'initialization-1',labId:manifest.id,scriptId:manifest.scriptId,
+  createdAt:at,sourceCommit:'a'.repeat(40),sourceSha256:'b'.repeat(64),sourceDirty:false,fileId:'init-manifest',sha256:hash('init'),
+  baselineManifest:{fileId:manifest.manifestId,sha256:manifest.manifestSha256},confirmedSources:keys,
+  confirmation:{kind:'user-declared-unstarted-inventory',registeredOpeningQuantity:0,physicalCountPending:true},initialData,
+  sources:Object.fromEntries(keys.map(key=>[key,{expectedName:'sk-web-'+key+'.json',workingId:'initialized-'+key,initialSha256:hash(JSON.stringify(initialData))}]))};
+ for(const key of keys){
+  manifest.sources[key]={available:false,status:'missing',expectedName:'sk-web-'+key+'.json',absence:{method:'exact-drive-name',before:{checkedAt:at,count:0},after:{checkedAt:at,count:0}}};
+  input.overview.balances.find(row=>row.warehouseId===key).quantity=0;
+ }
+ return input;
 }
 function addAsset(input,asset){
  input.central.inventoryCriteria.push({id:'drill',name:'Taladro',unit:'Unidad',isFixedAsset:true,usesSerial:true});
@@ -31,6 +46,47 @@ test('una fuente declarada ausente conserva su evidencia y no crea aperturas de 
  assert.equal(candidate.historyReferences.filter(row=>row.status==='missing').length,3);
  assert.ok(!report.issues.some(row=>row.code==='missing-source'));
  assert.equal(report.unknownBalances.length,3);assert.ok(report.unknownBalances.every(row=>row.quantity===null));
+});
+test('una inicialización autorizada conserva ausencia original y queda pendiente de primer conteo físico',()=>{
+ const input=initializedFixture(),before=clone(input),{candidate,report}=prepare(input);
+ assert.equal(report.status,'review');assert.equal(report.checks.sourceIsolation,true);assert.equal(report.checks.allSourcesAvailable,true);
+ assert.equal(report.checks.originalSourcesComplete,false);assert.equal(report.checks.initializationsVerified,true);assert.equal(report.checks.balancesPreserved,true);
+ assert.equal(report.counts.initializedWarehouses,3);assert.equal(candidate.balances.length,5);assert.equal(sum(candidate),10);
+ for(const key of ['desmin','obras','selectivos']){
+  const opening=candidate.balances.find(row=>row.warehouseId===key),reference=candidate.historyReferences.find(row=>row.sourceKey===key);
+  assert.equal(opening.quantity,0);assert.equal(opening.initialization.physicalCountPending,true);
+  assert.equal(reference.originalStatus,'missing');assert.equal(reference.originalFileId,undefined);assert.equal(reference.baselineFileId,undefined);
+  assert.deepEqual(reference.absence,input.sourceManifest.sources[key].absence);
+ }
+ assert.equal(report.issues.filter(row=>row.code==='pending-first-inventory').length,3);assert.equal(candidate.transactions.length,0);assert.deepEqual(input,before);
+});
+test('un inventario pendiente no vuelve a cero los movimientos de prueba posteriores a la inicialización',()=>{
+ const input=initializedFixture();input.overview.balances.find(row=>row.warehouseId==='desmin').quantity=2;
+ const {candidate,report}=prepare(input),opening=candidate.balances.find(row=>row.warehouseId==='desmin');
+ assert.equal(report.status,'review');assert.equal(opening.quantity,2);assert.equal(opening.initialization.registeredOpeningQuantity,0);
+ assert.equal(report.checks.balancesPreserved,true);assert.equal(report.differences.find(row=>row.warehouseId==='desmin').difference,0);
+});
+test('una constancia ajena, inventada o sobre una fuente existente nunca habilita ceros para la migración',()=>{
+ for(const corrupt of [
+  input=>{input.sourceManifest.initializations.labId='other';},
+  input=>{input.sourceManifest.initializations.baselineManifest.sha256='x'.repeat(43);},
+  input=>{input.sourceManifest.initializations.confirmation.physicalCountPending=false;},
+  input=>{input.sourceManifest.initializations.confirmedSources.push('production');},
+  input=>{input.sourceManifest.initializations.initialData.inventoryCounts=[{id:'fake-count',status:'closed'}];},
+  input=>{input.sourceManifest.sources.desmin=fixture().sourceManifest.sources.desmin;}
+ ]){
+  const input=initializedFixture();corrupt(input);const {candidate,report}=prepare(input);
+  assert.equal(report.status,'blocked');assert.equal(report.checks.sourceIsolation,false);assert.equal(report.checks.initializationsVerified,false);
+  assert.ok(report.issues.some(row=>row.code==='invalid-initialization'));assert.ok(!candidate.balances.some(row=>row.warehouseId==='obras'));
+ }
+ const collision=initializedFixture();collision.sourceManifest.initializations.sources.desmin.workingId=collision.sourceManifest.sources.central.sourceId;
+ const report=prepare(collision).report;assert.equal(report.status,'blocked');assert.equal(report.checks.sourceIsolation,false);assert.ok(report.issues.some(row=>row.code==='source-collision'));
+});
+test('perder una fuente inicializada no permite reutilizar su cero declarado como saldo actual',()=>{
+ const input=initializedFixture();input.overview.warehouses.find(row=>row.id==='desmin').available=false;
+ input.overview.balances.find(row=>row.warehouseId==='desmin').quantity=null;
+ const {candidate,report}=prepare(input);assert.equal(report.status,'blocked');assert.equal(report.checks.allSourcesAvailable,false);
+ assert.ok(!candidate.balances.some(row=>row.warehouseId==='desmin'));assert.equal(report.differences.find(row=>row.warehouseId==='desmin').after,null);
 });
 test('una ausencia contradicha, incompleta o atribuida a central bloquea la procedencia',()=>{
  for(const invalid of ['evidence','evidence-time','ids','empty-ids','central']){

@@ -4,6 +4,8 @@ const SK_LAB_ONLY_ = true;
 const SK_LAB_CONFIG_KEY_ = 'SK_LAB_CONFIG';
 const SK_LAB_MANIFEST_ID_KEY_ = 'SK_LAB_MANIFEST_FILE_ID';
 const SK_LAB_MANIFEST_HASH_KEY_ = 'SK_LAB_MANIFEST_SHA256';
+const SK_LAB_ZERO_INITIALIZATION_KEY_ = 'SK_LAB_ZERO_INITIALIZATION';
+const SK_LAB_ZERO_SOURCE_KEYS_ = ['desmin','obras','selectivos'];
 const SK_LAB_FILES_ = {
   central:'sk-web-central.json', production:'sk-web-production.json',
   desmin:'sk-web-desmin.json', obras:'sk-web-obras.json', selectivos:'sk-web-selectivos.json'
@@ -27,7 +29,7 @@ function skLabIterator_(rows) {
   let index=0;
   return {hasNext:()=>index<rows.length,next:()=>{if(index>=rows.length)throw new Error('No hay más archivos.');return rows[index++];}};
 }
-function skLabConfig_() {
+function skLabConfig_(unactivatedSourceKeys=[]) {
   const props=PropertiesService.getScriptProperties(),raw=props.getProperty(SK_LAB_CONFIG_KEY_);
   if(!raw)throw new Error('El laboratorio no está preparado. Se bloqueó el acceso a los datos.');
   const config=JSON.parse(raw),ids=[];
@@ -65,7 +67,71 @@ function skLabConfig_() {
   if(skLabHash_(blob)!==manifestHash)throw new Error('El manifiesto del laboratorio cambió. Se bloqueó el acceso a los datos.');
   if(JSON.stringify(JSON.parse(blob.getDataAsString('UTF-8')))!==JSON.stringify(config))
     throw new Error('La configuración no coincide con el manifiesto del laboratorio.');
+  const initialization=skLabZeroInitialization_(config,{fileId:manifestId,sha256:manifestHash},unactivatedSourceKeys);
+  if(initialization)config.initializations=initialization;
   return config;
+}
+
+function skLabEmptyWarehouseData_(createdAt) {
+  return {schema:3,updatedAt:createdAt,consumptions:[],incomes:[],warehouseMovements:[],inventoryCounts:[],warehouseInventories:[],warehouseRevision:0};
+}
+function skLabCheckMissingWorkingFiles_(config,ignoredKeys=[]) {
+  const missing=Object.keys(config.sources).filter(key=>config.sources[key].available===false&&!ignoredKeys.includes(key));
+  if(!missing.length)return;
+  const folder=DriveApp.getFolderById(config.workingFolderId);
+  if(folder.isTrashed()||!skLabInFolder_(folder,config.rootFolderId))throw new Error('La carpeta de datos de prueba salió del laboratorio.');
+  for(const key of missing){
+    const files=folder.getFilesByName(SK_LAB_FILES_[key]);
+    while(files.hasNext())if(!files.next().isTrashed())
+      throw new Error('Hay una copia de '+key+' sin constancia de inicialización. Se bloqueó la ejecución parcial o la referencia perdida.');
+  }
+}
+function skLabZeroInitialization_(config,baselineIdentity,unactivatedSourceKeys=[]) {
+  const raw=PropertiesService.getScriptProperties().getProperty(SK_LAB_ZERO_INITIALIZATION_KEY_);
+  if(!raw){
+    skLabCheckMissingWorkingFiles_(config,unactivatedSourceKeys);
+    return null;
+  }
+  const pointer=JSON.parse(raw),reserved=[baselineIdentity.fileId,...Object.values(config.sources).flatMap(row=>[row.sourceId,row.baselineId,row.workingId]),
+    ...Object.values(config.histories||{}).flatMap(row=>[row.sourceId,row.baselineId,row.workingId])].filter(Boolean);
+  if(!pointer||typeof pointer.fileId!=='string'||!pointer.fileId||typeof pointer.sha256!=='string'||!pointer.sha256||reserved.includes(pointer.fileId))
+    throw new Error('Falta una referencia válida de la inicialización de bodegas.');
+  if(!config.reportsFolderId||[config.rootFolderId,config.workingFolderId,config.baselineFolderId,config.archiveFolderId].includes(config.reportsFolderId))
+    throw new Error('La inicialización necesita su carpeta de comparaciones.');
+  const folder=DriveApp.getFolderById(config.reportsFolderId),file=DriveApp.getFileById(pointer.fileId);
+  if(folder.isTrashed()||!skLabInFolder_(folder,config.rootFolderId)||file.isTrashed()||!skLabInFolder_(file,config.reportsFolderId))
+    throw new Error('La constancia de inicialización salió del laboratorio.');
+  const blob=file.getBlob();
+  if(skLabHash_(blob)!==pointer.sha256)throw new Error('La constancia de inicialización cambió. Se bloqueó el laboratorio.');
+  const value=JSON.parse(blob.getDataAsString('UTF-8')),keys=Object.keys(value.sources||{}),confirmation=value.confirmation;
+  if(value.schema!=='laboratory-zero-initialization-v1'||value.environment!=='test'||value.labId!==config.id||
+      value.scriptId!==config.scriptId||!value.id||file.getName()!=='inicializacion-bodegas-'+value.id+'.json'||
+      value.baselineManifest?.fileId!==baselineIdentity.fileId||value.baselineManifest?.sha256!==baselineIdentity.sha256||
+      !Number.isFinite(Date.parse(value.createdAt))||!/^([a-f0-9]{40})$/i.test(value.sourceCommit||'')||
+      !/^([a-f0-9]{64})$/i.test(value.sourceSha256||'')||typeof value.sourceDirty!=='boolean'||
+      confirmation?.kind!=='user-declared-unstarted-inventory'||confirmation.registeredOpeningQuantity!==0||confirmation.physicalCountPending!==true||
+      !Array.isArray(value.confirmedSources)||!keys.length||keys.some(key=>!SK_LAB_ZERO_SOURCE_KEYS_.includes(key))||
+      new Set(value.confirmedSources).size!==keys.length||value.confirmedSources.length!==keys.length||
+      keys.some(key=>!value.confirmedSources.includes(key))||JSON.stringify(value.initialData)!==JSON.stringify(skLabEmptyWarehouseData_(value.createdAt)))
+    throw new Error('La constancia no acredita una inicialización explícita de inventarios pendientes.');
+  const initialHash=skLabHash_(Utilities.newBlob(JSON.stringify(value.initialData),MimeType.PLAIN_TEXT,'inicial.json'));
+  reserved.push(pointer.fileId);
+  for(const key of keys){
+    const source=config.sources[key],entry=value.sources[key];
+    if(source?.available!==false||source.status!=='missing'||config.histories?.[key]||!entry||
+        entry.expectedName!==SK_LAB_FILES_[key]||entry.initialSha256!==initialHash||typeof entry.workingId!=='string'||!entry.workingId||
+        reserved.includes(entry.workingId)||Object.keys(entry).some(field=>!['expectedName','workingId','initialSha256'].includes(field)))
+      throw new Error('La inicialización de '+key+' no corresponde a una fuente ausente y separada.');
+    reserved.push(entry.workingId);
+  }
+  skLabCheckMissingWorkingFiles_(config,keys);
+  return {...value,fileId:pointer.fileId,sha256:pointer.sha256};
+}
+function skLabWorkingSources_(config) {
+  const sources={...config.sources};
+  for(const [key,entry] of Object.entries(config.initializations?.sources||{}))
+    sources[key]={available:true,status:'initialized-zero',expectedName:entry.expectedName,workingId:entry.workingId,sha256:entry.initialSha256};
+  return sources;
 }
 function skLabResponse_(value) {
   let id='';
@@ -78,19 +144,22 @@ function skLabInFolder_(file,folderId) {
   return false;
 }
 function skLabFile_(id) {
-  const config=skLabConfig_(),sources=Object.values(config.sources);
+  const config=skLabConfig_(),sources=Object.values(skLabWorkingSources_(config));
   if(typeof id!=='string'||!id)throw new Error('No se indicó un archivo de trabajo autorizado.');
-  if(sources.some(source=>source.sourceId===id||source.baselineId===id)||
+  if(Object.values(config.sources).some(source=>source.sourceId===id||source.baselineId===id)||
       Object.values(config.histories||{}).some(source=>source.sourceId===id||source.baselineId===id))
     throw new Error('El backend de pruebas no puede abrir un original ni una copia de referencia.');
   const working=sources.some(source=>source.workingId===id);
   const file=DriveApp.getFileById(id);
   if(file.isTrashed()||!skLabInFolder_(file,working?config.workingFolderId:config.archiveFolderId))
     throw new Error('El archivo no pertenece a los datos de trabajo del laboratorio.');
+  const workingEntry=sources.find(source=>source.workingId===id);
+  if(workingEntry?.status==='initialized-zero'&&file.getName()!==workingEntry.expectedName)
+    throw new Error('La copia inicializada no conserva su nombre de bodega.');
   if(!working){
     const archive=file.getName().match(/^sk-history-(central|production|desmin|obras|selectivos)-.+\.sqlite$/);
     if(!archive)throw new Error('El archivo no es un histórico del laboratorio.');
-    if(config.sources[archive[1]].available===false)throw new Error('La fuente '+archive[1]+' está declarada ausente en este laboratorio.');
+    if(skLabWorkingSources_(config)[archive[1]].available===false)throw new Error('La fuente '+archive[1]+' está declarada ausente en este laboratorio.');
   }
   const result={
     getId:()=>file.getId(),getName:()=>file.getName(),getBlob:()=>file.getBlob(),
@@ -98,7 +167,8 @@ function skLabFile_(id) {
     setContent:body=>{
       if(!working)throw new Error('El histórico es inmutable.');
       const current=skLabConfig_();
-      if(!Object.values(current.sources).some(source=>source.workingId===id)||file.isTrashed()||!skLabInFolder_(file,current.workingFolderId))
+      const entry=Object.values(skLabWorkingSources_(current)).find(source=>source.workingId===id);
+      if(!entry||file.isTrashed()||!skLabInFolder_(file,current.workingFolderId)||entry.status==='initialized-zero'&&file.getName()!==entry.expectedName)
         throw new Error('La copia de trabajo dejó de pertenecer al laboratorio.');
       file.setContent(body);return result;
     },
@@ -116,22 +186,22 @@ function skLabArchiveFolder_() {
       const current=skLabConfig_(),archive=blob&&typeof blob.getName==='function'&&blob.getName().match(/^sk-history-(central|production|desmin|obras|selectivos)-.+\.sqlite$/);
       if(!archive)
         throw new Error('Solo se admiten copias SQLite del laboratorio.');
-      if(current.sources[archive[1]].available===false)throw new Error('La fuente '+archive[1]+' está declarada ausente en este laboratorio.');
+      if(skLabWorkingSources_(current)[archive[1]].available===false)throw new Error('La fuente '+archive[1]+' está declarada ausente en este laboratorio.');
       if(folder.isTrashed()||!skLabInFolder_(folder,current.rootFolderId))throw new Error('La carpeta del histórico salió del laboratorio.');
       return skLabFile_(folder.createFile(blob).getId());
     }
   });
 }
 function skLabDrive_() {
-  const config=skLabConfig_();
+  const config=skLabConfig_(),sources=skLabWorkingSources_(config);
   return Object.freeze({
     Access:DriveApp.Access,
     getFileById:id=>skLabFile_(id),
     getFilesByName:name=>{
       const key=Object.keys(SK_LAB_FILES_).find(key=>SK_LAB_FILES_[key]===name);
       if(!key)throw new Error('Nombre de archivo no autorizado en el laboratorio.');
-      if(config.sources[key].available===false)throw new Error('La fuente '+key+' está declarada ausente en este laboratorio. No se permite consultar ni modificar una base vacía.');
-      return skLabIterator_([skLabFile_(config.sources[key].workingId)]);
+      if(sources[key].available===false)throw new Error('La fuente '+key+' está declarada ausente en este laboratorio. No se permite consultar ni modificar una base vacía.');
+      return skLabIterator_([skLabFile_(sources[key].workingId)]);
     },
     createFile:()=>{throw new Error('No se permite crear una base de reemplazo. Revisa la copia configurada.');},
     getFoldersByName:name=>{
@@ -319,6 +389,72 @@ function prepararLaboratorioInventario() {
   }finally{lock.releaseLock();}
 }
 
+// La declaración explícita solo inicializa saldos registrados; no acredita un conteo físico.
+// Se conserva el manifiesto original. La activación ocurre al guardar un único puntero final.
+function inicializarBodegasLaboratorio() {
+  const lock=LockService.getScriptLock();lock.waitLock(30000);
+  try{
+    const config=skLabConfig_(),props=PropertiesService.getScriptProperties();
+    const requested=JSON.parse(props.getProperty('SK_LAB_INITIAL_ZERO_SOURCES')||'null');
+    if(!Array.isArray(requested)||!requested.length||new Set(requested).size!==requested.length||
+        requested.some(key=>!SK_LAB_ZERO_SOURCE_KEYS_.includes(key)||config.sources[key]?.available!==false||config.sources[key]?.status!=='missing'))
+      throw new Error('Indica en SK_LAB_INITIAL_ZERO_SOURCES solo las bodegas ausentes confirmadas con saldo registrado cero y primer inventario pendiente.');
+    const keys=SK_LAB_ZERO_SOURCE_KEYS_.filter(key=>requested.includes(key));
+    if(config.initializations){
+      if(JSON.stringify(keys)!==JSON.stringify(config.initializations.confirmedSources))
+        throw new Error('Ya existe una inicialización distinta. Conserva sus copias y su constancia para revisión.');
+      for(const key of keys)skLabFile_(config.initializations.sources[key].workingId);
+      const result={ok:true,environment:'test',labId:config.id,alreadyInitialized:true,initializedSources:keys,
+        registeredOpeningQuantity:0,physicalCountPending:true,
+        manifest:{fileId:config.initializations.fileId,sha256:config.initializations.sha256,url:DriveApp.getFileById(config.initializations.fileId).getUrl()}};
+      console.log(JSON.stringify(result));return result;
+    }
+    const ids=[config.rootFolderId,config.workingFolderId,config.baselineFolderId,config.archiveFolderId,config.reportsFolderId];
+    if(ids.some(id=>!id)||new Set(ids).size!==ids.length)throw new Error('Las carpetas de inicialización deben estar separadas de las referencias originales.');
+    const root=DriveApp.getFolderById(config.rootFolderId),working=DriveApp.getFolderById(config.workingFolderId),reports=DriveApp.getFolderById(config.reportsFolderId);
+    if(root.isTrashed()||working.isTrashed()||reports.isTrashed()||!skLabInFolder_(working,config.rootFolderId)||!skLabInFolder_(reports,config.rootFolderId))
+      throw new Error('Las carpetas de inicialización salieron del laboratorio.');
+    for(const key of keys){
+      const files=working.getFilesByName(SK_LAB_FILES_[key]);
+      while(files.hasNext())if(!files.next().isTrashed())
+        throw new Error('Ya hay un archivo de '+key+' en la carpeta de trabajo. No se reemplazó; revisa la ejecución parcial.');
+    }
+    const createdAt=new Date().toISOString(),id=Utilities.getUuid(),initialData=skLabEmptyWarehouseData_(createdAt),payload=JSON.stringify(initialData),sources={};
+    const baselineManifest={fileId:props.getProperty(SK_LAB_MANIFEST_ID_KEY_),sha256:props.getProperty(SK_LAB_MANIFEST_HASH_KEY_)};
+    for(const key of keys){
+      const blob=Utilities.newBlob(payload,MimeType.PLAIN_TEXT,SK_LAB_FILES_[key]),file=working.createFile(blob),initialSha256=skLabHash_(blob);
+      if(file.isTrashed()||!skLabInFolder_(file,config.workingFolderId)||file.getName()!==SK_LAB_FILES_[key]||skLabHash_(file.getBlob())!==initialSha256)
+        throw new Error('No se pudo verificar la inicialización de '+key+'. Se conserva la ejecución parcial.');
+      sources[key]={expectedName:SK_LAB_FILES_[key],workingId:file.getId(),initialSha256};
+    }
+    const document={schema:'laboratory-zero-initialization-v1',environment:'test',id,labId:config.id,scriptId:config.scriptId,
+      createdAt,...skLabBuild_(),baselineManifest,confirmedSources:keys,
+      confirmation:{kind:'user-declared-unstarted-inventory',registeredOpeningQuantity:0,physicalCountPending:true,
+        statement:'Saldo registrado en cero; primer inventario físico pendiente.'},initialData,sources};
+    const name='inicializacion-bodegas-'+id+'.json',blob=Utilities.newBlob(JSON.stringify(document,null,2),MimeType.PLAIN_TEXT,name),file=reports.createFile(blob),sha256=skLabHash_(blob);
+    if(file.isTrashed()||file.getName()!==name||!skLabInFolder_(file,config.reportsFolderId)||skLabHash_(file.getBlob())!==sha256)
+      throw new Error('No se pudo verificar la constancia de inicialización. Se conserva la ejecución parcial.');
+    for(const entry of Object.values(sources)){
+      const workingFile=DriveApp.getFileById(entry.workingId),before=workingFile.getLastUpdated().toISOString(),content=workingFile.getBlob();
+      if(workingFile.isTrashed()||!skLabInFolder_(workingFile,config.workingFolderId)||workingFile.getName()!==entry.expectedName||
+          before!==workingFile.getLastUpdated().toISOString()||skLabHash_(content)!==entry.initialSha256)
+        throw new Error('Una copia inicializada cambió antes de activarse. Se conserva la ejecución parcial.');
+      const named=working.getFilesByName(entry.expectedName),matches=[];
+      while(named.hasNext()){const candidate=named.next();if(!candidate.isTrashed())matches.push(candidate.getId());}
+      if(matches.length!==1||matches[0]!==entry.workingId)
+        throw new Error('Apareció otro archivo de bodega durante la inicialización. Se conserva la ejecución parcial.');
+    }
+    if(JSON.stringify(skLabConfig_(keys))!==JSON.stringify(config)||props.getProperty(SK_LAB_MANIFEST_ID_KEY_)!==baselineManifest.fileId||
+        props.getProperty(SK_LAB_MANIFEST_HASH_KEY_)!==baselineManifest.sha256||props.getProperty(SK_LAB_ZERO_INITIALIZATION_KEY_))
+      throw new Error('La configuración cambió antes de activar la inicialización.');
+    props.setProperty(SK_LAB_ZERO_INITIALIZATION_KEY_,JSON.stringify({fileId:file.getId(),sha256}));
+    skLabConfig_();
+    const result={ok:true,environment:'test',labId:config.id,alreadyInitialized:false,initializedSources:keys,
+      registeredOpeningQuantity:0,physicalCountPending:true,manifest:{fileId:file.getId(),sha256,url:file.getUrl()}};
+    console.log(JSON.stringify(result));return result;
+  }finally{lock.releaseLock();}
+}
+
 function crearAdministradorLaboratorio() {
   skLabConfig_();
   const props=PropertiesService.getScriptProperties(),password=props.getProperty('SK_LAB_ADMIN_PASSWORD')||'';
@@ -335,6 +471,13 @@ function comprobarReferenciasLaboratorio() {
   const config=skLabConfig_(),sources=[];
   for(const [key,source] of Object.entries(config.sources)){
     if(source.available===false){
+      const initialized=config.initializations?.sources[key];
+      if(initialized){
+        sources.push({key,available:true,status:'initialized-zero',originalStatus:'missing',expectedName:source.expectedName,absence:source.absence,
+          referenceMatches:null,initializationReferenceMatches:true,workingMatches:skLabHash_(skLabFile_(initialized.workingId).getBlob())===initialized.initialSha256,
+          registeredOpeningQuantity:0,physicalCountPending:true,initializationManifestId:config.initializations.fileId});
+        continue;
+      }
       sources.push({key,available:false,status:'missing',expectedName:source.expectedName,absence:source.absence,referenceMatches:null,workingMatches:null});
       continue;
     }
@@ -342,7 +485,7 @@ function comprobarReferenciasLaboratorio() {
     sources.push({key,available:true,referenceMatches:skLabInFolder_(reference,config.baselineFolderId)&&skLabHash_(reference.getBlob())===source.sha256,
       workingMatches:skLabHash_(skLabFile_(source.workingId).getBlob())===source.sha256});
   }
-  const result={ok:sources.every(row=>row.available===false||row.referenceMatches),labId:config.id,sources};
+  const result={ok:sources.every(row=>row.available===false||row.referenceMatches===true||row.status==='initialized-zero'&&row.initializationReferenceMatches===true),labId:config.id,sources};
   console.log(JSON.stringify(result));
   return result;
 }

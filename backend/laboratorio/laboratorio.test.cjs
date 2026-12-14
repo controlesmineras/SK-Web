@@ -21,7 +21,7 @@ function sandbox(){
   function iterator(rows){let i=0;return {hasNext:()=>i<rows.length,next:()=>rows[i++]};}
   function file(id,name,content,parentId){
     let body=Buffer.isBuffer(content)?content:Buffer.from(content),updatedAt=Date.parse('2026-12-13T00:00:00Z');
-    const out={getId:()=>id,getName:()=>name,getBlob:()=>blob(body,name),getLastUpdated:()=>new Date(updatedAt),touch:()=>{updatedAt+=1000;},
+    const out={getId:()=>id,getName:()=>name,getUrl:()=>`https://drive.google.com/file/d/${id}/view`,getBlob:()=>blob(body,name),getLastUpdated:()=>new Date(updatedAt),touch:()=>{updatedAt+=1000;},
       getParents:()=>iterator(parentId?[folders.get(parentId)]:[]),isTrashed:()=>false,
       setContent:value=>{calls.push(['write',id]);body=Buffer.from(value);updatedAt+=1000;return out;},setTrashed:()=>{calls.push(['trash',id]);}};
     files.set(id,out);return out;
@@ -31,6 +31,7 @@ function sandbox(){
     const out={getId:()=>id,getName:()=>name,getUrl:()=>`https://drive.google.com/drive/folders/${id}`,getParents:()=>iterator(parentId?[folders.get(parentId)]:[]),
       isTrashed:()=>false,getSharingAccess:()=> 'PRIVATE',getEditors:()=>[],getViewers:()=>[],
       createFolder:name=>folder(name,id),
+      getFilesByName:name=>iterator([...files.values()].filter(file=>{const parents=file.getParents();return file.getName()===name&&parents.hasNext()&&parents.next()?.getId()===id;})),
       createFile:(input,body)=>typeof input==='string'?file('copy_'+nextId++,input,body,id):file('copy_'+nextId++,input.getName(),Buffer.from(input.getBytes()),id)};
     folders.set(id,out);return out;
   }
@@ -189,6 +190,116 @@ test('el overview real mantiene saldos nulos de fuentes ausentes y la sincroniza
     assert.throws(()=>s.context.productionWarehouseSync_({token:'test',pending:[]},target),/declarada ausente/);
     assert.throws(()=>s.context.productionSaveData_(null,{consumptions:[],incomes:[]},target),/reemplazo/);
   }
+  assert.equal(s.calls.some(([action])=>action==='write'),false);
+  assert.equal(s.calls.some(([action,id])=>action==='read'&&Object.values(s.ids).includes(id)),false);
+});
+test('la confirmación explícita inicializa cero registrado sin alterar ninguna referencia ni inventar movimientos',()=>{
+  const s=sandbox(),keys=['desmin','obras','selectivos'];declareMissing(s,keys);s.context.prepararLaboratorioInventario();
+  const baseline=JSON.parse(s.values.SK_LAB_CONFIG),manifestId=s.values.SK_LAB_MANIFEST_FILE_ID,manifestHash=s.values.SK_LAB_MANIFEST_SHA256;
+  const before=Object.fromEntries([...s.files].map(([id,file])=>[id,file.getBlob().getDataAsString()])),configRaw=s.values.SK_LAB_CONFIG;
+  s.values.SK_LAB_INITIAL_ZERO_SOURCES=JSON.stringify(keys);s.calls.length=0;
+  const result=s.context.inicializarBodegasLaboratorio(),config=s.context.skLabConfig_();
+  assert.equal(result.ok,true);assert.equal(result.physicalCountPending,true);assert.equal(result.registeredOpeningQuantity,0);
+  assert.equal(s.values.SK_LAB_CONFIG,configRaw);assert.equal(s.values.SK_LAB_MANIFEST_FILE_ID,manifestId);assert.equal(s.values.SK_LAB_MANIFEST_SHA256,manifestHash);
+  assert.deepEqual(JSON.parse(JSON.stringify(config.sources)),baseline.sources);
+  assert.equal(s.files.size,Object.keys(before).length+4);assert.equal(s.calls.some(([action])=>action==='write'),false);
+  for(const [id,body] of Object.entries(before))assert.equal(s.files.get(id).getBlob().getDataAsString(),body);
+  for(const key of keys){
+    assert.equal(config.sources[key].status,'missing');assert.equal(config.sources[key].available,false);
+    const entry=config.initializations.sources[key],data=JSON.parse(s.context.skLabDrive_().getFilesByName(`sk-web-${key}.json`).next().getBlob().getDataAsString());
+    assert.equal(data.schema,3);assert.equal(data.warehouseRevision,0);
+    for(const series of ['consumptions','incomes','warehouseMovements','inventoryCounts','warehouseInventories'])assert.deepEqual(data[series],[]);
+    assert.equal(config.initializations.confirmation.physicalCountPending,true);assert.ok(entry.workingId);
+    for(const field of ['sourceId','baselineId'])assert.equal(entry[field],undefined);
+    assert.throws(()=>s.context.skLabDrive_().getFileById(result.manifest.fileId),/no pertenece/);
+  }
+  const audit=s.context.comprobarReferenciasLaboratorio();assert.equal(audit.ok,true);
+  assert.equal(audit.sources.filter(row=>row.status==='initialized-zero'&&row.referenceMatches===null&&row.initializationReferenceMatches&&row.workingMatches).length,3);
+});
+test('la inicialización exige claves ausentes explícitas y nunca reemplaza datos existentes o de una ejecución parcial',()=>{
+  for(const request of [null,[],['central'],['production'],['desmin','desmin'],['desmin','unknown']]){
+    const s=sandbox();declareMissing(s,['desmin']);s.context.prepararLaboratorioInventario();const count=s.files.size;
+    if(request!==null)s.values.SK_LAB_INITIAL_ZERO_SOURCES=JSON.stringify(request);
+    assert.throws(()=>s.context.inicializarBodegasLaboratorio(),/solo las bodegas ausentes/);
+    assert.equal(s.files.size,count);assert.equal(s.values.SK_LAB_ZERO_INITIALIZATION,undefined);
+  }
+  const existing=sandbox();existing.context.prepararLaboratorioInventario();existing.values.SK_LAB_INITIAL_ZERO_SOURCES='["desmin"]';
+  assert.throws(()=>existing.context.inicializarBodegasLaboratorio(),/solo las bodegas ausentes/);
+  const partial=sandbox();declareMissing(partial,['desmin']);partial.context.prepararLaboratorioInventario();
+  const config=JSON.parse(partial.values.SK_LAB_CONFIG),file=partial.file('partial-work','sk-web-desmin.json','{"keep":true}',config.workingFolderId);
+  partial.values.SK_LAB_INITIAL_ZERO_SOURCES='["desmin"]';const count=partial.files.size;
+  assert.throws(()=>partial.context.inicializarBodegasLaboratorio(),/ejecución parcial/);assert.equal(partial.files.size,count);
+  assert.equal(file.getBlob().getDataAsString(),'{"keep":true}');assert.equal(partial.values.SK_LAB_ZERO_INITIALIZATION,undefined);
+});
+test('repetir la inicialización conserva cambios de prueba y un archivo perdido no se sustituye por cero',()=>{
+  const s=sandbox();declareMissing(s,['desmin']);s.context.prepararLaboratorioInventario();s.values.SK_LAB_INITIAL_ZERO_SOURCES='["desmin"]';
+  s.context.inicializarBodegasLaboratorio();const config=s.context.skLabConfig_(),id=config.initializations.sources.desmin.workingId;
+  const work=s.context.skLabDrive_().getFileById(id),data=JSON.parse(work.getBlob().getDataAsString());
+  data.warehouseMovements.push({id:'test-income',kind:'income',delta:2,quantity:2,itemId:'tool'});data.warehouseRevision=1;work.setContent(JSON.stringify(data));
+  const count=s.files.size,pointer=s.values.SK_LAB_ZERO_INITIALIZATION,repeat=s.context.inicializarBodegasLaboratorio();
+  assert.equal(repeat.alreadyInitialized,true);assert.equal(s.files.size,count);assert.equal(s.values.SK_LAB_ZERO_INITIALIZATION,pointer);
+  assert.deepEqual(JSON.parse(s.files.get(id).getBlob().getDataAsString()),data);
+  const audit=s.context.comprobarReferenciasLaboratorio();assert.equal(audit.ok,true);assert.equal(audit.sources.find(row=>row.key==='desmin').workingMatches,false);
+  s.files.delete(id);assert.throws(()=>s.context.skLabDrive_().getFilesByName('sk-web-desmin.json'),/missing/);
+  assert.throws(()=>s.context.inicializarBodegasLaboratorio(),/missing/);assert.equal(s.files.size,count-1);
+});
+test('alterar o perder la constancia adicional bloquea también escrituras previamente abiertas',()=>{
+  for(const corrupt of [
+    s=>delete s.values.SK_LAB_ZERO_INITIALIZATION,
+    (s,pointer)=>s.files.delete(pointer.fileId),
+    (s,pointer)=>s.files.get(pointer.fileId).setContent('{}'),
+    (s,pointer)=>{pointer.sha256='changed';s.values.SK_LAB_ZERO_INITIALIZATION=JSON.stringify(pointer);},
+    (s,pointer)=>{const value=JSON.parse(s.files.get(pointer.fileId).getBlob().getDataAsString());value.sources.desmin.workingId=JSON.parse(s.values.SK_LAB_CONFIG).sources.central.sourceId;
+      const body=JSON.stringify(value);s.files.get(pointer.fileId).setContent(body);pointer.sha256=crypto.createHash('sha256').update(body).digest('base64url');s.values.SK_LAB_ZERO_INITIALIZATION=JSON.stringify(pointer);}
+  ]){
+    const s=sandbox();declareMissing(s,['desmin']);s.context.prepararLaboratorioInventario();s.values.SK_LAB_INITIAL_ZERO_SOURCES='["desmin"]';s.context.inicializarBodegasLaboratorio();
+    const config=s.context.skLabConfig_(),id=config.initializations.sources.desmin.workingId,work=s.context.skLabDrive_().getFileById(id),before=work.getBlob().getDataAsString();
+    corrupt(s,JSON.parse(s.values.SK_LAB_ZERO_INITIALIZATION));
+    assert.throws(()=>s.context.skLabConfig_());assert.throws(()=>work.setContent('{"changed":true}'));
+    assert.equal(s.files.get(id).getBlob().getDataAsString(),before);
+  }
+});
+test('un archivo de bodega aparecido durante la inicialización impide activar el cero nuevo',()=>{
+  const s=sandbox();declareMissing(s,['desmin']);s.context.prepararLaboratorioInventario();s.values.SK_LAB_INITIAL_ZERO_SOURCES='["desmin"]';
+  const config=JSON.parse(s.values.SK_LAB_CONFIG),folder=s.folders.get(config.workingFolderId),create=folder.createFile;
+  folder.createFile=(...args)=>{const file=create(...args);s.file('concurrent-copy','sk-web-desmin.json','{"existing":"keep"}',config.workingFolderId);return file;};
+  assert.throws(()=>s.context.inicializarBodegasLaboratorio(),/otro archivo de bodega/);
+  assert.equal(s.values.SK_LAB_ZERO_INITIALIZATION,undefined);assert.equal(s.files.get('concurrent-copy').getBlob().getDataAsString(),'{"existing":"keep"}');
+  assert.throws(()=>s.context.skLabConfig_(),/sin constancia/);
+});
+test('una inicialización parcial nunca oculta copias nuevas de otras fuentes declaradas ausentes',()=>{
+  for(const concurrent of [false,true]){
+    const s=sandbox();declareMissing(s,['desmin','obras']);s.context.prepararLaboratorioInventario();s.values.SK_LAB_INITIAL_ZERO_SOURCES='["desmin"]';
+    const config=JSON.parse(s.values.SK_LAB_CONFIG),folder=s.folders.get(config.workingFolderId);
+    if(concurrent){const create=folder.createFile;folder.createFile=(...args)=>{const file=create(...args);s.file('orphan-obras','sk-web-obras.json','{"existing":"keep"}',config.workingFolderId);return file;};
+      assert.throws(()=>s.context.inicializarBodegasLaboratorio(),/copia de obras sin constancia/);assert.equal(s.values.SK_LAB_ZERO_INITIALIZATION,undefined);
+    }else{
+      s.context.inicializarBodegasLaboratorio();s.file('orphan-obras','sk-web-obras.json','{"existing":"keep"}',config.workingFolderId);
+      assert.throws(()=>s.context.skLabConfig_(),/copia de obras sin constancia/);assert.throws(()=>s.context.skLabDrive_());
+    }
+    assert.equal(s.files.get('orphan-obras').getBlob().getDataAsString(),'{"existing":"keep"}');
+  }
+});
+test('la consulta y la migración reales usan cero registrado, conservan AF centrales y no inventan recepciones',()=>{
+  const s=sandbox(),keys=['desmin','obras','selectivos'];declareMissing(s,keys);
+  const central={inventoryCriteria:[{id:'tool',name:'Llave',unit:'Unidad'},{id:'drill',name:'Taladro',unit:'Unidad',isFixedAsset:true}],
+    inventoryStock:[{id:'stock-tool',itemId:'tool',quantity:6}],assets:[{id:'af1',criteriaId:'drill',clase:'Taladro',estado:'Operativo',ubicacion:'Bodega DESMIN',minaPropietaria:'Sandra K.'}],personal:[],
+    blendingDeliveries:[{id:'old-transfer',itemId:'tool',quantity:2,createdAt:'2026-12-01T10:00:00Z',destinationWarehouseId:'obras',exitKind:'warehouse',deliveryType:'TRASLADO A BODEGAS'}]};
+  s.files.get(s.ids.central).setContent(JSON.stringify(central));s.context.prepararLaboratorioInventario();s.values.SK_LAB_INITIAL_ZERO_SOURCES=JSON.stringify(keys);s.context.inicializarBodegasLaboratorio();
+  const config=s.context.skLabConfig_(),before=Object.fromEntries([...s.files].map(([id,file])=>[id,file.getBlob().getDataAsString()]));s.calls.length=0;
+  vm.runInContext(fs.readFileSync(path.join(__dirname,'../apps-script/Code.gs'),'utf8').replace(/\bDriveApp\b/g,'skLabDrive_()'),s.context);
+  vm.runInContext(fs.readFileSync(path.join(__dirname,'migracion.cjs'),'utf8'),s.context);
+  const overview=s.context.inventoryOverviewSnapshot_();
+  for(const key of keys){assert.equal(overview.warehouses.find(row=>row.id===key).available,true);assert.equal(overview.balances.find(row=>row.itemId==='tool'&&row.warehouseId===key).quantity,0);}
+  assert.equal(overview.balances.find(row=>row.itemId==='drill'&&row.warehouseId==='desmin').quantity,1);
+  assert.equal(overview.transfers.find(row=>row.id==='plaza:old-transfer').status,'in_transit');
+  const result=s.context.prepararMigracionInventarioPrueba_({overview,central,sourceManifest:{...config,manifestId:s.values.SK_LAB_MANIFEST_FILE_ID,manifestSha256:s.values.SK_LAB_MANIFEST_SHA256}});
+  assert.equal(result.report.status,'review');assert.equal(result.report.checks.balancesPreserved,true);assert.equal(result.report.checks.originalSourcesComplete,false);
+  assert.equal(result.report.checks.allSourcesAvailable,true);assert.equal(result.report.counts.initializedWarehouses,3);
+  assert.deepEqual(JSON.parse(JSON.stringify(result.candidate.assets)),central.assets);
+  assert.equal(result.candidate.assetAssignments.find(row=>row.assetId==='af1').available,true);
+  assert.ok(!result.candidate.balances.some(row=>row.itemId==='drill'));assert.equal(result.candidate.transactions.length,0);
+  for(const [id,body] of Object.entries(before))assert.equal(s.files.get(id).getBlob().getDataAsString(),body);
   assert.equal(s.calls.some(([action])=>action==='write'),false);
   assert.equal(s.calls.some(([action,id])=>action==='read'&&Object.values(s.ids).includes(id)),false);
 });

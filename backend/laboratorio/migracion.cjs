@@ -22,17 +22,44 @@ function prepararMigracionInventarioPrueba_(input) {
     issue('blocked','invalid-overview','La consulta de inventario no tiene un protocolo o una fecha verificable.');
   if((overview.environment!==undefined||overview.labId!==undefined)&&(overview.environment!=='test'||overview.labId!==manifest.id))
     issue('blocked','wrong-laboratory-overview','La consulta marcada como laboratorio no corresponde al manifiesto de origen.');
-  const fileIds=[],historyReferences=[],missingSources=new Set();
+  const fileIds=[],historyReferences=[],missingSources=new Set(),originallyMissingSources=new Set(),initializedSources=new Set();
+  const initialization=manifest.initializations,initializationKeys=Object.keys(initialization?.sources||{});
+  const zeroKeys=['desmin','obras','selectivos'],digest=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{43}=?$/.test(value);
+  const emptyData=at=>({schema:3,updatedAt:at,consumptions:[],incomes:[],warehouseMovements:[],inventoryCounts:[],warehouseInventories:[],warehouseRevision:0});
+  const validInitialization=!!initialization&&initialization.schema==='laboratory-zero-initialization-v1'&&initialization.environment==='test'&&
+    initialization.labId===manifest.id&&initialization.scriptId===manifest.scriptId&&initialization.id&&
+    typeof initialization.fileId==='string'&&initialization.fileId&&digest(initialization.sha256)&&
+    initialization.baselineManifest?.fileId===manifest.manifestId&&digest(manifest.manifestSha256)&&
+    initialization.baselineManifest?.sha256===manifest.manifestSha256&&Number.isFinite(Date.parse(initialization.createdAt))&&
+    /^[a-f0-9]{40}$/i.test(initialization.sourceCommit||'')&&/^[a-f0-9]{64}$/i.test(initialization.sourceSha256||'')&&typeof initialization.sourceDirty==='boolean'&&
+    initialization.confirmation?.kind==='user-declared-unstarted-inventory'&&initialization.confirmation.registeredOpeningQuantity===0&&
+    initialization.confirmation.physicalCountPending===true&&Array.isArray(initialization.confirmedSources)&&initializationKeys.length>0&&
+    initialization.confirmedSources.length===initializationKeys.length&&new Set(initialization.confirmedSources).size===initializationKeys.length&&
+    stable(initialization.initialData)===stable(emptyData(initialization.createdAt))&&initializationKeys.every(key=>{
+      const entry=initialization.sources[key],source=manifest.sources?.[key];
+      return zeroKeys.includes(key)&&initialization.confirmedSources.includes(key)&&source?.available===false&&source.status==='missing'&&
+        entry?.expectedName==='sk-web-'+key+'.json'&&typeof entry.workingId==='string'&&entry.workingId&&digest(entry.initialSha256)&&
+        Object.keys(entry).every(field=>['expectedName','workingId','initialSha256'].includes(field));
+    });
+  if(initialization&&!validInitialization)issue('blocked','invalid-initialization','La constancia de saldo inicial cero no acredita estas bodegas y este laboratorio.');
+  if(validInitialization){fileIds.push(initialization.fileId,manifest.manifestId);reference.initializationManifestId=initialization.fileId;reference.initializationSha256=initialization.sha256;}
   for(const key of sourceKeys){
     const source=manifest.sources?.[key];
     if(source?.available===false&&source.status==='missing'){
+      originallyMissingSources.add(key);
       const evidence=source.absence,valid=key!=='central'&&source.expectedName==='sk-web-'+key+'.json'&&
         !['sourceId','baselineId','workingId','sha256'].some(field=>Object.prototype.hasOwnProperty.call(source,field))&&!manifest.histories?.[key]&&
         evidence?.method==='exact-drive-name'&&[evidence.before,evidence.after].every(check=>
           check&&check.count===0&&typeof check.checkedAt==='string'&&Number.isFinite(Date.parse(check.checkedAt)))&&
         Date.parse(evidence.before.checkedAt)<=Date.parse(evidence.after.checkedAt);
-      if(!valid)issue('blocked','invalid-absence-evidence','La constancia de ausencia de '+key+' no es válida.',{sourceKey:key});
-      else{
+      if(!valid){missingSources.add(key);issue('blocked','invalid-absence-evidence','La constancia de ausencia de '+key+' no es válida.',{sourceKey:key});}
+      else if(validInitialization&&initialization.sources[key]){
+        const entry=initialization.sources[key];initializedSources.add(key);fileIds.push(entry.workingId);
+        historyReferences.push({sourceKey:key,status:'initialized-zero',available:true,originalStatus:'missing',expectedName:source.expectedName,
+          absence:copy(evidence),workingFileId:entry.workingId,initialSha256:entry.initialSha256,
+          initializationManifest:{fileId:initialization.fileId,sha256:initialization.sha256},registeredOpeningQuantity:0,physicalCountPending:true});
+        issue('review','pending-first-inventory','La bodega '+key+' se inicializó con saldo registrado cero por confirmación explícita; el primer inventario físico sigue pendiente.',{sourceKey:key});
+      }else{
         missingSources.add(key);
         historyReferences.push({sourceKey:key,status:'missing',available:false,expectedName:source.expectedName,absence:copy(evidence)});
         issue('blocked','declared-missing-source','No existía un archivo de '+key+' al preparar la copia; sus saldos siguen sin confirmar.',{sourceKey:key});
@@ -55,7 +82,8 @@ function prepararMigracionInventarioPrueba_(input) {
   const warehouses=[],warehouseIds=new Set();
   for(const row of overview.warehouses||[]){
     if(!row||!warehouseKeys.includes(row.id)||warehouseIds.has(row.id)){issue('blocked','invalid-warehouse','Hay bodegas ausentes, desconocidas o repetidas.');continue;}
-    warehouseIds.add(row.id);warehouses.push({...copy(row),...(missingSources.has(row.id)?{available:false}:{})});
+    warehouseIds.add(row.id);warehouses.push({...copy(row),...(missingSources.has(row.id)?{available:false}:{}),
+      ...(initializedSources.has(row.id)?{inventoryStatus:'not-yet-counted',registeredOpeningQuantity:0,physicalCountPending:true,initializationManifestId:initialization.fileId}:{})});
     if(missingSources.has(row.id)&&row.available===true)issue('blocked','unproven-warehouse','La consulta presenta como disponible una fuente que el manifiesto declara ausente.',{warehouseId:row.id});
     if(row.available!==true)issue('blocked','unavailable-warehouse','No se pudo comprobar la fuente de '+(row.label||row.id)+'.',{warehouseId:row.id});
   }
@@ -134,7 +162,8 @@ function prepararMigracionInventarioPrueba_(input) {
     if(row.integerOnly===true&&!Number.isSafeInteger(row.quantity))issue('blocked','fractional-integer-balance','El saldo de un elemento de unidades enteras no es un entero seguro.',{itemId:row.itemId,warehouseId:row.warehouseId,quantity:row.quantity});
     if(item.isFixedAsset)continue;
     const opening={id:'opening:'+identity,kind:'opening',itemId:row.itemId,warehouseId:row.warehouseId,quantity:row.quantity,
-      integerOnly:row.integerOnly===true,stockRevision:String(row.stockRevision||''),openedAt:overview.sampledAt||'',sourceSnapshot:copy(reference)};
+      integerOnly:row.integerOnly===true,stockRevision:String(row.stockRevision||''),openedAt:overview.sampledAt||'',sourceSnapshot:copy(reference),
+      ...(initializedSources.has(row.warehouseId)?{initialization:{manifestFileId:initialization.fileId,registeredOpeningQuantity:0,physicalCountPending:true}}:{})};
     balances.push(opening);afterByKey.set(identity,opening.quantity);
   }
   for(const warehouse of warehouses)for(const item of catalog)if(!beforeByKey.has(key(warehouse.id,item.id)))
@@ -184,13 +213,14 @@ function prepararMigracionInventarioPrueba_(input) {
     warehouses,catalog,balances,assets,assetAssignments,loans,transfers,transactions:[],historyReferences,
     configurationRecords:(central.inventoryCriteria||[]).filter(row=>row?.recordType==='formOptions'||row?.id==='SYSTEM-FORM-OPTIONS-V1').map(copy)};
   const report={schema:'unified-inventory-migration-report-v1',environment:'test',status,applied:false,requiresApproval:true,sourceSnapshot:copy(reference),
-    checks:{sourceIsolation:!issues.some(row=>['invalid-laboratory','missing-source','invalid-absence-evidence','source-collision','invalid-history-reference'].includes(row.code)),
-      allSourcesAvailable:missingSources.size===0&&!issues.some(row=>['missing-source','invalid-absence-evidence','unavailable-warehouse','missing-warehouse'].includes(row.code)),
+    checks:{sourceIsolation:!issues.some(row=>['invalid-laboratory','missing-source','invalid-absence-evidence','source-collision','invalid-history-reference','invalid-initialization'].includes(row.code)),
+      allSourcesAvailable:missingSources.size===0&&!issues.some(row=>['missing-source','invalid-absence-evidence','unavailable-warehouse','missing-warehouse','invalid-initialization'].includes(row.code)),
+      originalSourcesComplete:originallyMissingSources.size===0,initializationsVerified:!issues.some(row=>row.code==='invalid-initialization'),
       comparableBalances:differences.every(row=>row.comparable),balancesPreserved:differences.every(row=>row.comparable&&row.difference===0),
       loansPreserved:loanDifferences.every(row=>row.comparable&&row.difference===0&&row.responsiblePreserved),
       fixedAssetsUnchanged:assets.every(row=>stable(row)===stable((central.assets||[]).find(source=>source.id===row.id))),
       historicalMovementsRebuilt:false},
-    counts:{catalog:catalog.length,openingBalances:balances.length,assets:assets.length,loans:loans.length,transfers:transfers.length},
+    counts:{catalog:catalog.length,openingBalances:balances.length,assets:assets.length,loans:loans.length,transfers:transfers.length,initializedWarehouses:initializedSources.size},
     differences,loanDifferences,unknownBalances,duplicateAssets,duplicateCatalog,issues};
   return {candidate,report};
 }
