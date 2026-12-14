@@ -19,16 +19,17 @@ function skLabMigrationFolder_(config) {
 function skLabMigrationFingerprints_(config) {
   const result=[];
   for(const [kind,entries] of [['json',config.sources],['sqlite',config.histories||{}]])for(const key of Object.keys(entries).sort()){
-    const source=entries[key];
-    if(kind==='json'&&source.available===false&&source.status==='missing'){
+    const source=entries[key],initialized=kind==='json'&&config.initializations?.sources[key];
+    if(kind==='json'&&source.available===false&&source.status==='missing'&&!initialized){
       result.push({key,kind,fileId:null,sha256:null,updatedAt:null,stable:true,available:false,declaredMissing:true,
         expectedName:source.expectedName,absence:JSON.parse(JSON.stringify(source.absence))});
       continue;
     }
-    const id=entries[key].workingId;
+    const id=initialized?initialized.workingId:entries[key].workingId;
     try{
       const file=skLabFile_(id),before=file.getLastUpdated().toISOString(),blob=file.getBlob(),after=file.getLastUpdated().toISOString();
-      result.push({key,kind,fileId:id,sha256:skLabHash_(blob),updatedAt:after,stable:before===after,available:true});
+      result.push({key,kind,fileId:id,sha256:skLabHash_(blob),updatedAt:after,stable:before===after,available:true,
+        ...(initialized?{initializedZero:true,initialSha256:initialized.initialSha256,initializationManifestId:config.initializations.fileId}:{})});
     }catch(error){result.push({key,kind,fileId:id,sha256:null,updatedAt:null,stable:false,available:false});}
   }
   return result;
@@ -74,12 +75,21 @@ function ejecutarMigracionLaboratorio() {
   const runId=Utilities.getUuid(),startedAt=new Date().toISOString(),before=skLabMigrationFingerprints_(config);
   let central;
   const overview=inventoryOverviewSnapshot_(book=>{central=book;});
-  const result=prepararMigracionInventarioPrueba_({overview,central,sourceManifest:{...config,manifestId:manifestIdentity.fileId}});
+  if(config.initializations){
+    for(const warehouse of overview.warehouses)if(config.initializations.sources[warehouse.id])
+      Object.assign(warehouse,{inventoryStatus:'not-yet-counted',registeredOpeningQuantity:0,physicalCountPending:true,
+        initializationManifestId:config.initializations.fileId});
+    overview.initializations={fileId:config.initializations.fileId,sha256:config.initializations.sha256,
+      sources:config.initializations.confirmedSources,registeredOpeningQuantity:0,physicalCountPending:true};
+    const labels={desmin:'DESMIN',obras:'Obras Civiles',selectivos:'Selectivos'};
+    overview.warnings.push(config.initializations.confirmedSources.map(key=>labels[key]).join(', ')+': saldo registrado inicial cero; primer inventario físico pendiente.');
+  }
+  const result=prepararMigracionInventarioPrueba_({overview,central,sourceManifest:{...config,manifestId:manifestIdentity.fileId,manifestSha256:manifestIdentity.sha256}});
   const candidate=result.candidate,report=result.report;
   const provenance={sourceCommit:build.sourceCommit,sourceSha256:build.sourceSha256,sourceDirty:build.sourceDirty};
   Object.assign(candidate,{runId,...provenance,applied:false,requiresApproval:true});
   Object.assign(report,{runId,...provenance,startedAt});
-  if(build.sourceDirty||config.sourceDirty)report.issues.push({severity:'review',code:'uncommitted-source',message:'La preparación o esta ejecución usó código con cambios pendientes de registrar en Git.'});
+  if(build.sourceDirty||config.sourceDirty||config.initializations?.sourceDirty)report.issues.push({severity:'review',code:'uncommitted-source',message:'La preparación, la inicialización o esta ejecución usó código con cambios pendientes de registrar en Git.'});
   const afterSnapshot=skLabMigrationFingerprints_(config);
   skLabMigrationManifest_(config,manifestIdentity);
   let folder=skLabMigrationFolder_(config);
@@ -118,4 +128,66 @@ function ejecutarMigracionLaboratorio() {
     },{})},artifacts,manifest};
   console.log(JSON.stringify(response));
   return response;
+}
+
+// Diagnóstico de editor: muestra únicamente incidencias y la identidad de los activos implicados.
+// Nunca imprime la copia central, el registro de personal ni propiedades de autenticación.
+function diagnosticarMigracionLaboratorio() {
+  const config=skLabConfig_(),props=PropertiesService.getScriptProperties(),folder=skLabMigrationFolder_(config);
+  const reportId=props.getProperty('SK_LAB_REPORT_FILE_ID');
+  if(!reportId)throw new Error('Indica SK_LAB_REPORT_FILE_ID con un reporte de Comparaciones.');
+  const read=(file,expectedName,expectedHash)=>{
+    if(!file||file.isTrashed()||!skLabInFolder_(file,config.reportsFolderId)||expectedName&&file.getName()!==expectedName)
+      throw new Error('El artefacto de diagnóstico no pertenece a Comparaciones.');
+    const blob=file.getBlob(),sha256=skLabHash_(blob);
+    if(expectedHash&&sha256!==expectedHash)throw new Error('Un artefacto de diagnóstico cambió después de la comparación.');
+    return {fileId:file.getId(),sha256,value:JSON.parse(blob.getDataAsString('UTF-8'))};
+  };
+  const reportFile=DriveApp.getFileById(reportId),report=read(reportFile),value=report.value;
+  if(value.schema!=='unified-inventory-migration-report-v1'||value.environment!=='test'||value.sourceSnapshot?.labId!==config.id||
+      typeof value.runId!=='string'||!value.runId||reportFile.getName()!=='reporte-'+value.runId+'.json'||!Array.isArray(value.issues))
+    throw new Error('El archivo no es un reporte de este laboratorio.');
+  const runs=folder.getFilesByName('ejecucion-'+value.runId+'.json'),matches=[];
+  while(runs.hasNext()){const file=runs.next();if(!file.isTrashed())matches.push(file);}
+  if(matches.length!==1)throw new Error('La comparación no tiene un manifiesto final único; no se da por completa.');
+  const run=read(matches[0],'ejecucion-'+value.runId+'.json'),runValue=run.value;
+  const baseline={fileId:props.getProperty(SK_LAB_MANIFEST_ID_KEY_),sha256:props.getProperty(SK_LAB_MANIFEST_HASH_KEY_)};
+  if(runValue.schema!=='inventory-migration-run-v1'||runValue.environment!=='test'||runValue.labId!==config.id||runValue.runId!==value.runId||
+      runValue.laboratoryManifest?.fileId!==baseline.fileId||runValue.laboratoryManifest?.sha256!==baseline.sha256||
+      runValue.artifacts?.report?.fileId!==report.fileId||runValue.artifacts.report.sha256!==report.sha256||
+      runValue.artifacts.report.name!==reportFile.getName()||runValue.sourceCommit!==value.sourceCommit||runValue.sourceSha256!==value.sourceSha256)
+    throw new Error('El reporte no coincide con la ejecución final verificable del laboratorio.');
+  const snapshotMeta=runValue.artifacts?.snapshot;
+  if(!snapshotMeta?.fileId||!snapshotMeta.sha256||snapshotMeta.name!=='snapshot-'+value.runId+'.json')
+    throw new Error('La ejecución no identifica su snapshot de entrada.');
+  const snapshot=read(DriveApp.getFileById(snapshotMeta.fileId),snapshotMeta.name,snapshotMeta.sha256).value;
+  if(snapshot.schema!=='inventory-migration-snapshot-v1'||snapshot.environment!=='test'||snapshot.labId!==config.id||snapshot.runId!==value.runId||
+      snapshot.sourceManifest?.fileId!==baseline.fileId||snapshot.sourceManifest?.sha256!==baseline.sha256||
+      !Array.isArray(snapshot.central?.assets)||!Array.isArray(snapshot.central?.inventoryCriteria))
+    throw new Error('El snapshot no corresponde al reporte de este laboratorio.');
+  const pageRaw=props.getProperty('SK_LAB_DIAGNOSTIC_PAGE')||'0',page=Number(pageRaw),pageSize=50;
+  if(!/^\d+$/.test(pageRaw)||!Number.isSafeInteger(page)||page<0||page>10000)throw new Error('SK_LAB_DIAGNOSTIC_PAGE debe ser un entero desde cero.');
+  const allowed=new Set(['assetId','itemId','itemIds','sourceKey','warehouseId','index','conflict','alias','before','after','difference','quantity',
+    'key','kind','fileId','sha256','updatedAt','stable','available','declaredMissing','initializedZero','initialSha256','initializationManifestId','expectedName',
+    'absence','method','checkedAt','count']);
+  const details=value=>Array.isArray(value)?value.map(details):value&&typeof value==='object'?
+    Object.fromEntries(Object.entries(value).filter(([key])=>allowed.has(key)).map(([key,item])=>[key,details(item)])):value;
+  const issues=value.issues.slice(page*pageSize,(page+1)*pageSize).map(issue=>({severity:issue.severity,code:issue.code,message:issue.message,
+    ...(issue.details?{details:details(issue.details)}:{})}));
+  const norm=value=>String(value??'').trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ');
+  const assets=snapshot.central.assets,criteria=snapshot.central.inventoryCriteria;
+  const implicated=[...new Set(issues.filter(issue=>issue.code==='ambiguous-asset-class').map(issue=>issue.details?.assetId).filter(Boolean))];
+  const assetClasses=implicated.map(assetId=>{
+    const asset=assets.find(row=>row?.id===assetId),clase=asset?.clase||'',criteriaId=asset?.criteriaId||'';
+    const matching=criteria.filter(row=>row&&!row.deleted&&(row.id===criteriaId||norm(row.name||row.nombre||row.elemento||row.CI_ELEMENTO)===norm(clase)));
+    return {assetId,clase,criteriaId,estado:asset?.estado||'',ubicacion:asset?.ubicacion||'',deleted:asset?.deleted===true,
+      numeroClase:asset?.numeroClase||asset?.numeroYT||'',marcaActual:asset?.marcaActual||asset?.marcaInterna||asset?.nuevaMarca||'',serial:asset?.serial||'',
+      matchingCriteria:matching.map(row=>({id:row.id,name:row.name||row.nombre||row.elemento||row.CI_ELEMENTO||'',
+      isFixedAsset:row.isFixedAsset??row.esActivoFijo??row.fixedAsset??row.CI_ES_A_FIJO??false,deleted:row.deleted===true}))};
+  });
+  const result={ok:true,schema:'inventory-migration-diagnostics-v1',environment:'test',labId:config.id,runId:value.runId,status:value.status,
+    report:{fileId:report.fileId,sha256:report.sha256},runManifest:{fileId:run.fileId,sha256:run.sha256},counts:value.counts,checks:value.checks,
+    issueCount:value.issues.length,issuePage:page,issuePageSize:pageSize,moreIssues:(page+1)*pageSize<value.issues.length,
+    issueSummary:value.issues.reduce((out,issue)=>{const key=issue.severity+':'+issue.code;out[key]=(out[key]||0)+1;return out;},{}),issues,assetClasses};
+  console.log(JSON.stringify(result));return result;
 }

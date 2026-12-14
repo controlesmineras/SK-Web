@@ -1,9 +1,9 @@
 // Procedencia del código; no contiene identificadores privados.
 const SK_LAB_BUILD_ = Object.freeze({
   "schema": "laboratory-code-build-v1",
-  "sourceCommit": "e601e1b8c6fb90dc6e271ce2928bcccca83eaceb",
+  "sourceCommit": "660c5cfccbb3f336fd56b96d5a4c972d5f47b559",
   "sourceDirty": false,
-  "sourceSha256": "dae6e37ba5da9a838bb5297b64cd7d70cb3c2daabb7ad30082eea4c06229555d",
+  "sourceSha256": "bd3705b4981ac95b7d94e37ea638d2218d937f89a6f2940c9b000195ec4efa54",
   "files": [
     {
       "name": "appsscript.json",
@@ -23,15 +23,15 @@ const SK_LAB_BUILD_ = Object.freeze({
     },
     {
       "name": "Laboratorio.gs",
-      "sha256": "dee4ba2f5fec0963a34bdc59f5ab6edba53e5bfc09295b374532118bfa758e44"
+      "sha256": "8a41d127dc35981987fb778f5253193004dee33400d34bf90249a08da607f1e2"
     },
     {
       "name": "Migracion.gs",
-      "sha256": "fd1eaf054b520221a1cfb34dc3f00767a5ea9ed6ce193d0915577ca5dc97a331"
+      "sha256": "e04197d3b0f89b9cbd9d6a30cb98699990fc99070c6dfd5280eb6eb39ba7cc1d"
     },
     {
       "name": "MigracionLaboratorio.gs",
-      "sha256": "54c3cc95891cc18b716d4042b20b9066655a6bf1db79e25822d6dcc594841da3"
+      "sha256": "1ed4d8b823f6fad34ee65f6599ff655867bd15211aea59f417c87aa93f67078d"
     },
     {
       "name": "MotorHistorial.gs",
