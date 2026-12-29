@@ -73,7 +73,7 @@ function openRegisterMenu(e){
   e?.preventDefault?.();
   e?.stopPropagation?.();
   if(!window.SKAdminAuth?.ready?.())return;
-  const documentButton='<button type="button" data-open="actas"><img class="registerDocumentIcon" src="icons/registro-documentos.svg" width="34" height="34" alt="">REGISTRO DE DOCUMENTOS</button>';
+  const documentButton='<button type="button" data-open="actas"><img class="registerDocumentIcon" src="icons/registro-documentos.svg" width="40" height="40" alt="">REGISTRO DE DOCUMENTOS</button>';
   const limited=!window.SKAdminAuth.isAdmin();
   const buttons=limited?`
     <button type="button" data-open="assets">ACTIVOS FIJOS</button>
