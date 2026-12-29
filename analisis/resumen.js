@@ -55,6 +55,55 @@ window.crearResumenSK=(navegarEquipos,consultarBodega)=>{
  const deVarias=g=>g.multiple&&g.identificado;
  const idEvento=r=>JSON.stringify([r.warehouse,r.eventId]);
  let datos=null,bodegas={},items=[],seleccion='',persona='',vista='resumen',sort='nombre',asc=true,estado=null;
+ let minaElegida=null;
+ const minaRegistrada=mina=>mina||'Sin mina registrada';
+ const areaRegistrada=area=>area||'Sin área registrada';
+ const fechaInventario=new Intl.DateTimeFormat('es-CO',{dateStyle:'medium',timeStyle:'short',timeZone:'America/Bogota'});
+ function mostrarMinas(){
+  const reporte=datos?.activosPorMina;
+  const panel=$('activosPorMina'),selector=$('minaDelResumen'),tabla=$('tablaMinas');
+  panel.hidden=!datos||vista!=='resumen';
+  if(panel.hidden)return;
+  const minas=reporte?.minas||[];
+  const actual=minas.find(fila=>fila.mina===minaElegida);
+  if(!actual)minaElegida=null;
+  const fecha=Date.parse(datos.asOf);
+  $('corteMinas').textContent=reporte&&Number.isFinite(fecha)?' · Corte del '+fechaInventario.format(fecha):'';
+  $('filtroMinas').hidden=!minas.length;
+  selector.replaceChildren(new Option('Todas las minas',''),...minas.map((fila,i)=>new Option(minaRegistrada(fila.mina),String(i))));
+  selector.value=actual?String(minas.indexOf(actual)):'';
+  $('tituloDesglose').textContent=actual?'Áreas actuales · '+minaRegistrada(actual.mina):'Todas las minas';
+  $('volverMinas').hidden=!actual;
+  $('encabezadoDesglose').hidden=!actual;
+  tabla.setAttribute('aria-labelledby',actual?'tituloDesglose':'tituloMinas');
+  $('listaMinas').hidden=!minas.length;
+  const mensaje=$('estadoMinas');
+  mensaje.hidden=!!minas.length;
+  mensaje.textContent=!reporte?'El resumen global por mina aún no está disponible.':!minas.length?'El corte global registra 0 activos fijos.':'';
+  tabla.tBodies[0].replaceChildren();tabla.tFoot.replaceChildren();
+  if(!minas.length)return;
+  $('lugarMinas').textContent=actual?'Área actual':'Mina actual';
+  const cifras=(tr,fila)=>{for(const numero of [fila.cantidad-fila.bajas,fila.bajas,fila.cantidad])tr.append(el('td',n(numero)));};
+  for(const fila of actual?actual.areas:minas){
+   const tr=el('tr'),th=el('th');th.scope='row';
+   if(actual)th.textContent=areaRegistrada(fila.area);
+   else{
+    const elegir=()=>{minaElegida=fila.mina;mostrarMinas();$('tituloDesglose').focus();};
+    const opcion=button(minaRegistrada(fila.mina),elegir,'filaBtn');
+    opcion.setAttribute('aria-label','Ver áreas de '+minaRegistrada(fila.mina));
+    th.append(opcion);tr.className='elegible';tr.onclick=e=>{if(!e.target.closest('button'))elegir();};
+   }
+   tr.append(th);cifras(tr,fila);tabla.tBodies[0].append(tr);
+  }
+  const total=el('tr'),etiqueta=el('th',actual?'Total de la mina':'Total global');etiqueta.scope='row';
+  total.append(etiqueta);cifras(total,actual||{cantidad:reporte.total,bajas:reporte.bajas});tabla.tFoot.append(total);
+ }
+ $('minaDelResumen').onchange=event=>{
+  const valor=event.target.value;
+  minaElegida=valor===''?null:datos.activosPorMina.minas[Number(valor)].mina;
+  mostrarMinas();
+ };
+ $('volverMinas').onclick=()=>{minaElegida=null;mostrarMinas();$('minaDelResumen').focus();};
  let soloBajas=false,carpeta='',subgrupo='',porEquipo=false,varias=false;
  const grupo=i=>i.group?'repuesto':i.fixed?'fijo':i.epp?'epp':'comun';
  const etiquetas={epp:'EPP',fijo:'Activos fijos',comun:'Elementos comunes'};
@@ -1036,11 +1085,15 @@ function tiempoDesdeIngreso(fechaIngreso,ahora){
  function pintar(){if(vista==='equipos')equipos();else actualizarLista();}
  function modo(m,tipo=''){
   vista=m;const eq=m==='equipos';
+  mostrarMinas();
   if(eq){cuadro.ocultar();metricas.limpiar();delete $('indicadores').dataset.detalle;restablecerEquipos(tipo);}
   $('filtrosEquipo').hidden=!eq;$('filtrosGeneral').hidden=eq;$('equipos').hidden=!eq;$('consulta').hidden=eq;$('agrupacion').hidden=eq;
   if(datos)pintar();
  }
  function limpiar(){
+  minaElegida=null;$('activosPorMina').hidden=true;$('minaDelResumen').replaceChildren();
+  $('tablaMinas').tBodies[0].replaceChildren();$('tablaMinas').tFoot.replaceChildren();
+  for(const id of ['corteMinas','tituloDesglose','estadoMinas'])$(id).replaceChildren();
   cuadro.limpiar();metricas.limpiar();subgrupo='';$('buscarPor').value='elemento';$('familiaR').value='YT29';$('campoFamilia').hidden=true;
   $('tituloBuscar').textContent='Elemento';$('elemento').placeholder='Busca por nombre o código';
   cerrarMeses();cerrarFichas();fichasPorItem.clear();pendientesPorItem.clear();origenActivos(null);soloBajas=false;grupoEquipo=null;$('saldosR').hidden=true;datos=null;items=[];bodegas={};seleccion='';carpeta='';resetPanel();sort='nombre';asc=true;
@@ -1051,6 +1104,7 @@ function tiempoDesdeIngreso(fechaIngreso,ahora){
  function recibir(data,nombres){
   if(datos&&datos.warehouse!==data.warehouse)resetPanel();
   cerrarMeses();cerrarFichas();preparar(data);datos=data;bodegas=nombres||{};origenActivos(data);
+  mostrarMinas();
   if(carpeta&&!items.some(t=>t.group===carpeta)){seleccion='';resetPanel();}
   $('horaCorte').textContent='Consulta · '+stamp.format(new Date(data.asOf));
   $('vistaDatos').hidden=false;pintar();

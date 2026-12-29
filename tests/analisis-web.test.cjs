@@ -179,3 +179,29 @@ test('Regresar a la pestaña tras revocar el acceso oculta el informe ya descarg
  desactivado=true;eventos.visibilitychange();await alerta;await assert.rejects(api.periodo(q));
  assert.deepEqual(errores,[]);
 });
+
+test('el panorama concilia todas las minas y sus áreas en una consulta individual de bodega',async()=>{
+ const corte={total:5,bajas:1,minas:[
+  {mina:'Sandra K',cantidad:3,bajas:1,areas:[{area:'Producción',cantidad:2,bajas:1},{area:'',cantidad:1,bajas:0}]},
+  {mina:'Segovia',cantidad:1,bajas:0,areas:[{area:'',cantidad:1,bajas:0}]},
+  {mina:'',cantidad:1,bajas:0,areas:[{area:'',cantidad:1,bajas:0}]}
+ ]};
+ const asset={assetId:'taladro',clase:'Taladro',owner:'Providencia',mine:'Providencia',area:'Administrativa',currentMine:'',currentArea:'',location:''};
+ const base={...resumen,warehouse:'central',assets:[asset],movimientosAnalisis:[]};
+ let respuesta={...base,activosPorMina:corte};
+ const {api,llamadas}=iniciar(b=>b.action==='skAnalisisV1'?respuesta:null);
+ await api.acceder(cred);
+ const actual=await api.resumen('central');
+ assert.deepEqual(JSON.parse(JSON.stringify(actual.activosPorMina)),corte);
+ assert.equal(actual.assets[0].owner,'Providencia');
+ assert.equal(actual.assets[0].mine,'');
+ assert.equal(actual.assets[0].area,'');
+ assert.equal(llamadas.filter(q=>q.action==='skAnalisisV1').length,1);
+ for(const datos of [undefined,{total:0,bajas:0,minas:[]},{...corte,total:6},{...corte,minas:[{mina:'Sandra K',cantidad:5,bajas:1,areas:[]}]}]){
+  respuesta={...base,activosPorMina:datos};
+  const siguiente=await api.resumen('central');
+  if(datos?.total===0)assert.deepEqual(JSON.parse(JSON.stringify(siguiente.activosPorMina)),datos);
+  else assert.equal(siguiente.activosPorMina,null);
+ }
+ await api.salir();
+});

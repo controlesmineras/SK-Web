@@ -12,7 +12,7 @@
  <link rel="manifest" href="manifest.webmanifest?v=20261222-session-tools">
  <link rel="icon" type="image/svg+xml" sizes="any" href="icono-analisis.svg">
  <link rel="apple-touch-icon" sizes="180x180" href="icono-analisis-180.png">
- <link rel="stylesheet" href="styles.css?v=20261222-session-tools">
+ <link rel="stylesheet" href="styles.css?v=20261229-102250">
  <link rel="stylesheet" href="maquinas.css?v=d4155a7679">
  <link rel="stylesheet" href="consulta.css?v=8973dfdab6">
  <link rel="stylesheet" href="metricas.css?v=faf121d1f7">
@@ -24,13 +24,13 @@
  <script src="columnas.js?v=49d9d1cdb5" defer></script>
  <script src="../sync-config.js?v=9056f91c3b" defer></script>
  <script src="../asset-record-rules.js?v=20261229-094926" defer></script>
- <script src="datos.js?v=20261229-094926" defer></script>
+ <script src="datos.js?v=20261229-102250" defer></script>
  <script src="sesion.js?v=20261222-session-tools" defer></script>
  <script src="consulta.js?v=5513d3ad5e" defer></script>
  <script src="reposicion.js?v=040140894a" defer></script>
  <script src="metricas.js?v=dfbf1e2680" defer></script>
  <script src="maquinas.js?v=20261229-094926" defer></script>
- <script src="resumen.js?v=20261229-101249" defer></script>
+ <script src="resumen.js?v=20261229-102250" defer></script>
  <script src="install-ui.js?v=20261222-session-tools" defer></script>
  <script src="app.js?v=20261222-session-tools" defer></script>
  <script src="../huy-sano-signature.js?v=20261222-global-menu-language" defer></script>
@@ -96,6 +96,18 @@
     <p id="alertaR" role="status" hidden></p>
     <p id="origenActivos" role="status" hidden></p>
     <div id="vistaDatos" hidden>
+     <section id="activosPorMina" class="tarjeta" aria-labelledby="tituloMinas" hidden>
+      <div class="cabeceraMinas">
+       <div><h2 id="tituloMinas">Activos fijos por mina actual</h2><p>Inventario global de todas las clases y bodegas<span id="corteMinas"></span></p></div>
+       <label id="filtroMinas">Mina actual<select id="minaDelResumen" aria-controls="tablaMinas"><option>Todas las minas</option></select></label>
+      </div>
+      <div id="encabezadoDesglose"><h3 id="tituloDesglose" tabindex="-1" aria-live="polite"></h3><button type="button" id="volverMinas" class="enlace" hidden>Volver a todas las minas</button></div>
+      <p id="estadoMinas" role="status" hidden></p>
+      <div id="listaMinas"><table id="tablaMinas" aria-labelledby="tituloDesglose">
+       <thead><tr><th scope="col" id="lugarMinas">Mina actual</th><th scope="col">Vigentes</th><th scope="col">De baja</th><th scope="col">Total</th></tr></thead>
+       <tbody></tbody><tfoot></tfoot>
+      </table></div>
+     </section>
      <div id="panorama" hidden></div>
      <div id="contextoR" hidden></div>
      <div id="indicadores"></div>

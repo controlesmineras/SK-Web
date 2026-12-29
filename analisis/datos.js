@@ -141,6 +141,35 @@ function compararEquipos(a,b){
  return Number(a.external)-Number(b.external)||ordenSK.compare(a.group,b.group)||
   Number(!n)-Number(!m)||ordenSK.compare(n,m)||ordenSK.compare(a.label,b.label);
 }
+// El panorama es global incluso cuando el resto del tablero consulta una sola bodega.
+function panoramaMinas(corte,token){
+ const entero=n=>Number.isSafeInteger(n)&&n>=0;
+ const conteo=(total,bajas)=>entero(total)&&entero(bajas)&&bajas<=total;
+ if(!objeto(corte)||!conteo(corte.total,corte.bajas))return null;
+ function grupos(filas,campo,total,bajas){
+  if(!Array.isArray(filas))return null;
+  const vistos=new Set(),resultado=[];
+  let suma=0,retirados=0;
+  for(const fila of filas){
+   if(!objeto(fila)||typeof fila[campo]!=='string'||!conteo(fila.cantidad,fila.bajas)||!fila.cantidad)return null;
+   const nombre=fila[campo].trim();
+   if(nombre.length>4096||(token&&nombre.includes(token)))return null;
+   const clave=nombre.toLocaleLowerCase('es').normalize('NFD').replace(/\p{M}/gu,'');
+   if(vistos.has(clave))return null;
+   vistos.add(clave);
+   const grupo={[campo]:nombre,cantidad:fila.cantidad,bajas:fila.bajas};
+   if(campo==='mina'){
+    grupo.areas=grupos(fila.areas,'area',fila.cantidad,fila.bajas);
+    if(!grupo.areas)return null;
+   }
+   resultado.push(grupo);
+   suma+=fila.cantidad;retirados+=fila.bajas;
+  }
+  return suma===total&&retirados===bajas?resultado:null;
+ }
+ const minas=grupos(corte.minas,'mina',corte.total,corte.bajas);
+ return minas?{total:corte.total,bajas:corte.bajas,minas}:null;
+}
 function normalizarResumen(r,warehouse,token){
  const comprobar=v=>{if(!v)throw Error('SK Web devolvió un resumen incompleto. Repite la consulta.');};
  const cadena=valor=>{
@@ -200,8 +229,13 @@ function normalizarResumen(r,warehouse,token){
   const bringsReplacement=respuestaReposicion(f.bringsReplacement);
   return {...datos,line:f.line,quantity:f.quantity,bringsReplacement};
  });
+ const aplicarUbicacionActual=(ficha,origen)=>{
+  if(origen.currentMine!==undefined)ficha.mine=cadena(origen.currentMine).trim();
+  if(origen.currentArea!==undefined)ficha.area=cadena(origen.currentArea).trim();
+ };
  const equipment=r.equipment.map(f=>{
   const d=campos(f,'assetId clase owner number serial brand state location area mine');
+  aplicarUbicacionActual(d,f);
   d.locationWarehouse=f.locationWarehouse==null?'':cadena(f.locationWarehouse);
   d.locationWarehouseId=f.locationWarehouseId==null?'':cadena(f.locationWarehouseId);
   comprobar(texto(d.assetId)&&!equipos.has(d.assetId));equipos.add(d.assetId);
@@ -223,7 +257,8 @@ function normalizarResumen(r,warehouse,token){
   comprobar(d.date.length===10&&fecha(d.date)&&Number.isSafeInteger(f.quantity)&&f.quantity>0);
   movs.add(d.id);return {...d,quantity:f.quantity};
  });
- const resumen={ok:true,protocol:'sk-analisis-v1',warehouse,asOf,items,deliveries,stockError,equipment,historyError,consumptions,consumptionError};
+ const resumen={ok:true,protocol:'sk-analisis-v1',warehouse,asOf,items,deliveries,stockError,equipment,historyError,consumptions,consumptionError,
+  activosPorMina:panoramaMinas(r.activosPorMina,token)};
  // La respuesta anterior contenía solo YT y columnas. Cuando llegan todas las
  // fichas, se conserva incluso una que todavía no tiene identificador o clase.
  if(r.assets!==undefined){
@@ -238,6 +273,7 @@ function normalizarResumen(r,warehouse,token){
     }
     ficha[k]=f[k]==null?'':cadena(f[k]).trim();
    }
+   aplicarUbicacionActual(ficha,f);
    // Proyectar sólo datos de la ficha. Se admiten accesorios descriptivos de las versiones antiguas.
    const accesorios=Array.isArray(f.accessories)?f.accessories:[];
    ficha.accessories=accesorios.map(r=>typeof r==='string'?r:r?.description??r?.descripcion)

@@ -481,3 +481,29 @@ html{overflow-y:scroll}
 #comparacion .nota,#avisoComparar,#totalComparar{margin:8px 0}
 #avisoComparar:empty{display:none}
 @media(max-width:600px){#comparacion{padding:9px}#comparacion .filtrosComparar{display:grid;grid-template-columns:1fr 1fr;gap:6px}#comparacion input,#comparacion select{width:100%;min-width:0}#comparacion :is(th,td){padding:6px 3px}#comparacion th{font-size:.82rem}}
+
+#activosPorMina{display:grid;grid-template-columns:minmax(165px,1fr) minmax(0,2fr);grid-template-areas:"cab titulo" "cab filas";gap:5px 22px;flex:none;margin-bottom:12px;padding:12px 16px;border-inline-start:4px solid #28756c}
+#activosPorMina .cabeceraMinas{grid-area:cab;display:flex;flex-direction:column;align-items:flex-start;gap:10px}
+#activosPorMina h2{font-size:17px;line-height:1.25}
+#activosPorMina .cabeceraMinas p{margin-top:4px;font-size:12px}
+#filtroMinas{width:min(100%,250px);min-width:0}#minaDelResumen{width:100%}
+#encabezadoDesglose{grid-area:titulo;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#tituloDesglose{margin:0;font-size:14px;font-weight:650}
+#volverMinas{height:auto;min-height:28px;padding:2px 4px}
+#estadoMinas,#listaMinas{grid-area:filas}
+#listaMinas{max-height:195px;min-width:0;overflow:auto;scrollbar-width:thin}
+#general #tablaMinas{width:100%;table-layout:fixed}
+#general #tablaMinas :is(th,td){width:auto;height:auto;padding:5px 9px;text-align:right;font-variant-numeric:tabular-nums}
+#general #tablaMinas th:first-child{width:45%;text-align:left}
+#general #tablaMinas thead th{position:sticky;top:0;z-index:1;background:#ebf2f5}
+#general #tablaMinas tbody th{position:static;letter-spacing:normal;text-transform:none;color:inherit;font-weight:500;background:transparent}
+#general #tablaMinas .filaBtn{padding:3px 0;color:#0a676c;text-align:left}
+#general #tablaMinas .filaBtn::after{content:" ›";color:#42766e}
+#general #tablaMinas .filaBtn:is(:focus-visible,:hover){text-decoration:underline}
+#general #tablaMinas tfoot :is(th,td){position:sticky;bottom:0;background:#edf6f3;color:#15584f;font-weight:650}
+@media(max-width:700px){
+ #activosPorMina{grid-template-columns:minmax(0,1fr);grid-template-areas:"cab" "titulo" "filas";gap:8px;padding:12px}
+ #activosPorMina .cabeceraMinas{gap:8px}#filtroMinas{width:100%}#minaDelResumen{height:44px;font-size:16px}
+ #general #tablaMinas :is(th,td){padding:6px 5px}
+ #general #tablaMinas .filaBtn{min-height:33px}
+}
