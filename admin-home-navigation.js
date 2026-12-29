@@ -73,14 +73,16 @@ function openRegisterMenu(e){
   e?.preventDefault?.();
   e?.stopPropagation?.();
   if(!window.SKAdminAuth?.ready?.())return;
+  const assetSymbol=window.SKSpareGroups?.itemBadges({isFixedAsset:true})??'$';
+  const assetButton=`<button type="button" data-open="assets"><span class="registerAssetIcon" aria-hidden="true">${assetSymbol}</span>ACTIVOS FIJOS</button>`;
   const documentButton='<button type="button" data-open="actas"><img class="registerDocumentIcon" src="icons/registro-documentos.svg" width="40" height="40" alt="">REGISTRO DE DOCUMENTOS</button>';
   const limited=!window.SKAdminAuth.isAdmin();
   const buttons=limited?`
-    <button type="button" data-open="assets">ACTIVOS FIJOS</button>
+    ${assetButton}
     <button type="button" data-open="personal">PERSONAL</button>
     <button type="button" data-open="novelties">NOVEDADES DE ACTIVOS</button>
     ${documentButton}`:`
-    <button type="button" data-open="assets">ACTIVOS FIJOS</button>
+    ${assetButton}
     <button type="button" data-open="novelties">NOVEDADES DE ACTIVOS</button>
     <button type="button" data-open="personal">PERSONAL</button>
     ${window.SKAdminAuth.canView('inventoryItems')?'<button type="button" data-open="inventoryItems"><span class="registerCriteriaIcon" aria-hidden="true"><i></i><i></i><i></i></span>CRITERIOS DE INVENTARIO</button>':''}
