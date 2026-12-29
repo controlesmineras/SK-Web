@@ -163,8 +163,9 @@ test('all active apps load the versioned shared menu and offline caches', () => 
       const source = fs.readFileSync(path.join(root, worker), 'utf8');
       assert.match(source, new RegExp(`huy-sano-signature\\.css\\?v=${cssVersion}`));
       assert.match(source, new RegExp(`huy-sano-signature\\.js\\?v=${sharedVersion}`));
-      if (worker === 'frentes/sw.js') assert.match(source, /const CACHE='sk-frentes-'\+VERSION\+'-sync-menu-row'/);
-      else if (worker !== 'sw.js') assert.match(source, new RegExp(`(?:VERSION|CACHE)='[^']*${syncMenuCssVersion}'`));
+      const release = source.match(/const (?:VERSION|CACHE)='[^']*?(\d{8}-\d{6})'/);
+      assert.ok(release, `Identificador de versión ausente en ${worker}`);
+      assert.ok(html.includes(release[1]), `La versión de ${worker} debe corresponder a su aplicación`);
     }
   }
 });

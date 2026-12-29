@@ -137,3 +137,27 @@ test('una revista en otra mina deja de ofrecer el activo en Plaza y el reverso r
  check(transfer,'Sandra K','Selectivos');
  assert.equal(history.available(transfer,{}),false);
 });
+
+test('distingue el retorno a la mina propietaria, la reparación en Segovia y la devolución en Plaza',()=>{
+ const base={id:asset.id,mina:'Providencia',ubicacion:'Bodega de Superficie',minaActual:'Sandra K',locationWarehouse:'Plaza nueva',
+  locationWarehouseId:'plaza',nivel:7,corteLugar:'300',estado:'Operativo/a'};
+ const returned=movement('retorno',12,{deliveryType:'RETORNO',destination:'Mina Providencia'});
+ const repair=movement('repara',13,{deliveryType:'SALIDA A REPARACIÓN',destination:'A SEGOVIA'});
+ const inbound=movement('ingreso',14,{originMine:'Segovia',receivedState:'Operativo/a'});
+ const db={blendingDeliveries:[returned],blendingIncomes:[]};
+ let view=history.project(base,db).asset;
+ assert.equal(view.mina,'Providencia');assert.equal(view.minaActual,'Providencia');assert.equal(view.ubicacion,'Mina Providencia');
+ for(const key of ['locationWarehouse','locationWarehouseId','nivel','corteLugar'])assert.equal(view[key],undefined);
+ db.blendingDeliveries.push(repair);
+ view=history.project(base,db).asset;assert.equal(view.minaActual,'Segovia');assert.equal(view.estado,'En reparación');
+ db.blendingIncomes.push(inbound);
+ view=history.project(base,db).asset;assert.equal(view.minaActual,'Sandra K');assert.equal(view.ubicacion,'Bodega de Superficie');
+ assert.equal(view.mina,'Providencia');assert.equal(view.estado,'Operativo/a');
+ inbound.reversed=true;repair.reversed=true;
+ assert.equal(history.project(base,db).asset.minaActual,'Providencia');
+ const report=history.reportIndex(history.timeline(db))(base);
+ assert.equal(report.minaActual,'Providencia');assert.equal(report.ubicacion,'Mina Providencia');assert.equal(report.nivel,'');
+ assert.equal(history.mineDestination({deliveryType:'TRASLADO',destination:'Corte 405'}),'');
+ assert.equal(history.mineDestination({exitKind:'warehouse',destinationWarehouseId:'production',deliveryType:'TRASLADO',destinationMine:'Providencia'}),'');
+ assert.equal(history.mineDestination({movementType:'DEVOLUCIÓN',deliveryType:'PRÉSTAMO',destinationMine:'Providencia'}),'');
+});

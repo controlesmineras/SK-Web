@@ -26,6 +26,7 @@ const defaults={
 };
 const labels={
   'asset.class':'Activos · CLASE',
+  'location.warehouses':'Ubicación · Bodegas por mina',
   'acta.motive':'Registro de documentos · Motivo del acta',
   'personal.company':'Personal · Empresa','personal.area':'Personal · Área','personal.role':'Personal · Cargo','inventory.unit':'Inventario · Unidad de medida',
   'asset.model.yt':'Activos · Modelos de YT','asset.model.autorrescatador':'Activos · Modelos de autorrescatador','asset.manufacturer.yt':'Activos · Marca comercial de YT','asset.manufacturer.autorrescatador':'Activos · Marca comercial de autorrescatador','asset.manufacturer.motosierra':'Activos · Marca comercial de motosierra','asset.viewerColor':'Activos · Color del visor','asset.owner':'Activos · Mina propietaria','asset.location':'Activos · Ubicación','asset.state.standard':'Activos · Estados generales','asset.state.autorrescatador':'Activos · Estados de autorrescatador','asset.physicallyMarked':'Activos · Marcación física','asset.deliveryAvailable':'Activos · Disponible para entrega','novelty.description':'Novedades de activos · Tipo de novedad','delivery.destination':'Entregas · Destino'
@@ -36,7 +37,7 @@ const catalogIndex={
     'Registro de documentos':['acta.motive'],
     'Personal':personalFields,
     'Activos fijos':['asset.class',...Object.keys(defaults).filter(key=>key.startsWith('asset.')),'personal.area'],
-    'Novedades de activos':['novelty.description','asset.location','asset.state.standard','asset.state.autorrescatador','asset.viewerColor','personal.area'],
+    'Novedades de activos':['location.warehouses','novelty.description','asset.location','asset.state.standard','asset.state.autorrescatador','asset.viewerColor','personal.area'],
     'Criterios de inventario':['inventory.unit']
   },
   'Plaza Blending':{
@@ -61,7 +62,31 @@ function optionLabel(key,value){
   const alias=aliases[key];
   return alias&&catalogValue(key,value)===alias.stored?alias.label:value;
 }
-let config=null;
+const warehousePrefix='location.warehouse.';
+const warehouseKey=mine=>warehousePrefix+norm(mine);
+const initialWarehouses=['Plaza Blending','Producción Nivel 4 N.'];
+const warehouseDefaults=mine=>norm(mine)==='sandra k'?initialWarehouses:[];
+const defaultWarehouseIds={'plaza blending':'plaza','produccion nivel 4 n.':'production'};
+let config=null,warehouseIds={};
+function locationMines(){
+  return window.SKAssetRules.locationMines(values('asset.owner'));
+}
+function locationWarehouses(mine){return values(warehouseKey(mine),warehouseDefaults(mine))}
+function locationWarehouseId(mine,name){
+  if(norm(mine)!=='sandra k')return '';
+  const map=warehouseIds[norm(mine)]||defaultWarehouseIds;
+  return Object.hasOwn(map,norm(name))?map[norm(name)]:'';
+}
+function locationWarehouseName(mine,id){
+  return id?locationWarehouses(mine).find(name=>locationWarehouseId(mine,name)===id)||'':'';
+}
+function setCatalog(raw){
+  config=normalized(raw);
+  for(const [key,list] of Object.entries(raw?.options||{})){
+    if(key.startsWith(warehousePrefix)&&Array.isArray(list))config[key]=list.map(clean).filter(Boolean);
+  }
+  warehouseIds=raw?.locationWarehouseIds||{};
+}
 function plazaRecord(){return(window.SKPlaza?.getData?.().inventoryCriteria||[]).find(row=>row.id===RECORD_ID||row.recordType==='formOptions')}
 async function adminRecord(){if(typeof all!=='function'||typeof db==='undefined'||!db)return null;return(await all('inventoryCriteria')).find(row=>row.id===RECORD_ID||row.recordType==='formOptions')}
 function normalized(raw){const out={};for(const [key,list] of Object.entries(defaults)){const supplied=raw?.options?.[key];out[key]=Array.isArray(supplied)?supplied.map(clean).filter(Boolean):[...list];if(aliases[key])out[key]=[...new Set(out[key].map(value=>catalogValue(key,value)))];if(key==='asset.state.standard')out[key]=[...new Set(out[key].map(value=>norm(value)==='extraviado/a'?'Extraviado':value))];if(key==='inventory.unit'&&!out[key].some(value=>norm(value)==='rollo'))out[key].push('Rollo');if(key==='delivery.destination'&&!out[key].some(value=>norm(value)===norm('A cargo de ARIS MINING')))out[key].push('A cargo de ARIS MINING')}return out}
@@ -92,11 +117,12 @@ function apply(){
   if(destination?.dataset.assignmentArea!=='1')options(destination,values('delivery.destination'),{preserveUnknown:true});
   window.dispatchEvent(new CustomEvent('skweb-options-applied'));
 }
-async function load(){const raw=window.SKPlaza?plazaRecord():await adminRecord();config=normalized(raw);apply();return config}
+async function load(){const raw=window.SKPlaza?plazaRecord():await adminRecord();setCatalog(raw);apply();return config}
 const manageCriteria=()=>window.SKAdminAuth?.canManageCriteria?.()===true;
 function allowedModules(name){return manageCriteria()?catalogIndex[name]||{}:{}}
 async function changeOption(key,previous,value){
-  if(!manageCriteria()||!Object.hasOwn(defaults,key))throw new Error('Solo el administrador maestro puede modificar los catálogos de opciones.');
+  const mine=locationMines().find(name=>warehouseKey(name)===key);
+  if(!manageCriteria()||(!Object.hasOwn(defaults,key)&&!mine))throw new Error('Solo el administrador maestro puede modificar los catálogos de opciones.');
   if(key==='acta.motive'&&norm(value)==='no se registro')throw new Error('Este motivo está reservado para actas no elaboradas.');
   value=catalogValue(key,value);
   const record=await new Promise((resolve,reject)=>{
@@ -108,7 +134,15 @@ async function changeOption(key,previous,value){
       if(!manageCriteria()){
         failure=new Error('Se requiere el administrador maestro para este cambio de inventario.');tx.abort();return;
       }
-      const options={...old?.options,...normalized(old)},current=options[key],index=current.indexOf(previous);
+      const options={...old?.options,...normalized(old)};
+      if(mine){
+        const currentMines=old?.options?.['asset.owner']||defaults['asset.owner'];
+        if(!window.SKAssetRules.locationMines(currentMines).some(name=>warehouseKey(name)===key)){
+          failure=new Error('La mina cambió. Vuelve a abrir el catálogo.');tx.abort();return;
+        }
+        options[key]=[...(options[key]||warehouseDefaults(mine))];
+      }
+      const current=options[key],index=current.indexOf(previous);
       if(previous!==null&&index<0)failure=new Error('La opción cambió. Vuelve a abrir el catálogo.');
       else if(value!==null&&current.some((item,i)=>i!==index&&norm(item)===norm(value)))failure=new Error('Esa opción ya existe en este campo.');
       if(failure){tx.abort();return}
@@ -117,6 +151,13 @@ async function changeOption(key,previous,value){
       else current[index]=value;
       const time=new Date().toISOString();
       saved={...old,id:RECORD_ID,recordType:'formOptions',options,deleted:true,active:false,createdAt:old?.createdAt||time,updatedAt:time,syncState:'pending'};
+      if(mine&&norm(mine)==='sandra k'){
+        const ids={...(old?.locationWarehouseIds?.[norm(mine)]||defaultWarehouseIds)};
+        const id=previous!==null&&Object.hasOwn(ids,norm(previous))?ids[norm(previous)]:'';
+        if(previous!==null)delete ids[norm(previous)];
+        if(id&&value!==null)ids[norm(value)]=id;
+        saved.locationWarehouseIds={...old?.locationWarehouseIds,[norm(mine)]:ids};
+      }
       if(key==='inventory.unit'||(old?.syncState==='pending'&&old._skPendingUnits))saved._skPendingUnits=true;
       else delete saved._skPendingUnits;
       try{window.SKRecordLimits?.check(saved,old)}catch(error){failure=error;tx.abort();return}
@@ -125,7 +166,7 @@ async function changeOption(key,previous,value){
     tx.oncomplete=()=>resolve(saved);
     tx.onabort=()=>reject(failure||tx.error||new Error('No se pudo guardar el catálogo.'));
   });
-  config=normalized(record);apply();window.dispatchEvent(new Event('skweb-local-change'));window.skSyncApi?.schedule?.(300);
+  setCatalog(record);apply();window.dispatchEvent(new Event('skweb-local-change'));window.skSyncApi?.schedule?.(300);
 }
 function mountAdmin(){
   if(!manageCriteria()||window.SKPlaza||document.querySelector('#optionCatalog'))return;
@@ -135,7 +176,7 @@ function mountAdmin(){
     <div id="catalogNavigation" hidden>
       <fieldset><legend>Aplicación</legend><div id="catalogApps" class="catalogChoices"></div></fieldset>
       <fieldset id="catalogModuleBox" hidden><legend>Módulo</legend><div id="catalogModules" class="catalogChoices"></div></fieldset>
-    </div><label id="catalogField" hidden>CAMPO<select id="catalogGroup"></select></label><form id="catalogAdd" hidden><label><span id="catalogValueLabel">NUEVA OPCIÓN</span><input name="value" autocomplete="off" required></label><button type="submit">AGREGAR OPCIÓN</button></form><div id="catalogList" class="catalogList"></div></div>`;
+    </div><label id="catalogField" hidden>CAMPO<select id="catalogGroup"></select></label><label id="warehouseMineField" hidden>MINA<select id="warehouseMine"></select></label><form id="catalogAdd" hidden><label><span id="catalogValueLabel">NUEVA OPCIÓN</span><input name="value" autocomplete="off" required></label><button type="submit">AGREGAR OPCIÓN</button></form><div id="catalogList" class="catalogList"></div></div>`;
   main.append(section);
   const style=document.createElement('style');style.textContent='.catalogLayout{display:grid;gap:14px}.catalogLayout [hidden]{display:none!important}.catalogLayout>label{max-width:620px}.catalogLayout form{grid-template-columns:minmax(0,1fr) auto;align-items:end}.catalogLayout form button{grid-column:auto}.catalogList{display:grid;gap:8px}.catalogOption{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 13px;background:#fff;border:1px solid #dbe2e8;border-radius:9px;overflow-wrap:anywhere}.catalogOption button{background:#fff;color:#922;border:1px solid #c99}@media(max-width:720px){.catalogLayout form{grid-template-columns:1fr}.catalogLayout form button{grid-column:1}}';
   style.textContent+=`
@@ -153,6 +194,9 @@ function mountAdmin(){
   const navigation=section.querySelector('#catalogNavigation'),apps=section.querySelector('#catalogApps'),modules=section.querySelector('#catalogModules');
   const choiceButtons=names=>names.map(name=>`<button type="button" data-choice="${esc(name)}" aria-pressed="false">${esc(name)}</button>`).join('');
   const drawApps=()=>{apps.innerHTML=choiceButtons(Object.keys(catalogIndex).filter(name=>Object.keys(allowedModules(name)).length))};
+  const warehouseMine=section.querySelector('#warehouseMine');
+  const warehouseMode=()=>group.value==='location.warehouses';
+  const editKey=()=>warehouseMode()?warehouseKey(warehouseMine.value):group.value;
   let appName='';
   function setFields(keys){
     group.replaceChildren(...keys.map(key=>new Option(labels[key].split(' · ').at(-1),key)));
@@ -196,6 +240,8 @@ function mountAdmin(){
     ++classListVersion;
     if(!manageCriteria()){section.hidden=true;return;}
     section.hidden=false;
+    section.querySelector('#warehouseMineField').hidden=!warehouseMode();
+    if(warehouseMode())options(warehouseMine,locationMines());
     const fieldSelected=Boolean(group.value);
     navigation.hidden=false;section.querySelector('#catalogField').hidden=!fieldSelected;
     addForm.hidden=!fieldSelected;
@@ -208,27 +254,28 @@ function mountAdmin(){
       hint.textContent='Escribe el nombre de la clase y continúa a Criterios de inventario para configurarla y guardarla.';
       drawClasses();return;
     }
-    list.innerHTML=!fieldSelected?'':values(group.value).map(value=>`<div class="catalogOption"><span>${esc(optionLabel(group.value,value))}</span><div class="catalogOptionActions">${group.value==='acta.motive'?`<button type="button" data-edit-option="${esc(value)}">EDITAR</button>`:''}<button type="button" data-remove-option="${esc(value)}">RETIRAR</button></div></div>`).join('')||'<p class="hint">Este campo no tiene opciones activas.</p>';
+    list.innerHTML=!fieldSelected?'':(warehouseMode()?locationWarehouses(warehouseMine.value):values(group.value)).map(value=>`<div class="catalogOption"><span>${esc(optionLabel(group.value,value))}</span><div class="catalogOptionActions">${(group.value==='acta.motive'||warehouseMode())?`<button type="button" data-edit-option="${esc(value)}">EDITAR</button>`:''}<button type="button" data-remove-option="${esc(value)}">RETIRAR</button></div></div>`).join('')||'<p class="hint">Este campo no tiene opciones activas.</p>';
   };
+  warehouseMine.addEventListener('change',()=>{addForm.reset();draw()});
   group.addEventListener('change',()=>{addForm.reset();draw()});
   addForm.addEventListener('submit',async event=>{
     event.preventDefault();if(!manageCriteria())return;
-    const form=event.currentTarget,value=clean(form.elements.value.value),key=group.value;
+    const form=event.currentTarget,value=clean(form.elements.value.value),key=editKey();
     if(!value||!key||form.inert)return;
     form.inert=true;
     try{
       if(key==='asset.class')await window.SKInventoryAdmin.openNewClass(value);
       else await changeOption(key,null,value);
-      if(group.value===key&&clean(form.elements.value.value)===value)form.reset();
+      if(editKey()===key&&clean(form.elements.value.value)===value)form.reset();
       draw();
     }catch(error){alert(error.message)}finally{form.inert=false}
   });
   list.addEventListener('click',async event=>{
     const button=event.target.closest('[data-remove-option],[data-edit-option]');if(!button||!manageCriteria())return;
-    const key=group.value,previous=button.dataset.editOption??button.dataset.removeOption;
+    const key=editKey(),previous=button.dataset.editOption??button.dataset.removeOption;
     let value=null;
     if(button.hasAttribute('data-edit-option')){
-      value=clean(prompt('Nuevo nombre del motivo del acta',previous));
+      value=clean(prompt(warehouseMode()?'Nuevo nombre de la bodega':'Nuevo nombre del motivo del acta',previous));
       if(!value||value===previous)return;
     }else if(!confirm(`¿Retirar “${optionLabel(key,previous)}” de las opciones disponibles?\n\nLos registros históricos conservarán este valor.`))return;
     try{await changeOption(key,previous,value);draw()}catch(error){alert(error.message)}
@@ -236,7 +283,7 @@ function mountAdmin(){
   window.SKFormOptions.render=draw;
   drawApps();selectApp('');draw();
 }
-window.SKFormOptions={values,optionLabel,catalogValue,allowedPersonalAreas,validPersonalArea,load,apply,mountAdmin,labels,defaults};
+window.SKFormOptions={values,locationMines,locationWarehouses,locationWarehouseId,locationWarehouseName,optionLabel,catalogValue,allowedPersonalAreas,validPersonalArea,load,apply,mountAdmin,labels,defaults};
 if(document.currentScript?.hasAttribute?.('data-options-only'))return;
 window.addEventListener('skadmin-permissions',()=>{
  if(manageCriteria()){mountAdmin();return;}

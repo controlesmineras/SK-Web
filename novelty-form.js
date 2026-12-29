@@ -126,7 +126,7 @@ async function update(){
   const summaryState=document.getElementById('novSelectedState');
   if(summaryState)summaryState.textContent=selectionState(visible);
   const custody=window.SKAssetRules.custody(visible||{});
-  const mines=window.SKFormOptions?.values('asset.owner')||['Sandra K','Providencia','El Silencio','Carla','Alianza'];
+  const mines=window.SKFormOptions?.locationMines()||['Sandra K','Providencia','El Silencio','Carla','Alianza'];
   for(const [name,values,before] of [['minaActual',mines,custody.mine],['areaActual',window.SKAssetRules.custodyAreas(),custody.area]]){
     const control=form.elements[name];
     fill(control,values,changed?'':control.value,before?'Sin cambio · '+before:'Sin cambio');
@@ -152,6 +152,7 @@ async function save(event){
   saving=true;const button=form.querySelector('button[type="submit"],button:not([type])');if(button)button.disabled=true;
   try{
     const data=fd(form);
+    window.SKInspectionLocation?.write(form,data);
     if(data.ubicacion)data.ubicacion=window.SKFormOptions?.catalogValue?.('asset.location',data.ubicacion)??data.ubicacion;
     data.descripcion=noveltyText(data.descripcion);if(!data.descripcion)throw new Error('Selecciona la novedad.');const asset=data.assetId&&await idbResult(db.transaction('assets').objectStore('assets').get(data.assetId));
     if(!asset||asset.deleted)throw new Error('Selecciona un activo.');
@@ -161,7 +162,7 @@ async function save(event){
     if(window.SKAssetHistory.isLossNotice(data.descripcion))Object.assign(data,window.SKAssetHistory.lossFields());
     if(window.SKAssetHistory.isRetirementNotice(data.descripcion))data.estado=isRescuer(asset)?'Dado de baja':'Dado/a de baja';
     if(isRetiredState(data.estado))data.ubicacion='Desechado/a';
-    const warehouse=window.SKAssetHistory.warehouseArea(data.ubicacion);
+    const warehouse=window.SKAssetHistory.warehouseArea(data.ubicacion,data);
     if(warehouse&&(data.areaActual&&data.areaActual!==warehouse||data.minaActual&&data.minaActual!=='Sandra K'))
       throw new Error('La ubicación seleccionada corresponde a Sandra K · '+warehouse+'. Revisa la mina y el área actuales.');
     const visor=isVisorChange(data.descripcion);
@@ -396,7 +397,7 @@ function installNoveltyMenu(){
 installNoveltyMenu();
 
 const noveltyForm=document.querySelector('#noveltyForm');if(noveltyForm){noveltyForm.elements.ubicacion.closest('label').before(noveltyForm.elements.estado.closest('label'));noveltyForm.elements.estado.addEventListener('change',updateRetiredLocation);noveltyForm.addEventListener('reset',()=>{delete noveltyForm.elements.estado.dataset.beforeActa;noveltyForm.elements.estado.disabled=false;noveltyForm.elements.ubicacion.readOnly=false;noveltyForm.elements.ubicacion.disabled=false;const availability=noveltyForm.elements.namedItem('novOperationStatus');if(availability)availability.disabled=false;delete noveltyForm.elements.ubicacion.dataset.beforeRetirement;});}
-const inspectionLocation=noveltyForm&&window.SKInspectionLocation.attach(noveltyForm,{currentLocation:()=>selectedAsset?.ubicacion});
+const inspectionLocation=noveltyForm&&window.SKInspectionLocation.attach(noveltyForm,{currentProfile:()=>selectedAsset});
 mountActaField();window.SKNoveltyForm={update,updateFields,save,renderSaveStatus,actaHTML,refreshActas,selectAsset};window.addEventListener('skweb-synced',update);
 window.addEventListener('skweb-documents-changed',refreshActas);
 window.addEventListener('focus',()=>{if(document.querySelector('#novelties.active'))void refreshActas()});

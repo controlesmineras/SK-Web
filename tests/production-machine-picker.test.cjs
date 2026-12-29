@@ -5,7 +5,7 @@ const vm=require('node:vm');
 
 test('el buscador de consumos muestra la baja de la YT28 19 y permite elegir una YT habilitada',()=>{
  const app=fs.readFileSync('produccion/app.js','utf8');
- const input={value:'',blur(){}},count={};
+ const input={value:'',blur(){}},count={},mine={};
  const results={hidden:false,classList:{toggle(){}},style:{setProperty(name,value){this[name]=value}},replaceChildren(...rows){this.rows=rows},
   querySelector(){return null},querySelectorAll(){return []},insertAdjacentHTML(position,html){assert.equal(position,'beforebegin');this.bar=html}};
  const fields={tipoEquipo:{value:'YT'},assetId:{value:''}};
@@ -15,7 +15,7 @@ test('el buscador de consumos muestra la baja de la YT28 19 y permite elegir una
  external.observaciones='Revisar aceite';external.observacionesNovedad='Fuga hidráulica';
  const state={assets:[external,retired,working,{...retired,id:'deleted',deleted:true}]};
  const c=vm.createContext({window:{},session:{user:{role:'admin'}},state,fields,machineSearch:input,machineOptions:results,machinePicker:results,selectedMachineLabel:'',
-  byId:id=>id==='machineSearchEmpty'?count:{},norm:value=>String(value??'').toLowerCase(),
+  byId:id=>id==='machineSearchEmpty'?count:id==='machineCurrentMine'?mine:{},norm:value=>String(value??'').toLowerCase(),
   document:{createElement:tag=>({tag,setAttribute(){}})}});
  for(const file of ['asset-record-rules.js','asset-field-compat.js','asset-search.js','asset-sort.js'])vm.runInContext(fs.readFileSync(file,'utf8'),c);
  for(const [start,end] of [['const labelAsset=','const personLabel='],['function closeMachine()','function closeParts()'],['function availableForConsumption(','machineSearch.oninput=']]){
@@ -24,19 +24,21 @@ test('el buscador de consumos muestra la baja de la YT28 19 y permite elegir una
  function search(value){
   input.value=value;results.hidden=false;c.filterMachines();return results.rows.filter(row=>row.tag==='button');
  }
- const cells=row=>Array.from(row.innerHTML.matchAll(/<span>(.*?)<\/span>/g),m=>m[1].replaceAll(/<\/?mark>|<span class="assetExternalMine">/g,''));
+ const cells=row=>Array.from(row.innerHTML.replace(/<small class="assetCurrentMine">[^<]*<\/small>/g,'').matchAll(/<span>(.*?)<\/span>/g),m=>m[1].replaceAll(/<\/?mark>|<span class="assetExternalMine">/g,''));
  const rows=search('');
  assert.match(results.rows[0].innerHTML,/data-sort-key="number"[^>]*Número de clase[^>]*># <span aria-hidden="true"><svg\b/);
  assert.match(results.rows[0].innerHTML,/data-sort-key="clase"[^>]*>Clase /);
- assert.match(results.rows[0].innerHTML,/>Mina propietaria .*?>Asignada a .*?>Ubicación /);
+ assert.match(results.rows[0].innerHTML,/>Mina propietaria .*?>Asignada a .*?>Ubicación de detalle /);
  assert.match(results.rows[0].innerHTML,/data-sort-key="observations"[^>]*>Observaciones /);
  assert.equal(results.style['--machine-columns'],11);
  assert.equal(count.textContent,'3 activos');assert.equal(count.hidden,false);
  assert.deepEqual(rows.map(cells),[
   ['2','YT','29','II','50','00001234','SK 3.7','','','Averiado/a',''],
   ['19','YT','28','','','','','','Desechado/a','Dado/a de baja',''],
-  ['1','YT','29','','','','Providencia','Selectivos','Sandra K · Sostenimiento · Socavón, Nivel 4, Corte 374','','Revisar aceite (ficha) · Fuga hidráulica (novedad)']
+  ['1','YT','29','','','','Providencia','Selectivos','Socavón, Nivel 4, Corte 374','','Revisar aceite (ficha) · Fuga hidráulica (novedad)']
  ]);
+ assert.match(rows[0].innerHTML,/Mina actual: Sin registrar/);
+ assert.match(rows[2].innerHTML,/Mina actual: Sandra K · Propietaria: Providencia/);
  assert.doesNotMatch(rows[0].innerHTML,/assetExternalMine/);
  assert.match(rows[2].innerHTML,/<span class="assetExternalMine">Providencia<\/span>/);
  assert.equal(search('19').length,0);
@@ -73,6 +75,7 @@ test('el buscador de consumos muestra la baja de la YT28 19 y permite elegir una
  assert.equal(count.hidden,true);
  assert.equal(input.value,'YT · 29 · Marca: II (50) · Serial: 00001234 · SK 3.7');
  assert.equal(c.selectedMachine().id,'working');
+ assert.equal(mine.textContent,'Mina actual: Sin registrar');
  working.estado='Dado/a de baja';
  assert.equal(c.selectedMachine(),undefined);
  c.session.user.principal=true;

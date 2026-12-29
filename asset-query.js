@@ -21,7 +21,7 @@
  }
  // Anchos de Excel (caracteres) y del PDF horizontal (puntos).
  const widths={label:[22,55],model:[18,49],manufacturer:[20,66],mark:[12,44],markNumber:[13,35],number:[8,26],
-  serial:[19,58],mine:[20,53],initial:[18,50],location:[38,85],state:[22,64],responsible:[32,82],observations:[54,110],arrival:[17,65],acta:[45,42],
+  serial:[19,58],currentMineName:[20,58],mine:[20,53],initial:[18,50],locationDetail:[38,85],state:[22,64],responsible:[32,82],observations:[54,110],arrival:[17,65],acta:[45,42],
   noveltyStamp:[25,65],noveltyTitle:[38,86]};
  const noveltyColumns=[
   {key:'noveltyStamp',title:'Fecha y hora',fullTitle:'Fecha y hora de última novedad'},
@@ -240,6 +240,7 @@
   const host=document.getElementById('assetQueryDetail');
   if(!projection){host.replaceChildren();return;}
   const a=projection.asset,canonical=window.SKAssetFields.canonical(a);
+  const custody=window.SKAssetRules.custody(a,projection.events);
   const identity=classModel(a),size=window.SKAssetRules.formatSize?.(window.SKAssetRules.assetSize?.(a));
   const person=(data.personal||[]).find(row=>a.asignadaId&&row.id===a.asignadaId);
   const assigned=projection.assigned||{name:person?.nombre,document:person?.documento,area:person?.area,cargo:person?.cargo};
@@ -256,6 +257,7 @@
   host.innerHTML=`<article class="assetQueryCard${retired?' isRetired':lost?' isLost':''}" aria-labelledby="assetQueryTitle">
    <button type="button" data-back-to-assets>Volver a la lista</button>
    <h3 id="assetQueryTitle" tabindex="-1"><span>${esc(window.SKAssetOwnership.label(a))}</span>${a.isTestAsset===true?'<span>Activo de prueba</span>':''}<span class="assetQueryState${retired?' isRetired':''}">${state}</span>${window.SKAssetOwnership.sizeReminder(a)}</h3>
+   <p class="assetCurrentMine">${esc(window.SKAssetRules.currentMineLabel(custody))}</p>
    ${group('Información principal',[
     field('Clase',identity.clase),field('Modelo',a.modelo||(identity.equipment?identity.label.slice(identity.clase.length+1):'')),
     column&&window.SKAssetOwnership.isSK(a)?'':field('Serial',a.serial||window.SKAssetRules?.serialStatusLabel(a)),
@@ -265,14 +267,14 @@
     size&&!window.SKAssetAccessories?.grinderInfo?.(a)?field('Tamaño',size):'',
     column||text(a.largo)?field('Largo (ft)',a.largo):'',
     selfRescuer||text(a.estadoVisor)?field('Color del visor',a.estadoVisor):'',
-    field('¿Marcada físicamente?',a.marcada),field('Mina propietaria',clean(a.mina)||a.minaOrigen),field('Asignada a',window.SKAssetRules.custody(a).initial||'Sin registro'),
+    field('¿Marcada físicamente?',a.marcada),field('Mina propietaria',custody.owner),field('Asignada a',custody.initial||'Sin registro'),
     field('Fecha de ingreso',unknown?'—':window.SKDateCalendar?.displayDate?.(a.fechaIngreso)||date(text(a.fechaIngreso))),
     '<div class="assetArrivalAge"><dt>Desde que llegó</dt><dd>'+ageLabel+
      (retired&&!unknown?'<small>El cálculo llega hasta hoy. Para evaluar la baja, compara las fechas de ingreso y de baja.</small>':'')+'</dd></div>'
    ].join(''))}
    ${window.SKAssetAccessories?.summary?.(a)||''}
    ${group('Última novedad / estado actual',[
-    field('Ubicación',window.SKAssetRules.custody(a,projection.events).location,true),field('Estado',stateText),field('Disponible para operación',a.disponibleEntrega),
+    field('Ubicación de detalle',custody.detail,true),custody.area?field('Área actual',custody.area):'',field('Estado',stateText),field('Disponible para operación',a.disponibleEntrega),
     field('Fecha de novedad',date(latest?.date)),field('Hora de novedad',latest?.time),
     field('Descripción de la novedad',latest?.title,true),
     latest?.registration?field('Registrado por',latest.by||'Sin autor registrado',true):'',
@@ -442,13 +444,13 @@
    const cells=shownColumns.map(col=>{
     if(col.key==='noveltyStamp')return '<td class="assetQueryNoveltyDate">'+highlight(values.noveltyStamp||'—')+'</td>';
     if(col.key==='noveltyTitle')return '<td class="assetQueryNoveltyTitle">'+highlight(values.noveltyTitle||'Sin novedades')+'</td>';
-    const fieldValue=clean(values[col.key])||'—';
+    const fieldValue=clean(values[col.key])||(col.key==='currentMineName'?'Sin registrar':'—');
     let value=col.key==='number'?esc(fieldValue):highlight(fieldValue);
     if(col.key==='label')value=link;
     if(col.key==='acta')value=values.acta
      ?'<a class="assetQueryLink" href="'+esc(values.acta)+'" target="_blank" rel="noopener noreferrer">Ver acta</a>'
      :retired?'Sin enlace':'—';
-    const away=col.key==='location'&&window.SKAssetOwnership.isAwayFromOrigin(projection?.asset||asset);
+    const away=col.key==='currentMineName'&&values.currentMineName&&(values.differentMine||window.SKAssetOwnership.isAwayFromOrigin(projection?.asset||asset));
     const valueClass=col.key==='mine'&&external?'assetListValue assetExternalMine':
      col.key==='state'?'assetListValue assetStateValue':away?'assetListValue assetLocationAway':'assetListValue';
     return '<td class="assetListField'+(col.key==='number'?' assetClassNumber':col.key==='observations'?' assetNotes':'')+'"><span class="assetListCaption">'+col.title+'</span><span class="'+valueClass+'"'+(away?' title="Ubicado en otra mina"':'')+'>'+value+'</span>'+(col.key==='label'&&detail?'<small>'+highlight(detail)+'</small>':'')+'</td>';

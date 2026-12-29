@@ -364,9 +364,11 @@ function showLatestSummary(asset,latest){
  panel.hidden=!asset;
  if(!asset)return;
  const initial=latest?.registration?latest:null;
+ const custody=window.SKAssetRules.custody(asset);
  const fields=[['Fecha',[(initial?initial.date:asset.fechaNovedad)?.split('-').reverse().join('/'),initial?initial.time:asset.horaNovedad].filter(Boolean).join(' · ')],
   ['Novedad',initial?.title||asset.descripcionNovedad],['Registrado por',initial?(initial.by||'Sin autor registrado'):''],['Responsable',asset.nombreResponsable],['Bodeguero/a',asset.nombreBodeguero],
-  ['Estado',asset.estado],['Ubicación',window.SKAssetRules.custody(asset).location],['Disponible para operación',window.SKAssetHistory.operationStatus(asset)]];
+  ['Estado',asset.estado],['Mina actual',custody.mine||'Sin registrar'],['Mina propietaria',custody.differentMine&&custody.owner],['Ubicación de detalle',custody.detail||'Sin registrar'],
+  ['Disponible para operación',window.SKAssetHistory.operationStatus(asset)]];
  const details=panel.querySelector('dl');details.replaceChildren();
  for(const [label,value] of fields){
   if(!value)continue;

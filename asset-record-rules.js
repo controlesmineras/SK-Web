@@ -184,6 +184,15 @@
     return note+' (ficha) · '+recent+' (novedad)';
   }
   const custodyAreas=()=>['Plaza Blending','Producción','DESMIN','Sostenimiento','Selectivos'];
+  const warehouseIds=new Map([['Plaza Blending','plaza'],['Producción','production'],['DESMIN','desmin'],['Sostenimiento','obras'],['Selectivos','selectivos']]);
+  function locationMines(configured){
+    const mines=new Map([['sandrak','Sandra K']]);
+    for(const value of configured||['Sandra K','Providencia','El Silencio','Carla','Alianza']){
+      const name=displayValue(value),key=serialKey(name).replace(/[.\s-]/g,'');
+      if(name&&!['sk','sk37','minasandrak','segovia','asegovia'].includes(key)&&!mines.has(key))mines.set(key,name);
+    }
+    return [...mines.values(),'Segovia'];
+  }
   function custody(asset={},events) {
     if(events&&window.SKAssetHistory?.reportFields)asset={...asset,...window.SKAssetHistory.reportFields(asset,events)};
     const owner=firstValue(asset.mina,asset.minaOrigen);
@@ -196,15 +205,33 @@
     const warehouse=knownArea(label.replace(/^(?:Inventario de |Bodega (?:de )?)/i,'').replace(/\s*-\s*N\.?\s*4$/i,''))
       ||(/^Bodega de Superficie$/i.test(label)?'Plaza Blending':'');
     const destination=/^(?:Mina (.+)|(?:A )?(Segovia))$/i.exec(label);
+    const name=destination?.[1]||destination?.[2]||label;
+    const recordedMines=window.SKFormOptions?.values?.('asset.owner');
+    const knownMine=locationMines(recordedMines).find(mine=>serialKey(mine)===serialKey(name));
+    const destinationMine=knownMine||destination?.[1]||destination?.[2]||'';
     // Sin una ubicación documentada, la propiedad no permite deducir dónde está.
-    const mine=displayValue(asset.minaActual)||destination?.[1]||destination?.[2]||(warehouse?'Sandra K':'');
     const personal=/^Inventario de /i.test(label);
+    const mine=displayValue(asset.minaActual)||destinationMine||(warehouse&&!personal?'Sandra K':'');
     const area=custodyAreaName(asset.areaActual)||(!personal?warehouse:'');
     const suffix=detail.slice(label.length).replace(/^\s*·\s*/,'');
-    const extra=warehouse||destination||personal||area&&/^Operaci[oó]n$/i.test(detail)?(/^(?:nivel|corte|socav[oó]n)\b/i.test(suffix)?displayLocation(suffix):''):detail;
-    const parts=[mine,area,extra].filter(Boolean);
+    const extra=warehouse||destinationMine||personal||area&&/^Operaci[oó]n$/i.test(detail)?(/^(?:nivel|corte|socav[oó]n)\b/i.test(suffix)?displayLocation(suffix):''):detail;
+    // Una bodega receptora escribe su ubicación operativa. Una entrega a «DESMIN · Nivel 5» ya salió de la bodega.
+    const physical=warehouse&&!suffix&&!personal&&ownerMine({mina:mine})==='sandra k'&&
+      (/^bodega\b/i.test(label)||warehouse==='Producción'||warehouse==='Plaza Blending')?warehouse:'';
+    const operationalId=warehouseIds.get(physical)||'';
+    const named=serialKey(detail)==='bodega'||operationalId&&asset.locationWarehouseId===operationalId;
+    const storedName=named?displayValue(asset.locationWarehouse):'';
+    const warehouseId=operationalId||(named?displayValue(asset.locationWarehouseId):'');
+    const storage=storedName||(physical&&(window.SKFormOptions?.locationWarehouseName?.(mine,operationalId)||
+      (operationalId==='production'?'Producción Nivel 4 N.':physical)));
+    const differentMine=Boolean(owner&&mine&&ownerMine({mina:owner})!==ownerMine({mina:mine}));
+    const parts=[mine,area,storedName?'Bodega · '+storedName:extra].filter(Boolean);
     const location=/^(extraviad[oa]|desechad[oa]|dado de baja)/i.test(detail)?detail:parts.filter((part,i)=>parts.findIndex(x=>serialKey(x)===serialKey(part))===i).join(' · ');
-    return {owner,initial,mine,area,location};
+    return {owner,initial,mine,area,location,detail:storage?'Bodega · '+storage:destinationMine?extra:detail,warehouse:storage,warehouseId,differentMine};
+  }
+  function currentMineLabel(custodyInfo){
+    const label='Mina actual: '+(custodyInfo.mine||'Sin registrar');
+    return custodyInfo.differentMine?label+' · Propietaria: '+custodyInfo.owner:label;
   }
   function isYtClass(value) {
     return /^yt(?:[.\s-]*(?:28|29))?$/i.test(String(value??'').trim());
@@ -316,5 +343,5 @@
     if (isColumn(asset)) return columnLabel(asset);
     return [asset.clase, asset.marcaActual || asset.marcaInterna, searchSerial(asset.serial), classNumberLabel(asset)].filter(Boolean).join(' · ');
   }
-  window.SKAssetRules = {isGrinder, sizeUnitFor, sizeRequiredFor, positiveSize, assetSize, formatSize, assetCount,assetAvailabilityCount,directoryClassKey,updateDirectoryClasses,observations,inspectionLocation,custody,custodyAreas,custodyAreaName,isYtClass,ytClassNumber,withUnrecordedOption, normalizeAssetIdentification, ownerMine, isExternalAsset, displayLocation, mineIdentifierConflict, assignmentAreas, marksCanCollide, serialKey, searchSerial, duplicateSerial, duplicateNewMark, identityMark, serialStatusLabel, hasSerialException, requiresSerial, serialDescription, hasIdentity, duplicateIdentity, classNumber, classNumberValue, classNumberLabel, automaticNumberEligible, label, selectedAssetLabel, equipmentHeading, isColumn, columnIdentity, columnLabel, movementLabel};
+  window.SKAssetRules = {isGrinder, sizeUnitFor, sizeRequiredFor, positiveSize, assetSize, formatSize, assetCount,assetAvailabilityCount,directoryClassKey,updateDirectoryClasses,observations,inspectionLocation,locationMines,custody,currentMineLabel,custodyAreas,custodyAreaName,isYtClass,ytClassNumber,withUnrecordedOption, normalizeAssetIdentification, ownerMine, isExternalAsset, displayLocation, mineIdentifierConflict, assignmentAreas, marksCanCollide, serialKey, searchSerial, duplicateSerial, duplicateNewMark, identityMark, serialStatusLabel, hasSerialException, requiresSerial, serialDescription, hasIdentity, duplicateIdentity, classNumber, classNumberValue, classNumberLabel, automaticNumberEligible, label, selectedAssetLabel, equipmentHeading, isColumn, columnIdentity, columnLabel, movementLabel};
 })();

@@ -1,3 +1,6 @@
+// Durante una consulta se reutiliza su corte central, sin abrir Drive por segunda vez.
+let ubicacionesDelCorteWeb_=null;
+
 // Datos mínimos de lectura para la aplicación web. Se reutiliza el mismo corte
 // de cada bodega que calculó los saldos de Análisis de inventario.
 function analisisCorteWeb_(central,libros,list,items){
@@ -58,6 +61,14 @@ function analisisCorteWeb_(central,libros,list,items){
    }
   }
  }
+ if(ubicacionesDelCorteWeb_){
+  const report=assetReportLookup_(central);
+  for(const a of central.assets||[]){
+   if(!a?.id||a.deleted||a.deletedAt||pruebas.has(a.id))continue;
+   const current={...a,...report(a)};
+   if(current.minaActual||current.locationWarehouse)ubicacionesDelCorteWeb_.set(a.id,current);
+  }
+ }
  return {personal,movimientosAnalisis,parcialAnalisis};
 }
 
@@ -74,5 +85,19 @@ function analisisConsulta_(q){
   throw Error('Solicitud no válida.');
  verifyAnalisisToken_(q.token);
  if(typeof skAnalitica_!=='function')throw Error('Falta el módulo Análisis de inventario.');
- return json_(skAnalitica_(q.warehouse,true,true));
+ ubicacionesDelCorteWeb_=new Map();
+ try{
+  const resumen=skAnalitica_(q.warehouse,true,true);
+  for(const ficha of [...(resumen.assets||[]),...(resumen.equipment||[])]){
+   const actual=ubicacionesDelCorteWeb_.get(ficha.assetId);
+   if(!actual)continue;
+   if(actual.minaActual)ficha.mine=String(actual.minaActual);
+   if(actual.ubicacion!=null)ficha.location=String(actual.ubicacion);
+   if(actual.locationWarehouse){
+    ficha.locationWarehouse=String(actual.locationWarehouse);
+    ficha.locationWarehouseId=String(actual.locationWarehouseId||'');
+   }
+  }
+  return json_(resumen);
+ }finally{ubicacionesDelCorteWeb_=null;}
 }

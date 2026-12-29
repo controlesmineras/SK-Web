@@ -9,8 +9,7 @@
   const eligible = asset => asset && !asset.deleted && !/auto[\s-]*r{1,2}escatador/.test(normalize(asset.clase));
   function destinations(data) {
     const config = (data.inventoryCriteria || []).find(row => row.id === 'SYSTEM-FORM-OPTIONS-V1' || row.recordType === 'formOptions');
-    const options = config?.options?.['asset.owner'] || ['Sandra K', 'Providencia', 'El Silencio', 'Carla', 'Alianza'];
-    return [...new Set(options.filter(value => value && !['sandrak', 'segovia', 'asegovia'].includes(mineKey(value)))), 'Segovia'];
+    return window.SKAssetRules.locationMines(config?.options?.['asset.owner']).filter(mine=>mineKey(mine)!=='sandrak');
   }
   function mount(api) {
     const form = document.querySelector('#mineExitForm'), fields = form.elements;
@@ -193,6 +192,7 @@
           itemId:asset.criteriaId || criterion?.id || asset.id, itemName:asset.clase, assetId:asset.id, assetLabel:api.assetLabel(asset),
           quantity:1, unit:'Unidad', notes:fields.notes.value.trim(), ...shift, operatorId:user.id,
           operatorName:user.nombre, operatorDocument:user.documento, ...times, syncState:'pending'};
+        window.SKAssetHistory.clearLocationDetails(target);
         target.minaActual = mine;
         target.areaActual = '';
         if (operation === 'SALIDA A REPARACIÓN') {

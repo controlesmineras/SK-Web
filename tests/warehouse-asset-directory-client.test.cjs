@@ -88,7 +88,7 @@ test('consulta y selector usan mina y ubicación del directorio sin habilitar ni
  const before=structuredClone(data);
  const directory=c.assetDirectoryRows(data,'');
  assert.deepEqual(Array.from(directory.rows,entry=>entry[6]),['Sandra K','El Silencio','Providencia']);
- assert.deepEqual(Array.from(vm.runInContext('directoryHeaders.slice(6)',c)),['MINA PROPIETARIA','ASIGNADA A','UBICACIÓN','ESTADO','RESPONSABLE','OBSERVACIONES']);
+ assert.deepEqual(Array.from(vm.runInContext('directoryHeaders.slice(6)',c)),['MINA PROPIETARIA','ASIGNADA A','UBICACIÓN DE DETALLE','ESTADO','RESPONSABLE','OBSERVACIONES']);
  assert.equal(directory.rows[0][7],'Sin área registrada');
  assert.deepEqual(Array.from(directory.rows[1].slice(0,8)),['1','Taladro','B6','Acero','M1','PH-100','El Silencio','Selectivos']);
  assert.equal(directory.rows[1][8],'Sandra K · Sostenimiento · Socavón, Nivel 4, Corte 374');
@@ -100,7 +100,7 @@ test('consulta y selector usan mina y ubicación del directorio sin habilitar ni
  const options=c.warehouseAssetOptions([{id:other.id,clase:other.clase},{id:local.id,clase:local.clase}],data);
  assert.deepEqual(Array.from(options,row=>row[0]),[local.id,other.id]);
  assert.match(options[0][1],/Sandra K · Socavón, Nivel 4 · Operativo\/a · Laura$/);
- assert.match(options[1][1],/El Silencio · Asignada a Selectivos · Sandra K · Sostenimiento · Socavón, Nivel 4, Corte 374/);
+ assert.match(options[1][1],/Mina actual: Sandra K · Propietaria: El Silencio · Asignada a Selectivos · Área actual: Sostenimiento · Socavón, Nivel 4, Corte 374/);
  assert.deepEqual(data,before);
 });
 test('Observaciones conserva ficha y novedad en consultas y selectores, con filtro y orden propios',()=>{

@@ -7,7 +7,7 @@ const {programaMotor} = require('./motor-sincrono.cjs');
 function archivosCentrales() {
   const root = path.resolve(__dirname, '../apps-script');
   const files = new Map();
-  for (const name of ['Code.gs','OperacionHistorial.gs','Historial.gs','appsscript.json']) {
+  for (const name of ['Code.gs','AnalisisWeb.gs','OperacionHistorial.gs','Historial.gs','appsscript.json']) {
     files.set(name,fs.readFileSync(path.join(root,name),'utf8'));
   }
   files.set('MotorHistorial.gs',programaMotor());

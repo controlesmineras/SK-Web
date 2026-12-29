@@ -156,6 +156,12 @@ function closeMachine(){
  machinePicker.querySelector('.assetSortBar')?.remove();
  byId('machineSearchEmpty').hidden=true;
  machineSearch.value=selectedMachineLabel;
+ showSelectedMine(selectedMachine());
+}
+function showSelectedMine(asset){
+ const note=byId('machineCurrentMine');
+ note.hidden=!asset;
+ note.textContent=asset?window.SKAssetRules.currentMineLabel(window.SKAssetRules.custody(asset)):'';
 }
 function closeParts(){
  partCards.hidden=true;
@@ -608,7 +614,7 @@ function machineCells(row){
   mark:pickerValue(identity.marcaActual)||pickerValue(row.marcaInterna)||pickerValue(row.nuevaMarca),
   markNumber:pickerValue(identity.numeroMarcaActual||row.marcaNumero),
   serial:column&&!rules.isExternalAsset(row)?'':pickerValue(rules.searchSerial(row.serial)),
-  mine:pickerValue(custody.owner),initial:pickerValue(custody.initial),location:custody.location,
+  mine:pickerValue(custody.owner),currentMine:rules.currentMineLabel(custody),initial:pickerValue(custody.initial),location:custody.detail,fullLocation:custody.location,
   state:consumptionRetirement(row)||pickerValue(row.estado),
   responsible:pickerValue(row.nombreResponsable)||(pickerValue(row.documentoResponsable)?'Doc. '+pickerValue(row.documentoResponsable):''),
   observations:rules.observations(row)
@@ -630,7 +636,7 @@ function filterMachines(){
   return {asset,external,detail,values:{number:rules.classNumberValue(asset),...values}};
  });
  const columns=Object.entries({number:'#',clase:'Clase',model:'Modelo',manufacturer:'Fabricante',mark:'Marca',
-  markNumber:'N.º de marca',serial:'Serial',mine:'Mina propietaria',initial:'Asignada a',location:'Ubicación',state:'Estado',responsible:'Responsable',observations:'Observaciones'})
+  markNumber:'N.º de marca',serial:'Serial',mine:'Mina propietaria',initial:'Asignada a',location:'Ubicación de detalle',state:'Estado',responsible:'Responsable',observations:'Observaciones'})
   .filter(([key])=>['number','clase','mine','initial','location','observations'].includes(key)||rows.some(row=>row.values[key]));
  const hits=rows.filter(row=>row.detail!==null);
  machineOptions.classList.toggle('ytSheet',hits.length>0);
@@ -649,6 +655,7 @@ function filterMachines(){
   button.className='ytSheetRow'+(consumptionRetirement(asset)?' retiredAsset':'');
   button.innerHTML=columns.map(([key])=>{
    const content=key==='number'?window.SKAssetSearch.escape(values[key]):query.html(values[key]);
+   if(key==='clase')return '<span>'+content+'<small class="assetCurrentMine">'+query.html(values.currentMine)+'</small></span>';
    const owner=key==='mine'&&external;
    return '<span>'+(owner?'<span class="assetExternalMine">'+content+'</span>':content)+'</span>';
   }).join('');
@@ -695,7 +702,7 @@ function paint(){
  paintProductionOperator();
  const selected=selectedMachine();
  fields.assetId.value=selected?.id??'';
- selectedMachineLabel=selected?labelAsset(selected):'';
+ selectedMachineLabel=selected?labelAsset(selected):'';showSelectedMine(selected);
  if(machineOptions.hidden)machineSearch.value=selectedMachineLabel;
  filterMachines();
  paintParts();paintPeople();paintDraft();

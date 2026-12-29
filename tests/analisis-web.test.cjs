@@ -98,6 +98,23 @@ test('El historial compacto conserva los avisos de cobertura y los límites de b
  assert.match(parcial.incomeNotice,/parciales/);assert.equal(parcial.incomes.length,1);
  await api.salir();assert.deepEqual(errores,[]);
 });
+test('el saldo usa la misma bodega para los traslados operativos y la ubicación seleccionada manualmente',async()=>{
+ const casos=[
+  ['central','Bodega de Superficie'],['production','Producción'],['desmin','Bodega DESMIN'],
+  ['obras','Bodega Sostenimiento'],['selectivos','Bodega Selectivos'],['other','DESMIN · Nivel 5'],
+  ['central','Bodega','plaza'],['production','Bodega','production']
+ ];
+ const assets=casos.map(([,location,locationWarehouseId],i)=>({assetId:'equipo-'+i,criteriaId:'m',clase:'Motosierra',
+  owner:'Providencia',mine:'Sandra K',state:'Operativo/a',location,...(locationWarehouseId?{locationWarehouse:'Bodega renombrada',locationWarehouseId}:{})}));
+ const balances={central:0,production:0,desmin:0,obras:0,selectivos:0};
+ const items=[{...resumen.items[0],itemId:'m',itemName:'Motosierra',fixed:true,epp:false,balances,stock:0}];
+ const {api}=iniciar(b=>b.action==='skAnalisisV1'?{...resumen,movimientosAnalisis:[],assets,items}:null);
+ await api.acceder(cred);
+ const reporte=await api.resumen('all');
+ for(const ficha of reporte.assets)assert.equal(ficha.inventoryGroup,casos[Number(ficha.assetId.split('-')[1])][0]);
+ assert.deepEqual({...reporte.items[0].balances},{central:2,production:2,desmin:1,obras:1,selectivos:1});
+ await api.salir();
+});
 test('Un rechazo de acceso no intenta otra cuenta ni persiste una sesión',async()=>{
  for(const r of [{ok:false,error:'Documento o contraseña incorrecta'},{...corte,token:'sk2.fake'},{...corte,token,user:{...user,role:'owner'}},{...corte,token,expiresAt:0}]){
   const {api,llamadas,errores}=iniciar(b=>b.action==='analisisLogin'?r:null);

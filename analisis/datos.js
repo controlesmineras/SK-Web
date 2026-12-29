@@ -202,6 +202,8 @@ function normalizarResumen(r,warehouse,token){
  });
  const equipment=r.equipment.map(f=>{
   const d=campos(f,'assetId clase owner number serial brand state location area mine');
+  d.locationWarehouse=f.locationWarehouse==null?'':cadena(f.locationWarehouse);
+  d.locationWarehouseId=f.locationWarehouseId==null?'':cadena(f.locationWarehouseId);
   comprobar(texto(d.assetId)&&!equipos.has(d.assetId));equipos.add(d.assetId);
   if(f.webOrder!==undefined){
    const k=campos(f.webOrder,'group label');
@@ -229,7 +231,7 @@ function normalizarResumen(r,warehouse,token){
   resumen.assets=r.assets.map(f=>{
    comprobar(objeto(f));
    const ficha={};
-   for(const k of ['assetId','clase','brand','serial','number','owner','state','location','mine','area','model','criteriaId','manufacturer','length','sizeInches','arrivalDate','initialAt','initialKind','initialBy']){
+   for(const k of ['assetId','clase','brand','serial','number','owner','state','location','mine','area','locationWarehouse','locationWarehouseId','model','criteriaId','manufacturer','length','sizeInches','arrivalDate','initialAt','initialKind','initialBy']){
     if(k==='sizeInches'&&typeof f[k]==='number'){
      ficha[k]=Number.isFinite(f[k])&&f[k]>0?cadena(String(f[k])):'';
      continue;
@@ -312,6 +314,13 @@ function bodega(v){
 const esBaja=v=>/^dad[oa](?:\/[oa])? de baja$/.test(normal(v));
 const perdido=v=>/^extravi(?:o|ad[oa](?:\/[oa])?)$/.test(llave(v));
 // La tarjeta y la lista consultan la misma clasificación de cada ficha.
+function lugarDeSaldo(ficha){
+ if(llave(ficha.location)==='bodega'&&llave(ficha.mine)==='sandra k'){
+  if(ficha.locationWarehouseId==='plaza')return 'Bodega de Superficie';
+  if(ficha.locationWarehouseId==='production')return 'Bodega de Producción-N. 4';
+ }
+ return ficha.location;
+}
 function grupo(estado,lugar){
  if(esBaja(estado))return 'retired';
  if(perdido(estado)||perdido(lugar))return 'lost';
@@ -397,7 +406,7 @@ function organizar(resumen,equipos,corte){
   if(modelo)modelos.set(e.assetId,modelo);
  }
  for(const equipo of resumen.equipment){
-  equipo.inventoryGroup=grupo(equipo.state,equipo.location);
+  equipo.inventoryGroup=grupo(equipo.state,lugarDeSaldo(equipo));
   const info=clase(equipo.clase);
   if(!info)continue;
   const modelo=info.modelo||(info.tipo==='YT'?modelos.get(equipo.assetId):'')||'';
@@ -421,7 +430,7 @@ function organizar(resumen,equipos,corte){
   if(o.incierto){item.retiredAmbiguous=true;sinFichas(item);continue;}
   const registros=[...o.fichas.values()],vigentes=registros.filter(e=>!esBaja(e.state));
   for(const equipo of registros)equipo.inventoryItem=item.itemId;
-  ubicar(item,vigentes.map(e=>[e.state,e.location,1]),registros.length-vigentes.length);
+  ubicar(item,vigentes.map(e=>[e.state,lugarDeSaldo(e),1]),registros.length-vigentes.length);
  }
  if(!Array.isArray(resumen.assets))return otros;
  conciliarFichas(resumen,otros);
@@ -513,7 +522,7 @@ function conciliarFichas(resumen,otros){
   if(sinDato(a.owner))missing.push('mina propietaria');
   if(sinDato(a.state))missing.push('estado');
   if(sinDato(a.location))a.location='';
-  const inventoryGroup=grupo(a.state,a.location);
+  const inventoryGroup=grupo(a.state,lugarDeSaldo(a));
   if(inventoryGroup==='unknown')missing.push('ubicación');
   for(const [flag,campo,nombre] of reglas){
    // La fecha de ingreso por sí sola no acredita un alta automática.
@@ -558,7 +567,7 @@ function conciliarFichas(resumen,otros){
    continue;
   }
   const vigentes=registros.filter(a=>a.inventoryGroup!=='retired');
-  ubicar(item,vigentes.map(a=>[a.state,a.location,1]),registros.length-vigentes.length);
+  ubicar(item,vigentes.map(a=>[a.state,lugarDeSaldo(a),1]),registros.length-vigentes.length);
   item.assetStatus=dudas||item.profile.unknown?'partial':'verified';
  }
 }

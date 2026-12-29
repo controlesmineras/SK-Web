@@ -88,7 +88,7 @@ test('consulta y selectores comparten columnas, orden, ubicación y búsqueda si
  const rows=h.api.pickerRows(data.assets,query);
  assert.deepEqual(Array.from(rows,row=>row.original.id),['local','external']);
  assert.deepEqual(Array.from(h.api.rows(),row=>row.original.id),['local','external']);
- const columns=['#','Clase','Modelo','Fabricante','Marca','N.º de marca','Serial','Mina propietaria','Asignada a','Ubicación','Estado','Responsable','Observaciones'];
+ const columns=['#','Clase','Modelo','Fabricante','Marca','N.º de marca','Serial','Mina propietaria','Asignada a','Ubicación de detalle','Estado','Responsable','Observaciones'];
  const order=h.api.order(h.node('#incomeAssetResults'));
  for(const tag of ['span','th']){
   const heading=h.api.heading(tag,order);
@@ -113,7 +113,7 @@ test('consulta y selectores comparten columnas, orden, ubicación y búsqueda si
  h.node('#plazaAssetSearch').value='';h.api.excel();
  const xml=await h.downloads[0].blob.text();
  assert.match(xml,/MINA PROPIETARIA/);assert.match(xml,/ASIGNADA A/);assert.doesNotMatch(xml,/MINA DE ORIGEN/);
- assert.equal((xml.match(/>UBICACIÓN</g)||[]).length,1);
+ assert.equal((xml.match(/>UBICACIÓN DE DETALLE</g)||[]).length,1);
  assert.match(xml,/>Socavón, Nivel 4, Corte 374</);
  assert.deepEqual(data,before);
 });
@@ -151,7 +151,8 @@ test('Observaciones cierra la consulta, el selector y el Excel, con búsqueda po
  const xml=await h.downloads[0].blob.text();
  assert.match(xml,/>OBSERVACIONES<\/Data><\/Cell><\/Row>/);
  assert.match(xml,/Zona &lt;A&gt; &amp; B/);assert.match(xml,/Revisar guía/);
- assert.match(xml,/Sandra K · Selectivos · Socavón, Nivel 4, Corte 370/);
+ assert.match(xml,/>MINA ACTUAL<.*>ÁREA ACTUAL<.*>UBICACIÓN DE DETALLE</);
+ assert.match(xml,/>Sandra K<.*>Selectivos<.*>Socavón, Nivel 4, Corte 370</);
  assert.doesNotMatch(xml,/Ajuste/);
  h.node('#plazaAssetSearch').value='sin coincidencia';h.api.renderDirectory();
  assert.equal(h.node('#plazaAssetCount').textContent,'0 activos');
@@ -217,7 +218,8 @@ test('la consulta incluye todos los estados y clases, con ubicación, mina y res
  assert.equal(rows.length,9);assert.equal(rows.some(row=>row.asset.id==='deleted'),false);
  const byId=new Map(rows.map(row=>[row.asset.id,row.values]));
  assert.equal(byId.get('other').location,'Sandra K · Sostenimiento');assert.equal(byId.get('retired').state,'Dado/a de baja');
- assert.equal(byId.get('assigned').area,'');assert.equal(byId.get('assigned').location,'Sandra K');assert.equal(byId.get('assigned').responsible,'Responsable ficticio · 123');
+ assert.equal(byId.get('assigned').area,'');assert.equal(byId.get('assigned').currentMine,'Mina actual: Sin registrar');
+ assert.equal(byId.get('assigned').locationDetail,'Inventario de Producción');assert.equal(byId.get('assigned').responsible,'Responsable ficticio · 123');
  assert.equal(byId.get('unknown').location,'');assert.equal(byId.get('unknown').owner,'Carla');
  assert.equal(h.api.available(data.assets[0]),true);
  for(const id of ['retired','lost','repair','other','assigned'])assert.equal(h.api.available(data.assets.find(row=>row.id===id)),false,id);
@@ -253,7 +255,7 @@ test('búsqueda global y exportación usan el mismo filtro, incluidos ubicación
  const h=harness(data);h.node('#plazaAssetSearch').value='sostenimiento ANTIGUA-99';
  assert.deepEqual(Array.from(h.api.filtered().rows,row=>row.asset.id),['one']);
  h.api.excel();assert.equal(h.downloads.length,1);const xml=await h.downloads[0].blob.text();
- assert.match(xml,/Clase fuera del catálogo/);assert.match(xml,/Sandra K · Sostenimiento/);assert.doesNotMatch(xml,/DESMIN/);
+ assert.match(xml,/Clase fuera del catálogo/);assert.match(xml,/>Sandra K<.*>Bodega · Sostenimiento</);assert.doesNotMatch(xml,/DESMIN/);
  assert.equal((xml.match(/<Row[ >]/g)||[]).length,2);assert.match(xml,/ss:Type="String"/);
  h.node('#plazaAssetSearch').value='sin coincidencias';h.api.excel();assert.equal(h.downloads.length,1);
 });
@@ -381,7 +383,7 @@ test('una YT de Providencia conserva sus datos de alta al consultar el traslado 
  assert.equal(row.values.location,'Sandra K · Sostenimiento');
  h.api.excel();
  const xml=await h.downloads[0].blob.text();
- assert.match(xml,/>Providencia<.*>Selectivos<.*>Sandra K · Sostenimiento</);
+ assert.match(xml,/>Sandra K<.*>Providencia<.*>Selectivos<.*>Bodega · Sostenimiento</);
  assert.doesNotMatch(xml,/Área del funcionario|MINA DE ORIGEN/);
  assert.deepEqual(data,before);
 });

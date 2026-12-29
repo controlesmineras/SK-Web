@@ -16,6 +16,7 @@
   const local=await read('novelties',id);
   if(selected&&local?.syncState==='pending')throw new Error('Esta novedad tiene cambios pendientes. Sincroniza antes de editarla.');
   const original=selected||local;
+  if(original?.kind==='warehouseAssetMovement')throw new Error('El movimiento confirmado en la bodega es de solo lectura.');
   if(!original||original.deleted||original.reversed||original.reversedAt||original.reversado||original.syncState==='pending')
    throw new Error('Selecciona una novedad vigente y sincronizada.');
   const [asset,people,currentDocuments]=await Promise.all([assetForOperation(original.assetId),all('personal'),window.SKActasAdmin.rows('ACTA')]);
@@ -44,7 +45,7 @@
   if(!types.some(window.SKAssetHistory.isLossNotice))types.push('Extravío');
   if(rescuer)types.push(visor);
   const type=choices('Novedad','descripcion',types,description(original.descripcion),'Seleccionar novedad…');type.required=true;
-  choices('Mina actual','minaActual',options('asset.owner'),original.minaActual);
+  choices('Mina actual','minaActual',window.SKFormOptions.locationMines(),original.minaActual);
   choices('Área actual','areaActual',window.SKAssetRules.custodyAreas(),window.SKAssetRules.custodyAreaName(original.areaActual));
   const peopleList=document.createElement('datalist');peopleList.id='noveltyEditPeople';form.append(peopleList);
   const byLabel=new Map();
@@ -75,7 +76,13 @@
   personField('Bodeguero/a que entrega o recibe','bodegueroId','bodegueroNombre','documentoBodeguero','nombreBodeguero');
   const state=choices('Estado','estado',options(rescuer?'asset.state.autorrescatador':'asset.state.standard'),original.estado);
   const location=field('Ubicación','ubicacion','input','text',catalogLabel('asset.location',original.ubicacion));location.placeholder='Escribe la ubicación';
-  const inspectionLocation=window.SKInspectionLocation.attach(form);
+  const historic=original.assetAfter||original.assetBefore||{};
+  const inspectionLocation=window.SKInspectionLocation.attach(form,{originalRecord:original,currentProfile:()=>({
+   ...historic,minaActual:original.minaActual||historic.minaActual,
+   ubicacion:original.ubicacion||historic.ubicacion,
+   locationWarehouse:original.ubicacion?original.locationWarehouse:historic.locationWarehouse,
+   locationWarehouseId:original.ubicacion?original.locationWarehouseId:historic.locationWarehouseId
+  })});
   const color=choices('Color del visor','estadoVisor',options('asset.viewerColor'),original.estadoVisor,'Seleccionar color…');
   const acta=choices('Acta','actaId',[],'','Seleccionar acta registrada…');
   for(const row of documents){
@@ -125,6 +132,7 @@
    Object.assign(values,{estado:state.value,estadoVisor:color.disabled?'':color.value,actaId:acta.disabled?'':acta.value});
    if(values.observaciones===(original.observaciones||original.notes||''))delete values.observaciones;
    try{
+    window.SKInspectionLocation.write(form,values);
     window.SKRecordLimits?.check(values,original);
    }catch(error){feedback.hidden=false;feedback.textContent=error.message;return;}
    const draft=JSON.stringify(values);

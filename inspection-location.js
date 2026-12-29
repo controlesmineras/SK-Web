@@ -33,7 +33,7 @@ function createInspectionLocation(){
   const cut=/^\d+[a-z]*$/i.test(place)?'Corte '+place:place;
   return ['Socavón',level&&'Nivel '+level,cut].filter(Boolean).join(', ');
  }
- function attach(form,{currentLocation=()=>''}={}){
+ function attachDetail(form,{currentLocation=()=>'',picker=false}={}){
   const location=form.elements.ubicacion,label=location.closest('label');
   location.lang='es-CO';location.spellcheck=true;location.setAttribute('autocorrect','off');
   const field=document.createElement('div'),edit=document.createElement('button');
@@ -62,7 +62,7 @@ function createInspectionLocation(){
    const inMine=parts(raw),locked=!available();
    if(locked)closeDetail();
    const catalog=window.SKFormOptions?.values('asset.location')||['Plaza Blending','Socavón','Extraviado'];
-   const values=suggestions([...catalog.map(catalogLabel),'Socavón','Desechado/a',parts(before)?'':before]
+   const values=suggestions([...catalog.map(catalogLabel),...(picker?['Bodega']:[]),'Socavón','Desechado/a',parts(before)?'':before]
     .map(value=>/^socav[oó]n(?: \(interior de mina\))?$/i.test(clean(value))?'Socavón':value));
    if(locked&&raw&&!values.includes(raw))values.push(raw);
    const options=values.map(value=>{
@@ -70,7 +70,7 @@ function createInspectionLocation(){
     const detail=inMine&&display(raw).replace(/^socav[oó]n[,·]?\s*/i,'');
     return new Option('Socavón (interior de mina)'+(detail?' · '+detail:''),'Socavón');
    });
-   select.replaceChildren(new Option(before?'Sin cambio · '+before:'Sin cambio',''),...options,other);
+   select.replaceChildren(new Option(picker?'Sin detalle registrado':before?'Sin cambio · '+before:'Sin cambio',''),...options,other);
    select.disabled=locked;
    select.value=inMine?'Socavón':raw;
    const free=!locked&&(enteringOther||Boolean(raw&&!inMine&&!values.includes(raw)));
@@ -167,7 +167,130 @@ function createInspectionLocation(){
   update();
   return {update,reset};
  }
- return {split,format,attach,suggestions};
+ const editors=new WeakMap();
+ function placement(asset,rules){
+  const custody=rules.custody(asset),mine=custody.mine;
+  if(custody.warehouse)return {minaActual:mine,ubicacion:'Bodega',locationWarehouse:custody.warehouse};
+  let detail=rules.inspectionLocation(asset);
+  const destination=detail.split(/\s*·\s*/);
+  if(mine&&fold(destination[0]).replace(/^(?:mina |a )/,'')===fold(mine))detail=destination.slice(1).join(' · ');
+  return {minaActual:mine,ubicacion:detail,locationWarehouse:''};
+ }
+ function locationPatch(place,catalog){
+  if(!catalog.locationMines().includes(place.minaActual))throw new Error('Selecciona la mina actual.');
+  if(place.ubicacion==='Bodega'&&!catalog.locationWarehouses(place.minaActual).includes(place.locationWarehouse)){
+   throw new Error('Selecciona una bodega de la mina indicada.');
+  }
+  return {...place,locationVersion:2,locationWarehouseId:place.ubicacion==='Bodega'?
+   catalog.locationWarehouseId(place.minaActual,place.locationWarehouse)||'':''};
+ }
+ function attach(form,settings={}){
+  if(!settings.currentProfile)return attachDetail(form,settings);
+  const location=form.elements.ubicacion,mine=form.elements.minaActual;
+  const label=location.closest('label'),button=document.createElement('button');
+  button.type='button';button.className='novLocationButton';button.setAttribute('aria-haspopup','dialog');
+  location.type='hidden';label.append(button);
+  // La mina y el detalle se confirman juntos desde Ubicación.
+  mine.closest('label').hidden=true;
+  let staged=null,dialog=null;
+  const initial=()=>placement(settings.currentProfile()||{},window.SKAssetRules);
+  const display=value=>{const name=window.SKAssetRules.displayLocation(value);return window.SKFormOptions?.optionLabel('asset.location',name)??name;};
+  const locked=()=>location.readOnly||location.disabled;
+  function show(){
+   const value=staged||initial(),raw=locked()?location.value:value.ubicacion;
+   const detail=[display(raw),raw==='Bodega'&&value.locationWarehouse].filter(Boolean).join(' · ');
+   const generalLine=document.createElement('span'),detailLine=document.createElement('span');
+   generalLine.textContent='Ubicación general: '+(value.minaActual||'Sin registrar');
+   detailLine.textContent='Ubicación de detalle: '+(detail||'Sin registrar');
+   button.replaceChildren(generalLine,detailLine);
+   button.disabled=locked();
+  }
+  function update(){
+   if(dialog&&locked())dialog.close();
+   show();
+  }
+  function reset(){
+   if(dialog)dialog.close();
+   staged=null;show();
+  }
+  function open(){
+   if(dialog||locked())return;
+   const original=staged||initial(),catalog=window.SKFormOptions;
+   const screen=document.createElement('dialog');dialog=screen;
+   screen.className='novLocationDialog';
+   screen.setAttribute('aria-label','Ubicación del activo');
+   screen.innerHTML='<form><h3>Ubicación del activo</h3><label>Ubicación general (mina o Segovia)<select name="mine" autofocus></select></label><label>Ubicación de detalle<input name="ubicacion" type="text" autocomplete="off"></label><label hidden>Bodega<select name="warehouse"></select></label><p role="alert" hidden></p><div><button type="button" class="secondary">Cancelar</button><button type="submit">Aceptar</button></div></form>';
+   const draft=screen.querySelector('form'),fields=draft.elements;
+   const mineField=fields.mine,place=fields.ubicacion,warehouse=fields.warehouse;
+   function populate(control,list,placeholder,value){
+    control.replaceChildren(new Option(placeholder,''),...list.map(name=>new Option(name,name)));
+    control.value=value;
+   }
+   const mines=catalog.locationMines();
+   populate(mineField,[...new Set([...mines,original.minaActual].filter(Boolean))],'Seleccionar mina…',original.minaActual);
+   place.value=display(original.ubicacion);
+   const originalDetail=()=>mineField.value===original.minaActual?original.ubicacion:'';
+   const selector=attachDetail(draft,{currentLocation:originalDetail,picker:true});
+   const message=draft.querySelector('[role="alert"]');
+   function warehouses(value){
+    const active=fold(clean(place.value))==='bodega',names=catalog.locationWarehouses(mineField.value);
+    const previous=mineField.value===original.minaActual&&value===original.locationWarehouse&&value;
+    populate(warehouse,[...new Set([...names,previous].filter(Boolean))],'Seleccionar bodega…',value||'');
+    warehouse.closest('label').hidden=!active;warehouse.disabled=!active;warehouse.setAttribute('aria-required',String(active));
+    if(active&&!names.length&&!previous){
+     message.textContent='Esta mina no tiene bodegas configuradas en Catálogos de opciones.';message.hidden=false;
+    }else message.hidden=true;
+   }
+   warehouses(original.locationWarehouse);
+   mineField.onchange=()=>{
+    place.value=display(originalDetail());
+    selector.reset();
+    warehouses(mineField.value===original.minaActual?original.locationWarehouse:'');
+   };
+   place.addEventListener('input',()=>warehouses(warehouse.value));
+   place.addEventListener('change',()=>warehouses(warehouse.value));
+   warehouse.onchange=()=>{message.hidden=true};
+   screen.querySelector('button.secondary').onclick=()=>screen.close();
+   draft.onsubmit=event=>{
+    event.preventDefault();
+    const raw=catalog.catalogValue('asset.location',clean(place.value));
+    const next={minaActual:mineField.value,ubicacion:fold(clean(raw))==='bodega'?'Bodega':raw,
+     locationWarehouse:fold(clean(raw))==='bodega'?warehouse.value:''};
+    // La ficha puede contener valores históricos retirados, que siguen siendo válidos si no se tocan.
+    const same=base=>next.minaActual===base.minaActual&&next.ubicacion===catalog.catalogValue('asset.location',display(base.ubicacion))&&next.locationWarehouse===base.locationWarehouse;
+    if(same(original)){screen.close();return;}
+    const revert=same(initial());
+    if(!revert){
+     try{locationPatch(next,catalog);}catch(error){message.textContent=error.message;message.hidden=false;return;}
+    }
+    staged=revert?null:next;
+    const nextMine=staged?.minaActual||settings.originalRecord?.minaActual||'';
+    if(nextMine&&![...mine.options].some(option=>option.value===nextMine))mine.add(new Option(nextMine,nextMine));
+    mine.value=nextMine;location.value=staged?.ubicacion??settings.originalRecord?.ubicacion??'';
+    for(const name of ['input','change'])location.dispatchEvent(new Event(name,{bubbles:true}));
+    show();screen.close();
+   };
+   screen.addEventListener('close',()=>{selector.reset();screen.remove();if(dialog===screen)dialog=null;},{once:true});
+   document.body.append(screen);screen.showModal();
+  }
+  function write(data){
+   if(locked()){
+    if(settings.originalRecord?.ubicacion&&settings.originalRecord.ubicacion!==location.value){
+     data.locationWarehouse='';data.locationWarehouseId='';
+    }
+    return;
+   }
+   if(!staged)return;
+   Object.assign(data,locationPatch(staged,window.SKFormOptions));
+  }
+  editors.set(form,write);button.onclick=open;
+  form.addEventListener('reset',()=>queueMicrotask(reset));
+  form.closest('dialog')?.addEventListener('close',reset);
+  update();
+  return {update,reset};
+ }
+ function write(form,data){editors.get(form)?.(data)}
+ return {split,format,attach,write,suggestions,placement,locationPatch};
 }
 if(typeof window!=='undefined')window.SKInspectionLocation=createInspectionLocation();
 if(typeof module==='object'&&module.exports)module.exports=createInspectionLocation();

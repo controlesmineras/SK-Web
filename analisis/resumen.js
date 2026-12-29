@@ -40,7 +40,10 @@ window.crearResumenSK=(navegarEquipos,consultarBodega)=>{
   const p=f?button(text,f,'filaBtn'):el('span',text);
   if(extra)p.append(el('small',extra));return p;
  }
- const maquinas=window.crearMaquinasSK({$,el,n,fold,match,ord,day,button,row,tabla,vacio,stat,dos,mostrarDetalle});
+ const custodiaActivo=a=>window.SKAssetRules.custody({mina:a.owner,minaActual:a.mine,ubicacion:a.location,
+  areaActual:a.area,locationWarehouse:a.locationWarehouse,locationWarehouseId:a.locationWarehouseId});
+ const minaActual=a=>window.SKAssetRules.currentMineLabel(custodiaActivo(a));
+ const maquinas=window.crearMaquinasSK({$,el,n,fold,match,ord,day,button,row,tabla,vacio,stat,dos,mostrarDetalle,minaActual});
  const familias=['YT29','Columna29'];
  const nombreGrupo=g=>g==='YT29'?'Repuestos de YT29':g==='Columna29'?'Repuestos de Columna29':g==='Otros repuestos'?g:'Repuestos de '+g.replace('Columna','columna ');
  const unidades=new Map([['unidad','un'],['unidades','un'],['un','un'],['und','un'],['unds','un'],['u','un'],['pares','par'],['metros','m'],['metro','m']]);
@@ -655,7 +658,7 @@ function tiempoDesdeIngreso(fechaIngreso,ahora){
  const enBodega=a=>sedesSK.some(([id])=>a.inventoryGroup===id);
  const faltan=a=>Array.isArray(a.missing)&&a.missing.length>0;
  const nombresGrupo={lost:'Extraviados',unknown:'Sin ubicación',other:'Fuera de bodega',retired:'Dados de baja'};
- const lugarFicha=a=>/^bodega de superficie$/i.test(a.location)?'Plaza Blending':/^bodega de producci[oó]n\s*[-–—]?\s*n\.?\s*4$/i.test(a.location)?'Producción · Nivel 4':a.location;
+ const lugarFicha=a=>custodiaActivo(a).detail;
  function datoFicha(a,valor,campo){
   if(a.missing?.includes(campo))return el('span','Falta '+campo,'faltaDato');
   return valor?.trim()&&!['—','-'].includes(valor.trim())?valor:el('span','Sin dato','sinDato');
@@ -667,6 +670,7 @@ function tiempoDesdeIngreso(fechaIngreso,ahora){
   const criterio=items.find(i=>i.fixed&&i.itemId===a.inventoryItem);
   $('nombreActivo').textContent=[a.clase||'Activo sin clase',a.brand||a.serial||a.number&&'#'+a.number].filter(Boolean).join(' · ');
   campos.replaceChildren();aviso.replaceChildren();
+  $('nombreActivo').append(el('small',minaActual(a)));
   aviso.classList.toggle('pendiente',faltan(a)||!a.inventoryItem);
   if(faltan(a))aviso.append(el('strong',(a.missing.length===1?'Falta ':'Faltan ')+a.missing.join(', ')+'.'));
   else if(a.inventoryItem)aviso.append(el('strong','Datos requeridos completos.'));
@@ -707,8 +711,7 @@ function tiempoDesdeIngreso(fechaIngreso,ahora){
    campo('Registró',a.initialBy||'Sin registro');
   }
   campo('Mina propietaria',a.owner,'mina propietaria');
-  campo('Ubicación',lugarFicha(a),'ubicación');
-  if(a.mine)campo('Mina de ubicación',a.mine);
+  campo('Ubicación de detalle',lugarFicha(a),'ubicación');
   if(a.area)campo('Área',a.area);
   campo('Estado',a.state,'estado');
   const consumo=!!id&&!!a.inventoryItem&&!a.missing?.includes('identificador único')&&datos.equipment?.some(e=>e.assetId===id&&e.inventoryItem===a.inventoryItem);
@@ -760,13 +763,13 @@ function tiempoDesdeIngreso(fechaIngreso,ahora){
   $('todaClase').hidden=!clase||!(grupo||detalle||q);
   $('todasFichas').hidden=!(clase||grupo||detalle||q);
   const panel=$('tablaFichas');panel.scrollTop=0;
-  const t=tabla(panel,['#','Clase','Marca interna','Serial','Mina propietaria','Ubicación','Estado','Datos requeridos']);
+  const t=tabla(panel,['#','Clase','Marca interna','Serial','Mina propietaria','Ubicación de detalle','Estado','Datos requeridos']);
   for(const a of lista){
    const ver=()=>detalleActivo(a);
    const identificacion=button('',ver,'abrirActivo');
    identificacion.setAttribute('aria-haspopup','dialog');
    identificacion.setAttribute('aria-label','Ver ficha de '+[a.clase||'activo sin clase',a.brand,a.serial,a.number&&'#'+a.number].filter(Boolean).join(' · '));
-   identificacion.append(datoFicha(a,a.clase,'clase'));
+   identificacion.append(datoFicha(a,a.clase,'clase'),el('small',minaActual(a)));
    const revisarTamano=a.missing?.includes('tamaño en pulgadas');
    if(esPulidora(a))identificacion.append(datosPulidora(a));
    else if(revisarTamano)identificacion.append(el('small','Revisar tamaño','revisarTamano'));
@@ -779,7 +782,7 @@ function tiempoDesdeIngreso(fechaIngreso,ahora){
    if(a.length)serial.append(el('small','Longitud '+a.length));
    const zona=el('span'),lugar=lugarFicha(a);
    zona.append(datoFicha(a,lugar,'ubicación'));
-   const donde=uniq([a.mine,a.area].filter(d=>d&&d!==lugar)).join(' · ');
+   const donde=a.area&&a.area!==lugar?a.area:'';
    if(donde)zona.append(el('small',donde));
    if(a.inventoryGroup==='other')zona.append(el('small','Fuera de bodega'));
    const estado=el('span');estado.append(datoFicha(a,a.state,'estado'));
@@ -1015,11 +1018,11 @@ function tiempoDesdeIngreso(fechaIngreso,ahora){
   const sinModelo=porModelo?catalogo.filter(a=>!['28','29'].includes(a.clase.replace(/[^0-9]/g,''))).length:0;
   $('equipoTotal').textContent=n(list.length)+' de '+n(grupoEquipo?all.length:catalogo.length)+' '+unidad+
    (sinModelo?' · '+n(sinModelo)+' sin modelo confirmado':'')+(otras?' · Otra mina o sin dato '+n(otras):'');
-  const t=tabla($('tablaEquipos'),['#','Clase','Marca','Serial','Mina propietaria','Ubicación registrada','Estado','Consumos']);
+  const t=tabla($('tablaEquipos'),['#','Clase','Marca','Serial','Mina propietaria','Ubicación de detalle','Estado','Consumos']);
   for(const a of list){
    const ver=a.assetId?()=>maquinas.ficha(a.assetId,{datos,inicio:'',fin:''}):null;
    const lugar=lugarDe(a);
-   const tr=row(t,[a.number||'—',a.clase,a.brand||'—',a.serial||'—',a.owner||'Sin dato',uniq([a.mine,a.area,lugar].filter(Boolean)).join(' · ')||'—',a.state||'—',ver?button('Ver',ver,'filaBtn'):'—'],ver);
+   const tr=row(t,[a.number||'—',dos(a.clase,minaActual(a)),a.brand||'—',a.serial||'—',a.owner||'Sin dato',lugar||'Sin detalle registrado',a.state||'—',ver?button('Ver',ver,'filaBtn'):'—'],ver);
    if(a.modelSourceAt)tr.children[1].title='Modelo según SK Web Admin · '+stamp.format(new Date(a.modelSourceAt));
    if(a.location)tr.title='Ubicación registrada · '+a.location;
    if(a.owner==='Providencia')tr.classList.add('externo');

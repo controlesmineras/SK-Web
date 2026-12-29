@@ -28,3 +28,16 @@ test('el resumen web exige un permiso vigente y rechaza campos de escritura',()=
  assert.deepEqual(ctx.analisisConsulta_(q),['central',true,true]);
  for(const cambio of [{token:'viejo'},{sessionScope:'admin'},{data:{}},{action:'sync'}])assert.throws(()=>ctx.analisisConsulta_({...q,...cambio}));
 });
+
+test('la consulta web separa la mina propietaria y la actual y respeta las bodegas de las fichas',()=>{
+ const ctx=vm.createContext({verifyAnalisisToken_(){},json_:v=>v,assetReportLookup_:()=>()=>({})});
+ vm.runInContext(readFileSync(require.resolve('../backend/apps-script/AnalisisWeb.gs'),'utf8'),ctx);
+ const central={assets:[{id:'a',mina:'Providencia',minaActual:'Sandra K',ubicacion:'Bodega de Superficie',locationWarehouse:'Plaza renombrada',locationWarehouseId:'plaza'},
+  {id:'cerrado',minaActual:'Carla',isTestAsset:true}]};
+ ctx.skAnalitica_=()=>({...ctx.analisisCorteWeb_(central,new Map(),[],[]),
+  assets:[{assetId:'a',owner:'Providencia'}],equipment:[{assetId:'a'},{assetId:'cerrado'}]});
+ const r=ctx.analisisConsulta_({action:'skAnalisisV1',sessionScope:'analisis',detalle:true,fichas:true,personal:true,warehouse:'central'});
+ assert.equal(r.assets[0].owner,'Providencia');assert.equal(r.assets[0].mine,'Sandra K');
+ assert.equal(r.equipment[0].locationWarehouse,'Plaza renombrada');assert.equal(r.assets[0].locationWarehouseId,'plaza');
+ assert.equal(r.equipment[1].mine,undefined);
+});

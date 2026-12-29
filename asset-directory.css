@@ -19,6 +19,12 @@ span.assetExternalMine {
   white-space:nowrap;
 }
 
+/* Ubicación de la ficha junto a su clase, también antes de desplazar la tabla. */
+:is(.assetPickerGrid .assetRow,#assetQueryList,.warehouseAssetDirectory,.ytSheetRow,.plazaAssetChoice,.plazaAssetTableWrap) small.assetCurrentMine {
+  display:block;margin:.15em 0 0;font-size:.82rem;font-weight:600;line-height:1.3;
+  color:inherit;white-space:normal;text-transform:none;letter-spacing:normal;
+}
+
 /* El mismo encabezado y la misma tira de prioridades en las seis aplicaciones. */
 .assetSortBar {
   display:flex; align-items:center; gap:.4rem;

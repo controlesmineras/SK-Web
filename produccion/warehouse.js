@@ -199,7 +199,8 @@
    const quantity=Number(loan.quantity),remaining=quantity-(returned.get(loan.id)||0);
    // Una diferencia de redondeo al sumar fracciones no abre otro reintegro.
    const left=remaining>2*Number.EPSILON*quantity?remaining:0;
-   loans.push({...loan,asset,label:mark?name+' · '+mark:name,
+   const currentMine=loan.assetId?window.SKAssetRules.currentMineLabel(window.SKAssetRules.custody(asset)):'';
+   loans.push({...loan,asset,currentMine,label:mark?name+' · '+mark:name,
     borrower:loan.personName||person?.nombre||'Sin nombre registrado',document:person?.documento||'',
     unit:loan.unit||criterion?.unit||'Unidad',left});
   }
@@ -214,7 +215,7 @@
  const assetClass=value=>norm(value).trim().replace(/\s+/g,' ');
  // Usar el depósito físico, nunca el área de alta, la mina propietaria o el área del responsable.
  function physicalWarehouse(asset){
-  const key=assetClass(asset?.ubicacion);
+  const key=assetClass(window.SKAssetHistory?.operationalLocation?.(asset)??asset?.ubicacion);
   if(['plaza blending','bodega de superficie'].includes(key))return 'plaza';
   if(['produccion','inventario de produccion','bodega de produccion'].includes(key)||
     /^bodega de produccion\s*[-–—]?\s*(?:n\.?|nivel)\s*4$/.test(key))return 'production';
@@ -235,7 +236,7 @@
   return [asset?.estado,asset?.ubicacion].some(value=>/dad[oa](?:\/[oa])? de baja|retirad[oa]|desechad[oa]/.test(assetClass(value)));
  }
  const directoryColumns=Object.entries({number:'#',clase:'Clase',model:'Modelo',manufacturer:'Fabricante',mark:'Marca',
-  serial:'Serial',mine:'Mina propietaria',initial:'Asignada a',location:'Ubicación',state:'Estado',responsible:'Responsable',observations:'Observaciones'});
+  serial:'Serial',mine:'Mina propietaria',initial:'Asignada a',location:'Ubicación de detalle',state:'Estado',responsible:'Responsable',observations:'Observaciones'});
  const directoryHeaders=directoryColumns.map(([,title])=>title.toLocaleUpperCase('es'));
  const assetOrder=new Intl.Collator('es',{numeric:true,sensitivity:'base'});
  function compareWarehouseAssets(a,b){
@@ -272,7 +273,8 @@
    const number=warehouseClassNumber(row),custody=window.SKAssetRules.custody(row);
    const label=[number&&'# '+number,row.clase,row.modelo,row.fabricante||row.marcaComercial,
     row.marcaActual||row.marcaInterna||row.marcaAnterior,window.SKAssetRules.searchSerial(row.serial),
-    custody.owner,custody.initial&&'Asignada a '+custody.initial,custody.location,
+    window.SKAssetRules.currentMineLabel(custody),!custody.differentMine&&custody.owner&&'Propietaria: '+custody.owner,custody.initial&&'Asignada a '+custody.initial,
+    custody.area&&'Área actual: '+custody.area,custody.detail,
     warehouseAssetRetired(row)?'Dado de baja':row.estado,row.nombreResponsable,window.SKAssetRules.observations(row)];
    if(row.isTestAsset===true)label.push('Prueba');
    return [row.id,label.filter(Boolean).join(' · ')];
@@ -579,12 +581,12 @@
   form.hidden=!selected;updateSaveButton();
   find('#warehouseReturnPicker').hidden=Boolean(selected);
   if(selected){
-   find('[data-return-summary]').textContent=selected.label+' · Prestado a '+selected.borrower+' · Pendiente: '+selected.left+' '+selected.unit;
+   find('[data-return-summary]').textContent=[selected.label,selected.currentMine].filter(Boolean).join(' · ')+' · Prestado a '+selected.borrower+' · Pendiente: '+selected.left+' '+selected.unit;
    f.quantity.max=selected.left;
    return;
   }
   const query=norm(find('#warehouseReturnSearch').value).trim();
-  const rows=loans().filter(row=>row.left>0&&matchesQuery([row.label,row.borrower,row.document],row.itemId,query));
+  const rows=loans().filter(row=>row.left>0&&matchesQuery([row.label,row.currentMine,row.borrower,row.document],row.itemId,query));
   const list=find('#warehouseReturnList');
   list.replaceChildren(...rows.map(loan=>{
    const card=el('article'),details=el('div');
@@ -592,6 +594,7 @@
    title.insertAdjacentHTML('afterbegin',spareGroups.itemBadges(criteriaById().get(loan.itemId)));
    details.append(title,el('span','Prestado a: '+loan.borrower),
     el('span',displayDate(loan.fechaISO)+' · '+registrationHour(loan)+' · Pendiente: '+loan.left+' '+loan.unit));
+   if(loan.currentMine)title.after(el('span',loan.currentMine));
    card.append(details);
    const retired=warehouseAssetRetired(loan.asset);
    if(retired){card.className='retiredAsset';details.append(el('span','Dado de baja'));}
@@ -762,7 +765,7 @@
     marks.map(mark=>mark.label+mark.value).join(' · ')||'Sin marca registrada',text(asset.serial)||'Sin serial registrado',
     text(custody.owner),text(custody.initial)||'Sin área registrada',text(custody.location)||'Sin ubicación registrada',
     state,responsible||'Sin responsable registrado',window.SKAssetRules.observations(asset)];
-   const searchable=norm([...cells.slice(1),external?'externo externa externos externas transitorio':''].join(' '));
+   const searchable=norm([...cells.slice(1),custody.mine,custody.detail,external?'externo externa externos externas transitorio':''].join(' '));
    if(!terms.every(term=>searchable.includes(term)))return [];
    assetsByRow.set(cells,asset);
    return [cells];
@@ -784,7 +787,10 @@
   const {sort,host}=order,{assetsByRow}=directory;
   const rows=orderedDirectoryRows(directory,sort),body=table.tBodies[0];
   if(!pick){
-   exportRows=[directoryHeaders,...rows];
+   exportRows=[[...directoryHeaders.slice(0,2),'MINA ACTUAL',...directoryHeaders.slice(2)],...rows.map(entry=>{
+    const custody=window.SKAssetRules.custody(assetsByRow.get(entry));
+    return entry.flatMap((value,index)=>index===1?[value,custody.mine||'Sin registrar']:[directoryColumns[index][0]==='location'?custody.detail||'Sin detalle registrado':value]);
+   })];
    if(selectedDirectoryId&&!rows.some(entry=>assetsByRow.get(entry).id===selectedDirectoryId))selectedDirectoryId='';
   }
   host.querySelector('.assetSortBar')?.remove();
@@ -800,6 +806,7 @@
   for(const entry of rows){
    const asset=assetsByRow.get(entry),tr=el('tr');
    if(warehouseAssetRetired(asset))tr.classList.add('retiredAsset');
+   const custody=window.SKAssetRules.custody(asset);
    entry.forEach((value,index)=>{
     const cell=el('td');cell.dataset.label=directoryHeaders[index];
     if(pick&&index===1&&!allowed.has(asset.id)){
@@ -825,7 +832,11 @@
      if(asset.isTestAsset===true)cell.append(' ',el('small','Prueba'));
     }else if(directoryHeaders[index]==='MINA PROPIETARIA'&&window.SKAssetRules.isExternalAsset(asset)){
      const mine=el('span',value);mine.className='assetExternalMine';cell.append(mine);
-    }else cell.textContent=value;
+    }else cell.textContent=directoryColumns[index][0]==='location'?(custody.detail||'Sin detalle registrado'):value;
+    if(index===1){
+     const mine=el('small',window.SKAssetRules.currentMineLabel(custody));
+     mine.className='assetCurrentMine';cell.append(mine);
+    }
     tr.append(cell);
    });
    fragment.append(tr);

@@ -18,7 +18,7 @@
     if (!loan.assetId) return 'PENDIENTE';
     const movements = (data.blendingDeliveries || []).filter(row => active(row) && row.assetId === loan.assetId);
     const asset = (data.assets || []).find(row => row.id === loan.assetId && !row.deleted);
-    if (movements.at(-1)?.id !== loan.id || !asset || (user?.principal!==true && /dad[oa](?:\/[oa])? de baja|retirad[oa]|desechad[oa]/i.test(`${asset.estado||''} ${asset.ubicacion||''}`)) || window.SKAssetHistory.isPlazaLocation(asset.ubicacion) || norm(asset.ubicacion) !== norm(loan.destination || 'Operación')) return 'REVISAR';
+    if (movements.at(-1)?.id !== loan.id || !asset || (user?.principal!==true && /dad[oa](?:\/[oa])? de baja|retirad[oa]|desechad[oa]/i.test(`${asset.estado||''} ${asset.ubicacion||''}`)) || window.SKAssetHistory.isPlazaLocation(asset.ubicacion,asset) || norm(asset.ubicacion) !== norm(loan.destination || 'Operación')) return 'REVISAR';
     return 'PENDIENTE';
   }
   function loans(data) {
@@ -71,16 +71,17 @@
       data=window.SKPlaza.getHistoryData({series:['blendingDeliveries','blendingIncomes']},$('#assetReturnSyncError'),refresh,'loan-history');
       if(!data){host.replaceChildren();return;}
     }
+    const assets = new Map((data.assets||[]).filter(asset=>!asset.deleted).map(asset=>[asset.id,asset]));
     const people = new Map((data.personal || []).map(person => [person.id, person]));
-    const rows = loans(data).map(loan => ({loan, state:loanState(data, loan)})).filter(({loan, state}) => {
-      const person = people.get(loan.recipientId), asset = (data.assets || []).find(row => row.id === loan.assetId);
-      return (filter === 'TODOS' || state === filter) && (!query || norm([loan.itemName, loan.assetLabel, loan.destinationMine, asset?.serial, asset?.marcaActual, asset?.marcaInterna, asset?.numeroClase, person?.nombre, person?.documento].join(' ')).includes(query));
+    const rows = loans(data).map(loan => ({loan, state:loanState(data, loan), currentMine:loan.assetId?window.SKAssetRules.currentMineLabel(window.SKAssetRules.custody(assets.get(loan.assetId))):''})).filter(({loan, state, currentMine}) => {
+      const person = people.get(loan.recipientId), asset = assets.get(loan.assetId);
+      return (filter === 'TODOS' || state === filter) && (!query || norm([loan.itemName, loan.assetLabel, currentMine, loan.destinationMine, asset?.serial, asset?.marcaActual, asset?.marcaInterna, asset?.numeroClase, person?.nombre, person?.documento].join(' ')).includes(query));
     }).reverse();
     const count = loans(data).filter(loan => loanState(data, loan) === 'PENDIENTE').length;
     $('#assetReturnCount').textContent = `${count} ${count === 1 ? 'préstamo pendiente' : 'préstamos pendientes'} · Sin límite de fecha`;
-    host.innerHTML = rows.map(({loan, state}) => {
+    host.innerHTML = rows.map(({loan, state, currentMine}) => {
       const person = people.get(loan.recipientId), back = returned(data, loan), byIncome = back && !isReturn(back);
-      return `<article class="assetReturnCard"><div><b>${esc(loanLabel(data, loan))}</b><span>Prestado a: ${esc(loan.destinationMine || person?.nombre || loan.recipientName || 'No informado')}</span>${loan.exitKind === 'mine' ? (loan.recipientName || person ? '<span>Quién transporta: '+esc(loan.recipientName || person?.nombre)+' · '+esc(loan.recipientDocument || person?.documento || 'Sin documento')+'</span>' : '') : '<span>Documento: '+esc(person?.documento || loan.recipientDocument || 'No informado')+'</span>'}<span>Préstamo: ${esc(dateLabel(loan.createdAt))}</span>${loan.assetId ? '' : `<span>Cantidad: ${esc(loan.quantity)} ${esc(loan.unit || 'Unidad')}</span>`}<strong class="loanState">${state}</strong>${back ? `<span>${byIncome?'Recepción por Ingresos':'Devolución'}: ${esc(dateLabel(back.returnedAt || back.createdAt))}</span><span>${byIncome?'Trae':'Devuelve'}: ${esc(byIncome?(back.broughtByName || back.broughtByDocument):(back.returnedByName || back.returnedByDocument))}</span><span>Bodeguero/a de turno: ${esc(back.shiftKeeperName || 'Sin dato histórico')}</span><span>Registrado por: ${esc(back.operatorName || back.actorDocument || back.operatorDocument)}</span>${back.notes ? `<span>Observaciones: ${esc(back.notes)}</span>` : ''}<span>${back.syncState === 'pending' ? 'Pendiente de sincronizar' : 'Sincronizado'}</span>` : state === 'REVISAR' ? '<span>El activo tiene otro movimiento o ubicación. Sincroniza y revisa su historial.</span>' : ''}</div>${!readOnly && state === 'PENDIENTE' ? `<button type="button" data-return-loan="${esc(loan.id)}">RETORNAR ELEMENTOS</button>` : ''}</article>`;
+      return `<article class="assetReturnCard"><div><b>${esc(loanLabel(data, loan))}</b>${currentMine?'<span>'+esc(currentMine)+'</span>':''}<span>Prestado a: ${esc(loan.destinationMine || person?.nombre || loan.recipientName || 'No informado')}</span>${loan.exitKind === 'mine' ? (loan.recipientName || person ? '<span>Quién transporta: '+esc(loan.recipientName || person?.nombre)+' · '+esc(loan.recipientDocument || person?.documento || 'Sin documento')+'</span>' : '') : '<span>Documento: '+esc(person?.documento || loan.recipientDocument || 'No informado')+'</span>'}<span>Préstamo: ${esc(dateLabel(loan.createdAt))}</span>${loan.assetId ? '' : `<span>Cantidad: ${esc(loan.quantity)} ${esc(loan.unit || 'Unidad')}</span>`}<strong class="loanState">${state}</strong>${back ? `<span>${byIncome?'Recepción por Ingresos':'Devolución'}: ${esc(dateLabel(back.returnedAt || back.createdAt))}</span><span>${byIncome?'Trae':'Devuelve'}: ${esc(byIncome?(back.broughtByName || back.broughtByDocument):(back.returnedByName || back.returnedByDocument))}</span><span>Bodeguero/a de turno: ${esc(back.shiftKeeperName || 'Sin dato histórico')}</span><span>Registrado por: ${esc(back.operatorName || back.actorDocument || back.operatorDocument)}</span>${back.notes ? `<span>Observaciones: ${esc(back.notes)}</span>` : ''}<span>${back.syncState === 'pending' ? 'Pendiente de sincronizar' : 'Sincronizado'}</span>` : state === 'REVISAR' ? '<span>El activo tiene otro movimiento o ubicación. Sincroniza y revisa su historial.</span>' : ''}</div>${!readOnly && state === 'PENDIENTE' ? `<button type="button" data-return-loan="${esc(loan.id)}">RETORNAR ELEMENTOS</button>` : ''}</article>`;
     }).join('') || '<p class="permission">No hay préstamos que coincidan con esta búsqueda.</p>';
     if (selectedId) {
       const selected = loans(data).find(row => row.id === selectedId);
@@ -127,6 +128,7 @@
       next.blendingDeliveries.push(row);
       if (row.assetId) {
         const asset = next.assets.find(asset => asset.id === row.assetId);
+        window.SKAssetHistory.clearLocationDetails(asset);
         asset.ubicacion = 'Bodega de Superficie'; asset.minaActual = row.minaActual; asset.areaActual = row.areaActual;
         asset.updatedAt = row.updatedAt; asset.syncState = 'pending';
       } else {

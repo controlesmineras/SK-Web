@@ -63,7 +63,7 @@
   return [person?.name,person?.document&&documentPrefix+person.document].filter(Boolean);
  }
  function actionButtons(entry){
-  if(entry.kind!=='novelty'||entry.raw.kind==='chainsawConsumption'||!window.SKAdminAuth?.isAdmin?.())return '';
+  if(entry.kind!=='novelty'||['chainsawConsumption','warehouseAssetMovement'].includes(entry.raw.kind)||!window.SKAdminAuth?.isAdmin?.())return '';
   return '<div class="noveltyActions">'+
    (!entry.reversed&&!entry.pending?'<button type="button" data-novelty-action="edit" data-novelty-id="'+escape(entry.raw.id)+'">Editar novedad</button>':'')+
    (entry.reversed?'':'<button type="button" data-novelty-action="revert" data-novelty-id="'+escape(entry.raw.id)+'">Revertir novedad</button>')+
@@ -88,12 +88,12 @@
   }
   const responsibleLabel={transfer:'Recibe',mineExit:'Quién transporta',assignment:'Recibe',loan:'Recibe en préstamo',income:'Trae',return:'Devuelve',novelty:'Responsable'}[entry.kind];
   const warehouseLabel=['assignment','loan','mineExit','transfer'].includes(entry.kind)?'Entrega (bodeguero/a)':entry.kind==='novelty'?'Bodeguero/a':'Recibe en bodega';
-  const mineDestination=entry.kind==='mineExit'?'<small>Mina de destino: <strong>'+escape(entry.raw.destinationMine)+'</strong></small>':'';
+  const mineDestination=entry.kind==='mineExit'?'<small>Mina de destino: <strong>'+escape(window.SKAssetHistory.mineDestination(entry.raw))+'</strong></small>':'';
   const row=entry.raw,stamp=entry.date?entry.date.split('-').reverse().join('/')+' · '+entry.time+' (Colombia)':'Fecha no registrada';
   const recorder=registeredByLines(entry,'Doc. ');
   const state=entry.state?'Estado: '+entry.state:'';
   const recordedLine=recorder.length?'<small>Registrado por: <strong>'+escape(recorder.join(' · '))+'</strong></small>':'';
-  return `<article class="assetHistoryEntry${entry.reversed?' isReversed':''}"><b>${escape(entry.title)}${entry.reversed?' · REVERTIDO':''}</b><small>${escape(stamp)} · ${row.kind==='chainsawConsumption'?escape(row.sourceWarehouseLabel):entry.source==='novelties'?'SK Web':'Plaza Blending'}${row.historyOnly?' · Solo historial':''}${entry.pending?' · Pendiente de sincronización':''}</small>${asset?`<small>${escape(label(asset))}</small>`:''}${mineDestination}<small>${escape(responsibleLabel)}: <strong>${escape(identity(entry.responsible))}</strong></small><small>${escape(warehouseLabel)}: <strong>${escape(identity(entry.warehouse))}</strong></small>${recordedLine}${row.editedAt?`<small>Última edición: <strong>${escape(row.editedByName||row.editedBy)} · ${escape(window.SKDateCalendar.displayDate(window.SKAssetHistory.localTime(row.editedAt).date))} · ${escape(window.SKAssetHistory.localTime(row.editedAt).time)}</strong></small>`:''}<small>${escape([window.SKAssetRules?.custody?.({...row,ubicacion:entry.location}).location||entry.location,state].filter(Boolean).join(' · '))}</small>${row.areaAsignada?`<small>Área registrada: ${escape(row.areaAsignada)}</small>`:''}${row.notes||row.observaciones?`<small>${escape(row.notes||row.observaciones)}</small>`:''}${window.SKNoveltyForm?.actaHTML?.(row,acta)||''}${row.estadoVisor?`<small>Color del visor: ${row.estadoVisorAnterior?escape(row.estadoVisorAnterior)+' → ':''}${escape(row.estadoVisor)}</small>`:''}${editable?actionButtons(entry):''}</article>`;
+  return `<article class="assetHistoryEntry${entry.reversed?' isReversed':''}"><b>${escape(entry.title)}${entry.reversed?' · REVERTIDO':''}</b><small>${escape(stamp)} · ${['chainsawConsumption','warehouseAssetMovement'].includes(row.kind)?escape(row.sourceWarehouseLabel):entry.source==='novelties'?'SK Web':'Plaza Blending'}${row.historyOnly?' · Solo historial':''}${entry.pending?' · Pendiente de sincronización':''}</small>${asset?`<small>${escape(label(asset))}</small>`:''}${mineDestination}<small>${escape(responsibleLabel)}: <strong>${escape(identity(entry.responsible))}</strong></small><small>${escape(warehouseLabel)}: <strong>${escape(identity(entry.warehouse))}</strong></small>${recordedLine}${row.editedAt?`<small>Última edición: <strong>${escape(row.editedByName||row.editedBy)} · ${escape(window.SKDateCalendar.displayDate(window.SKAssetHistory.localTime(row.editedAt).date))} · ${escape(window.SKAssetHistory.localTime(row.editedAt).time)}</strong></small>`:''}<small>${escape([window.SKAssetRules?.custody?.({...row,ubicacion:entry.location}).location||entry.location,state].filter(Boolean).join(' · '))}</small>${row.areaAsignada?`<small>Área registrada: ${escape(row.areaAsignada)}</small>`:''}${row.notes||row.observaciones?`<small>${escape(row.notes||row.observaciones)}</small>`:''}${window.SKNoveltyForm?.actaHTML?.(row,acta)||''}${row.estadoVisor?`<small>Color del visor: ${row.estadoVisorAnterior?escape(row.estadoVisorAnterior)+' → ':''}${escape(row.estadoVisor)}</small>`:''}${editable?actionButtons(entry):''}</article>`;
  }
  function panel(target){
   const id=target==='asset'?'assetHistory':'noveltyAssetHistory';let box=document.getElementById(id);if(box)return box;
@@ -244,6 +244,7 @@
    const local=await idbResult(db.transaction('novelties').objectStore('novelties').get(id));
    if(selected&&local?.syncState==='pending')throw new Error('Esta novedad tiene cambios pendientes. Sincroniza primero.');
    const original=selected||local;
+   if(original?.kind==='warehouseAssetMovement')throw new Error('El movimiento confirmado en la bodega es de solo lectura.');
    if(!original||original.deleted)throw new Error('La novedad ya fue eliminada. Actualiza la consulta.');
    if(kind==='revert'&&(original.reversed||original.reversedAt))return false;
    const when=window.SKAssetHistory.localTime(original.occurredAt||original.fechaNovedad&&original.fechaNovedad+'T'+(original.horaNovedad||'00:00')+':00-05:00'||original.createdAt);

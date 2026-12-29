@@ -217,7 +217,7 @@ test('Consultas, Activos fijos y Novedades presentan y buscan la misma ubicació
    assert.deepEqual([...html.matchAll(/data-(?:query-asset-)?id="([^"]+)"/g)].map(m=>m[1]),expected,term);
    if(!expected.length)continue;
    const text=html.replaceAll(/<\/?mark>/g,'');
-   assert.match(text,/Ubicación<\/span><span class="assetListValue">Socavón, Nivel 4, Corte 374<\/span>/);
+   assert.match(text,/Ubicación de detalle<\/span><span class="assetListValue">Socavón, Nivel 4, Corte 374<\/span>/);
    assert.equal((text.match(/assetExternalMine/g)||[]).length,1);
    assert.match(text,/assetExternalMine">Providencia<\/span>/);
    assert.doesNotMatch(text,/TRANSITORIO|assetRowExternal/);

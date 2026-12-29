@@ -1,5 +1,5 @@
 'use strict';
-window.crearMaquinasSK=({$,el,n,fold,match,ord,day,button,row,tabla,vacio,stat,dos,mostrarDetalle})=>{
+window.crearMaquinasSK=({$,el,n,fold,match,ord,day,button,row,tabla,vacio,stat,dos,mostrarDetalle,minaActual})=>{
  let estado=null,seleccion='',dialogo=null;
  const valor=v=>String(v??'').trim();
  const junto=(...v)=>v.filter(Boolean).join(' · ');
@@ -14,10 +14,10 @@ window.crearMaquinasSK=({$,el,n,fold,match,ord,day,button,row,tabla,vacio,stat,d
  const identificada=r=>!!(r.itemId||r.partNumber);
  const turno=s=>({D:'Día',T:'Tarde',S:'Serena'})[s]||s||'Sin turno';
  const datosMaquina=(id,a)=>{
-  if(!a)return {id,nombre:'Equipo sin ficha',extra:'ID '+id,busca:fold(id+' Equipo sin ficha')};
+  if(!a)return {id,nombre:'Equipo sin ficha',extra:'Mina actual: Sin registrar',busca:fold(id+' Equipo sin ficha')};
   const nro=a.number?'#'+a.number:'';
   const nombre=[a.clase,nro,a.brand].filter(Boolean).join(' ')||'Equipo sin nombre';
-  const extra=junto(a.serial?'Serial '+a.serial:'',a.owner,!nro&&!a.brand&&!a.serial?'ID '+id:'');
+  const extra=junto(minaActual(a),a.serial?'Serial '+a.serial:'',a.owner&&'Propietaria: '+a.owner);
   return {id,nombre,extra,busca:fold([nombre,extra,id,a.mine,a.location,a.area,a.state].join(' '))};
  };
  function agrupar(datos,filas,chosen){

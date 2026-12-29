@@ -642,7 +642,7 @@ async function availableFixedQuantity(item,warehouse,assets){
   // Estado vigente del activo
   const profile=history&&!window.SKHistoryClient?.state?.()?window.SKAssetHistory.project(asset,{...history,personal:people}).asset:asset;
   const state=norm(profile.estado);
-  if(stockLocation(profile.ubicacion)===warehouse&&!['no','false','0'].includes(norm(String(asset.disponibleEntrega??'')))&&
+  if(stockLocation(window.SKAssetHistory?.operationalLocation?.(profile)??profile.ubicacion)===warehouse&&!['no','false','0'].includes(norm(String(asset.disponibleEntrega??'')))&&
    (!state||/^operativ[oa](?:\/[oa])?$/.test(state)||state==='apto segun inspeccion'))count++;
  }
  return count;
@@ -712,7 +712,7 @@ function stockColumns(catalog,assets,history,ids){
   if(!item)continue;
   const projected=project(asset);
   const profile=compacted||!asset.warehouseLastMovement&&(asset.productionMovementRevision||Object.keys(satelliteQuantityCaches).some(key=>asset[key+'MovementRevision']))?asset:projected.asset;
-  const warehouse=stockLocation(profile.ubicacion);
+  const warehouse=stockLocation(window.SKAssetHistory?.operationalLocation?.(profile)??profile.ubicacion);
   if(!item.assetsByWarehouse[warehouse]||rules.isRetired(profile)||rules.isLost(profile))continue;
   if(warehouseOfLastReceipt(asset,projected.events)===warehouse)item.assetsByWarehouse[warehouse].push(profile);
  }

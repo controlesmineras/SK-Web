@@ -69,12 +69,26 @@ test('La consulta separa los tres datos y no deduce el área inicial del funcion
 });
 test('Con un servidor antiguo la novedad permanece pendiente sin transmitirla',async()=>{
  const pending=event('pendiente','09:00',{areaActual:'Producción'}),calls=[],status={};
- const window={SK_SYNC_CONFIG:{apiUrl:'https://script.google.com/macros/s/prueba/exec'},SKAdminAuth:{ready:()=>true,isAdmin:()=>true,token:()=>'local'},addEventListener(){}};
+ const window={SK_SYNC_CONFIG:{apiUrl:'https://script.google.com/macros/s/prueba/exec'},SKAdminAuth:{ready:()=>true,canWriteInventory:store=>store==='novelties',isAdmin:()=>true,token:()=>'local'},addEventListener(){}};
  const context={window,navigator:{onLine:true},document:{querySelector:selector=>selector==='#syncStatus'?status:null},
   stores:['novelties'],all:async()=>[pending],setTimeout,clearTimeout,AbortController,console:{error(){}},
   fetch:async(_,args)=>{calls.push(JSON.parse(args.body).data);return {ok:true,json:async()=>({ok:true,capabilities:{}})}}};
  vm.runInNewContext(read('sync-api.js'),context);
  assert.equal(await window.skSyncApi.sync({silent:true}),false);
  assert.deepEqual(calls,[{schema:6}]);assert.match(status.textContent,/Actualiza Code.gs/);
+ assert.equal(pending.syncState,'pending');
+});
+
+test('un servidor que solo conoce la custodia anterior no recibe el nuevo detalle de bodega',async()=>{
+ const pending=event('pendiente','09:00',{ubicacion:'Bodega',minaActual:'Sandra K',locationVersion:2,locationWarehouse:'Plaza Blending'});
+ const calls=[],status={};
+ const window={SK_SYNC_CONFIG:{apiUrl:'https://script.google.com/macros/s/prueba/exec'},
+  SKAdminAuth:{ready:()=>true,isAdmin:()=>true,canWriteInventory:store=>store==='novelties',token:()=>'local'},addEventListener(){}};
+ const context={window,navigator:{onLine:true},document:{querySelector:selector=>selector==='#syncStatus'?status:null},
+  stores:['novelties'],all:async()=>[pending],setTimeout,clearTimeout,AbortController,console:{error(){}},
+  fetch:async(_,args)=>{calls.push(JSON.parse(args.body).data);return {ok:true,json:async()=>({ok:true,capabilities:{assetCustodyV1:true}})}}};
+ vm.runInNewContext(read('sync-api.js'),context);
+ assert.equal(await window.skSyncApi.sync({silent:true}),false);
+ assert.deepEqual(calls,[{schema:6}]);assert.match(status.textContent,/mina y la bodega/);
  assert.equal(pending.syncState,'pending');
 });

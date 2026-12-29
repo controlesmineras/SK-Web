@@ -11,11 +11,11 @@
  function historyRow(entry,asset){
   const row=entry.raw;
   const date=entry.date.split('-').reverse().join('/');
-  const title=asset?window.SKAssetOwnership.label(asset):row.assetLabel||row.itemName||entry.assetId;
+  const title=asset?window.SKAssetOwnership.label(asset):row.assetLabel||row.itemName||'Activo sin identificar';
   const notes=row.notes||row.observaciones||'';
   const flags=[entry.reversed&&'Revertido',row.historyOnly&&'Solo historial',entry.pending&&'Pendiente de sincronización'].filter(Boolean);
   const cells=[
-   [date,entry.time], [title],
+   [date,entry.time], [title,asset&&window.SKAssetRules.currentMineLabel(window.SKAssetRules.custody(asset))].filter(Boolean),
    [entry.title,...flags,entry.state&&'Estado: '+entry.state].filter(Boolean),
    [entry.kind==='registration'?entry.location:window.SKAssetRules.custody({...row,ubicacion:entry.location}).location], personLines(entry.responsible), personLines(entry.warehouse), window.SKAssetHistoryUI.registeredByLines(entry)
   ];

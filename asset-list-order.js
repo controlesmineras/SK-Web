@@ -125,8 +125,8 @@ function bindClassFilter(classField,classSearch,classOptions,classes,onChange){
 let rowsForPicker=[];
 let selectedId='';
 const classFilter=()=>document.querySelector('#assetClassFilter');
-const assetColumns={number:'#',label:'Clase',model:'Modelo',manufacturer:'Fabricante',mark:'Marca',markNumber:'N.º de marca',serial:'Serial',arrival:'Fecha de ingreso',mine:'Mina propietaria',initial:'Asignada a',location:'Ubicación',state:'Estado',responsible:'Responsable',observations:'Observaciones'};
-function searchablePickerText({number,...values}){return Object.values(values).join(' ')}
+const assetColumns={number:'#',label:'Clase',currentMineName:'Mina actual',model:'Modelo',manufacturer:'Fabricante',mark:'Marca',markNumber:'N.º de marca',serial:'Serial',arrival:'Fecha de ingreso',mine:'Mina propietaria',initial:'Asignada a',locationDetail:'Ubicación de detalle',state:'Estado',responsible:'Responsable',observations:'Observaciones'};
+function searchablePickerText({number,currentMine,differentMine,...values}){return Object.values(values).join(' ')}
 function fillPickerClasses(options,rows){
  const selected=options.value;
  const values=new Map();
@@ -161,7 +161,7 @@ function pickerValues(asset,events){
  const custody=rules.custody(asset);
  const loss=window.SKAssetHistory?.isLost?.(asset)?window.SKAssetHistory.lossFields():null;
  return {label:asset.clase,model,manufacturer:asset.fabricante||asset.marcaComercial,mark,markNumber:markNumber||'',
-  number:classNumber,serial,mine:custody.owner,initial:custody.initial||'Sin registro',location:loss?loss.ubicacion:custody.location,
+  number:classNumber,serial,mine:custody.owner,currentMineName:custody.mine,differentMine:custody.differentMine,currentMine:rules.currentMineLabel(custody),initial:custody.initial||'Sin registro',location:loss?loss.ubicacion:custody.location,locationDetail:loss?loss.ubicacion:custody.detail,
   responsible:clean(asset.nombreResponsable)||(clean(asset.documentoResponsable)?'Doc. '+clean(asset.documentoResponsable):''),
   observations:rules.observations(asset),
   state:loss?loss.estado+' · Entrega bloqueada':asset.estado,arrival:arrivalDate(asset)};
@@ -170,10 +170,10 @@ function listFields(asset,query){
  const values=pickerValues(asset),column=window.SKAssetRules?.isColumn(asset);
  const detail=query.extra(asset,searchablePickerText(values));
  const cells=Object.entries(assetColumns).map(([key,title])=>{
-  const value=values[key]&&norm(values[key])!=='no aplica'?values[key]:'—';
+  const value=values[key]&&norm(values[key])!=='no aplica'?values[key]:key==='currentMineName'?'Sin registrar':'—';
   const shown=key==='number'?window.SKAssetSearch.escape(value):query.html(value)+(key==='label'?sizeReminder(asset):'');
   const caption=key==='mark'&&!column&&!/^yt(?:\b|\d)/.test(norm(asset.clase))&&!asset.nuevaMarca?'Marca anterior':title;
-  const away=key==='location'&&isAwayFromOrigin(asset);
+  const away=key==='currentMineName'&&values.currentMineName&&(values.differentMine||isAwayFromOrigin(asset));
   const valueClass=key==='mine'&&!isSK(asset)?'assetListValue assetExternalMine':
    key==='state'?'assetListValue assetStateValue':away?'assetListValue assetLocationAway':'assetListValue';
   const field='assetListField'+(key==='number'?' assetClassNumber':key==='observations'?' assetNotes':'');
@@ -239,7 +239,8 @@ function showEditor(asset){
  if(!picker||!editor)return;
  picker.hidden=true;editor.hidden=false;
  document.querySelector('#assetEditorTitle').textContent=asset?'Activo seleccionado':'Nuevo activo';
- document.querySelector('#assetEditorIdentity').textContent=asset?' · '+[label(asset),asset.mina,pickerValues(asset).state].filter(Boolean).join(' · '):'';
+ const selected=asset&&pickerValues(asset);
+ document.querySelector('#assetEditorIdentity').textContent=asset?' · '+[label(asset),selected.currentMine,selected.state].filter(Boolean).join(' · '):'';
  const change=document.querySelector('#changeAdminAsset');
  change.textContent=asset?'Cambiar activo':'Volver al buscador';
  if(asset)change.focus();

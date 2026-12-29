@@ -80,6 +80,7 @@ function prepareNewAsset(candidate,owner,areaInicial,context){
 function receiveAtPlaza(asset,draft){
  const repair=draft.paraReparacion===true||draft.incomeType==='REPARACIÓN';
  const activoExterno=window.SKAssetRules.isExternalAsset(asset);
+ window.SKAssetHistory.clearLocationDetails(asset);
  Object.assign(asset,{ubicacion:'Bodega de Superficie',minaActual:'Sandra K',areaActual:'Plaza Blending',
   estado:repair?'En reparación':draft.receivedState,disponibleEntrega:!repair&&draft.receivedState==='Operativo/a'?'Sí':'No',
   activoExterno,ingresoTemporal:repair&&activoExterno});
@@ -218,6 +219,7 @@ function renderSelectedAsset(card,item,asset){
  title.textContent=[heading||clean(asset.clase)||itemName(item),mark].filter(Boolean).join(' · ');
  const projection=window.SKPlaza.assetProjection(asset);
  const custody=window.SKAssetRules.custody(projection.asset,projection.events);
+ title.textContent+=' · '+window.SKAssetRules.currentMineLabel(custody);
  const size=window.SKAssetRules.assetSize?.(asset),expectedUnit=window.SKAssetRules.sizeUnitFor?.(asset,item);
  const sizeSummary=[window.SKAssetRules.formatSize?.(size),expectedUnit&&size?.unit!==expectedUnit&&'Revisar tamaño'].filter(Boolean).join(' · ');
  const values=[
@@ -231,7 +233,7 @@ function renderSelectedAsset(card,item,asset){
   ['Tamaño',window.SKAssetAccessories?.grinderInfo?.(asset)?'':sizeSummary],
   ['Mina propietaria',custody.owner||'—'],
   ['Asignada a',custody.initial||'—'],
-  ['Ubicación',custody.location||'—'],
+  ['Ubicación de detalle',custody.detail||'—'],
   ['Extravío',recovering(asset)?'Al guardar se registrará la recuperación.':''],
   ['Observaciones',window.SKAssetRules.observations(projection.asset,projection.events)]
  ];
@@ -336,10 +338,11 @@ function mount(){
 function plazaIncomeBlockReason(asset,row){
  if(window.SKAssetHistory.isRetired(asset)&&window.SKPlaza.getUser()?.principal!==true)return 'Dado de baja · Solo consulta';
  if(recovering(asset))return '';
- const location=window.SKAssetHistory.isRetired(asset)?asset.ubicacion:(row||window.SKPlaza.assetProjection(asset)).asset.ubicacion;
- const warehouse=window.SKAssetHistory.warehouseArea(location);
+ const current=window.SKAssetHistory.isRetired(asset)?asset:(row||window.SKPlaza.assetProjection(asset)).asset;
+ const location=current.ubicacion;
+ const warehouse=window.SKAssetHistory.warehouseArea(location,current);
  if(['DESMIN','Sostenimiento','Selectivos'].includes(warehouse))return 'Solo consulta · Usa Enviar a Plaza desde '+warehouse+'.';
- if(asset.requiresWarehouseIncome!==true&&window.SKAssetHistory.isPlazaLocation(location))return 'Este activo ya está en Plaza Blending. No necesita otro ingreso.';
+ if(asset.requiresWarehouseIncome!==true&&window.SKAssetHistory.isPlazaLocation(location,current))return 'Este activo ya está en Plaza Blending. No necesita otro ingreso.';
  return '';
 }
 function mountIncome(){

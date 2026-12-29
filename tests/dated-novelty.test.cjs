@@ -20,8 +20,8 @@ function service(extra={}){
  return {get:()=>cloud,edit:(request,role='admin')=>api.adminEditNovelty_(copy(request),{role,username:'editor',name:'Ana'}),sync:(rows,role='owner',assets=[],username='test')=>api.adminSyncAuthorized_(copy({novelties:rows,assets}),'',{username,role})};
 }
 test('el navegador y el servicio ejecutan el mismo cálculo de la ficha',()=>{
- const module=read('asset-history.js').split('function createAssetHistory()')[1].split('\nif(typeof module')[0].trim();
- assert.equal(source.split('function createAssetHistory()').at(-1).trim(),module);
+ const factory=text=>text.match(/^function createAssetHistory\(\)\{[\s\S]*?^\}/m)[0];
+ assert.equal(factory(source),factory(read('asset-history.js')));
 });
 for(const role of ['owner','admin','assistant'])test(role+' conserva toda la ficha en fechas anteriores y empates, incluidos los campos vacíos',()=>{
  const server=service();
@@ -264,7 +264,7 @@ test('eliminar y registrar la misma novedad al mismo minuto conserva solo la seg
 
 async function syncDevice(server,device,role,username='test'){
  const {ctx}=device,window=ctx.window;
- Object.assign(window.SKAdminAuth,{isAdmin:()=>role==='admin',user:()=>({username}),ready:()=>true,token:()=>role});
+ Object.assign(window.SKAdminAuth,{canWriteInventory:store=>['assets','novelties'].includes(store),isAdmin:()=>role==='admin',user:()=>({username}),ready:()=>true,token:()=>role});
  window.SK_SYNC_CONFIG={apiUrl:'https://script.google.com/macros/s/test/exec'};
  window.writeSyncedSnapshot=async(data,sent)=>{
   for(const name of ['novelties','assets'])await ctx.replaceStoreRows(name,data[name],sent[name]);
@@ -658,4 +658,63 @@ test('un auxiliar reintenta la misma novedad con el estado anterior o actual sin
  assert.equal(s.get().novelties.length,1);
  assert.equal(s.get().novelties[0].estado,'Extraviado');
  assert.equal(s.get().assets[0].estado,'Extraviado');
+});
+
+test('las nuevas ubicaciones conservan mina propietaria, bodega, historial y disponibilidad',()=>{
+ const server=service({assets:[{...yt,mina:'Providencia'}]});
+ const place={locationVersion:2,minaActual:'Sandra K',ubicacion:'Bodega',locationWarehouse:'Plaza Blending',locationWarehouseId:'plaza'};
+ server.sync([event('recibir','2026-11-19','12:00',place)]);
+ const after=server.get().assets[0];
+ assert.equal(after.mina,'Providencia');assert.equal(after.minaActual,'Sandra K');
+ assert.equal(after.ubicacion,'Bodega de Superficie');assert.equal(server.get().novelties[0].ubicacion,'Bodega');
+ assert.equal(after.locationWarehouse,'Plaza Blending');assert.equal(history.available(after,{}),true);
+ const original=server.get().novelties[0];
+ assert.equal(original.assetAfter.locationWarehouseId,'plaza');
+ const result=server.edit({id:original.id,assetId:yt.id,operationId:'corregir-bodega-1',baseRevision:original.updatedAt,
+  values:{...place,locationWarehouse:'Producción Nivel 4 N.',locationWarehouseId:'production'}});
+ assert.equal(result.asset.ubicacion,'Bodega de Producción-N. 4');
+ assert.equal(result.asset.locationWarehouseId,'production');assert.equal(history.available(result.asset,{}),false);
+ server.sync([event('viaje','2026-11-20','12:00',{locationVersion:2,minaActual:'Segovia',ubicacion:'Taller'})]);
+ assert.equal(server.get().assets[0].locationWarehouse,undefined);
+ const viaje=server.get().novelties.find(row=>row.id==='viaje');
+ server.sync([{...viaje,syncState:'pending',noveltyAction:{id:'anular-viaje',kind:'revert',status:'pending'}}]);
+ assert.equal(server.get().assets[0].locationWarehouse,'Producción Nivel 4 N.');
+ assert.equal(server.get().assets[0].locationWarehouseId,'production');
+ assert.equal(server.get().assets[0].mina,'Providencia');
+});
+test('exige una bodega de la mina para ubicaciones nuevas y admite nombres históricos al editar otros datos',()=>{
+ const config={id:'SYSTEM-FORM-OPTIONS-V1',options:{'asset.owner':['Providencia'],'location.warehouse.providencia':['Taller externo'],
+  'location.warehouse.sandra k':['Plaza renombrada']},locationWarehouseIds:{'sandra k':{'plaza renombrada':'plaza'}}};
+ const server=service({inventoryCriteria:[config]});
+ const where={minaActual:'Providencia',ubicacion:'Bodega',locationVersion:2};
+ for(const changes of [{},{locationWarehouse:'Plaza renombrada'},{locationWarehouse:'Taller externo',locationWarehouseId:'plaza'},{minaActual:''}]){
+  assert.throws(()=>server.sync([event('invalido','2026-11-19','11:00',{...where,...changes})]),/mina|bodega/);
+ }
+ server.sync([event('valido','2026-11-19','11:00',{...where,locationWarehouse:'Taller externo'})]);
+ assert.equal(server.get().assets[0].areaActual,'');
+ assert.equal(history.available(server.get().assets[0],{}),false);
+ server.sync([event('renombrada','2026-11-19','12:00',{...where,minaActual:'Sandra K',locationWarehouse:'Plaza renombrada'})]);
+ assert.equal(server.get().assets[0].locationWarehouseId,'plaza');
+ assert.equal(history.available(server.get().assets[0],{}),true);
+ const old=server.get().novelties.at(-1);
+ server.get().inventoryCriteria[0].options['location.warehouse.sandra k']=[];
+ assert.doesNotThrow(()=>server.edit({id:old.id,assetId:yt.id,operationId:'editar-nota',baseRevision:old.updatedAt,values:{observaciones:'Solo la nota'}}));
+ assert.doesNotThrow(()=>server.sync([event('anterior','2026-11-18','08:00',{ubicacion:'Bodega'})]));
+});
+
+test('corregir solo la mina limpia el detalle anterior y revertir restaura el nivel y corte originales',()=>{
+ const server=service({assets:[{...yt,mina:'Carla',minaActual:'Sandra K',ubicacion:'Socavón',areaActual:'Producción',nivel:4,corteLugar:'315'}]});
+ server.sync([event('general','2026-11-19','12:00',{locationVersion:2,minaActual:'Providencia',ubicacion:''})]);
+ const current=server.get().assets[0],saved=server.get().novelties[0];
+ assert.equal(current.minaActual,'Providencia');assert.equal(current.mina,'Carla');assert.equal(current.ubicacion,'');
+ assert.equal(current.areaActual,'');assert.equal(current.nivel,undefined);assert.equal(current.corteLugar,undefined);
+ server.sync([event('hist','2026-11-18','12:00',{locationVersion:2,minaActual:'Carla',ubicacion:''})]);
+ assert.equal(server.get().assets[0].minaActual,'Providencia');
+ const edited=server.edit({id:saved.id,assetId:yt.id,operationId:'cambiar-mina',baseRevision:saved.updatedAt,
+  values:{locationVersion:2,minaActual:'Segovia',ubicacion:''}});
+ assert.equal(edited.asset.minaActual,'Segovia');assert.equal(edited.asset.nivel,undefined);
+ server.sync([cancel(edited.novelty)]);
+ const restored=server.get().assets[0];
+ assert.equal(restored.minaActual,'Sandra K');assert.equal(restored.ubicacion,'Socavón');
+ assert.equal(restored.nivel,4);assert.equal(restored.corteLugar,'315');assert.equal(restored.areaActual,'Producción');
 });

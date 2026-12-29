@@ -452,6 +452,9 @@ body:has(.adminHomeMenuOverlay) > #adminBack{display:none}
 }
 .novLocationDialog::backdrop{background:rgb(12 35 49 / .55)}
 .novLocationDialog form{display:grid;grid-template-columns:minmax(0,1fr);gap:1rem;padding:1.25rem}
+#noveltyForm .novCustody label[hidden],.novLocationDialog [hidden]{display:none}
+.novLocationButton{display:grid;gap:.18rem;width:100%;min-width:0;text-align:left;background:#edf3f6;color:#173d59;border:1px solid #a9bfcc}
+.novLocationButton:disabled{color:#536879;background:#eef2f5}
 .novLocationDialog h3{font-size:1.15rem;margin:0}
 .novLocationDialog input{font-weight:400;font-size:1rem}
 .novLocationDialog label>span{padding-right:2rem}
