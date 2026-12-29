@@ -144,6 +144,25 @@ function updateClassOptions(rows){
  const input=document.querySelector('#assetListClass');
  if(document.activeElement!==input)input.value=options.value;
 }
+// Las bodegas receptoras también actualizan la ficha central. Su recepción prevalece sobre una salida anterior de Plaza.
+function consultationProjection(original,projection){
+ const history=window.SKAssetHistory;
+ const active=projection.events.filter(({reversed,raw})=>!reversed&&!raw.deleted&&!raw.deletedAt&&!raw.historyOnly&&!raw.reversalOf&&
+  !raw.syncError&&!raw.syncRejected&&!raw.bridgePending&&raw._historyConfirmed!==false&&
+  !['conflict','rejected'].includes(raw.status)&&!['conflict','rejected'].includes(raw.syncState));
+ const revised=['production','desmin','obras','selectivos'].some(id=>Number(original[id+'MovementRevision'])>0);
+ const received=Date.parse(original.warehouseLastMovement?.at||(revised?original.updatedAt:''));
+ const sinceReceipt=Number.isFinite(received)?active.filter(event=>event.epoch>received):active;
+ const useReceipt=Number.isFinite(received)&&sinceReceipt.every(event=>event.kind==='novelty'&&event.raw.datedNovelty);
+ let asset=useReceipt?original:projection.asset;
+ // Una réplica puede haber recibido la novedad fechada antes que la actualización de la ficha.
+ for(const event of [...sinceReceipt].reverse()){
+  if(event.kind==='novelty'&&event.raw.datedNovelty&&!history.isRetired(asset)){
+   asset=history.applyDatedNovelty(asset,event.raw)||asset;
+  }
+ }
+ return {...projection,asset,profileEvents:sinceReceipt,assigned:useReceipt?null:projection.assigned};
+}
 function pickerValues(asset,events){
  const report=events?window.SKAssetHistory.reportFields(asset,events):window.SKAssetHistoryUI?.pickerReport?.(asset);
  if(report)asset={...asset,...report};
@@ -161,7 +180,7 @@ function pickerValues(asset,events){
  const custody=rules.custody(asset);
  const loss=window.SKAssetHistory?.isLost?.(asset)?window.SKAssetHistory.lossFields():null;
  return {label:asset.clase,model,manufacturer:asset.fabricante||asset.marcaComercial,mark,markNumber:markNumber||'',
-  number:classNumber,serial,mine:custody.owner,currentMineName:custody.mine,differentMine:custody.differentMine,currentMine:rules.currentMineLabel(custody),initial:custody.initial||'Sin registro',location:loss?loss.ubicacion:custody.location,locationDetail:loss?loss.ubicacion:custody.detail,
+  number:classNumber,serial,mine:custody.owner,currentMineName:custody.mine,currentAreaName:custody.area,differentMine:custody.differentMine,currentMine:rules.currentMineLabel(custody),initial:custody.initial||'Sin registro',location:loss?loss.ubicacion:custody.location,locationDetail:loss?loss.ubicacion:custody.detail,
   responsible:clean(asset.nombreResponsable)||(clean(asset.documentoResponsable)?'Doc. '+clean(asset.documentoResponsable):''),
   observations:rules.observations(asset),
   state:loss?loss.estado+' · Entrega bloqueada':asset.estado,arrival:arrivalDate(asset)};
@@ -279,5 +298,5 @@ function setupPicker(){
 async function rerender(){if(typeof all!=='function')return;render(await all('assets'))}
 window.addEventListener('load',setupPicker);
 window.addEventListener('skweb-assets-normalized',rerender);
-window.SKAssetOwnership={isSK,isAwayFromOrigin,compare,search,results,label,render,rerender,revealRow,revealNumberChange,showPicker,showEditor,bindClassFilter,fillPickerClasses,renderPickerRows,pickerColumns:assetColumns,assetColumns,pickerValues,searchablePickerText,sizeReminder,tiempoDesdeIngreso};
+window.SKAssetOwnership={isSK,isAwayFromOrigin,compare,search,results,label,render,rerender,revealRow,revealNumberChange,showPicker,showEditor,bindClassFilter,fillPickerClasses,renderPickerRows,pickerColumns:assetColumns,assetColumns,consultationProjection,pickerValues,searchablePickerText,sizeReminder,tiempoDesdeIngreso};
 })();

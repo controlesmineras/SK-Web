@@ -60,3 +60,51 @@ test('Detalle libre, código antiguo y campos separados mantienen una sola ubica
  assert.equal(rules.custody({ubicacion:'Socavón'}).location,'Socavón');
  assert.equal(rules.custody({ubicacion:'Taller',nivel:4,corteLugar:'370'}).location,'Taller');
 });
+test('La consulta separa ubicación física, propiedad y área con los valores antiguos y actuales',()=>{
+ const project=window.SKAssetOwnership.pickerValues;
+ const cases=[
+  [{mina:'Providencia',areaAsignada:'DESMIN'},'','',''],
+  [{minaActual:'Mina Sandra K.',areaActual:'Obras Civiles',ubicacion:'Socavón',nivel:'4',corteLugar:'370'},'Sandra K','Sostenimiento','Socavón, Nivel 4, Corte 370'],
+  [{minaActual:'SK',areaActual:'produccion',ubicacion:'Bodega',locationWarehouseId:'production',locationWarehouse:'Producción Nivel 4 N.'},'Sandra K','Producción','Bodega · Producción Nivel 4 N.'],
+  [{minaActual:'Sin registro',ubicacion:'Bodega de Superficie',areaActual:'Sin asignación'},'Sandra K','Plaza Blending','Bodega · Plaza Blending'],
+  [{minaActual:'A Segovia',ubicacion:'Segovia'},'Segovia','',''],
+  [{ubicacion:'Mina Providencia · Bodega · Taller'},'Providencia','','Bodega · Taller'],
+  [{ubicacion:'A Segovia · Taller externo'},'Segovia','','Taller externo'],
+  [{minaActual:'Providencia',ubicacion:'Producción'},'Providencia','','Producción'],
+  [{minaActual:'N/D',areaActual:'Sin área registrada',ubicacion:'Taller antiguo'},'','','Taller antiguo'],
+ ];
+ for(const [profile,mine,area,detail] of cases){
+  const row=project({clase:'Taladro',mina:'Sandra K',...profile});
+  assert.deepEqual([row.currentMineName,row.currentAreaName,row.locationDetail],[mine,area,detail]);
+ }
+});
+test('El traslado fuera de mina presenta el destino vigente con el detalle documentado',()=>{
+ const row={id:'traslado',clase:'Taladro',mina:'Sandra K',minaActual:'Sandra K',areaActual:'Producción',ubicacion:'Producción'};
+ const move={id:'salida',assetId:row.id,exitKind:'mine',deliveryType:'TRASLADO',destinationMine:'Providencia',
+  destination:'Mina Providencia · Taller',createdAt:'2026-12-20T18:20:00Z',syncState:'synced'};
+ const projected=history.project(row,{blendingDeliveries:[move]});
+ const cells=window.SKAssetOwnership.pickerValues(projected.asset,projected.events);
+ assert.deepEqual([cells.mine,cells.currentMineName,cells.currentAreaName,cells.locationDetail],['Sandra K','Providencia','','Taller']);
+ assert.equal(row.areaActual,'Producción');
+});
+test('La consulta usa la recepción posterior de otra bodega y las novedades fechadas vigentes',()=>{
+ const getCells=(row,data)=>{
+  const view=window.SKAssetOwnership.consultationProjection(row,history.project(row,data));
+  return window.SKAssetOwnership.pickerValues(view.asset,view.profileEvents);
+ };
+ const received={id:'a',mina:'Providencia',minaActual:'Sandra K',areaActual:'Obras Civiles',ubicacion:'Bodega de Sostenimiento',
+  obrasMovementRevision:3,updatedAt:'2026-01-09T16:00:00Z'};
+ const dated={assetId:'a',id:'N',datedNovelty:true,fechaNovedad:'2026-01-03',horaNovedad:'10:20',locationVersion:2,ubicacion:'',minaActual:'Segovia'};
+ const historyData={novelties:[dated],blendingDeliveries:[{assetId:'a',id:'S',createdAt:'2026-01-04T12:00:00Z',
+  exitKind:'mine',deliveryType:'TRASLADO',destinationMine:'Carla'}]};
+ let cells=getCells(received,historyData);
+ assert.deepEqual([cells.currentMineName,cells.currentAreaName,cells.locationDetail],['Sandra K','Sostenimiento','Bodega · Sostenimiento']);
+ historyData.novelties.push({assetId:'a',id:'observación',datedNovelty:true,fechaNovedad:'2026-01-10',horaNovedad:'11:00',descripcion:'Revista'});
+ cells=getCells(received,historyData);
+ assert.deepEqual([cells.currentMineName,cells.currentAreaName,cells.locationDetail],['Sandra K','Sostenimiento','Bodega · Sostenimiento']);
+ historyData.novelties.push({...dated,id:'última',fechaNovedad:'2026-01-11',minaActual:'Carla',ubicacion:'Bodega',locationWarehouse:'Principal',areaActual:'Taller'},
+  {...dated,id:'rechazada',fechaNovedad:'2026-01-12',syncRejected:true});
+ cells=getCells(received,historyData);
+ assert.deepEqual([cells.currentMineName,cells.currentAreaName,cells.locationDetail],['Carla','Taller','Bodega · Principal']);
+ assert.equal(received.minaActual,'Sandra K');
+});

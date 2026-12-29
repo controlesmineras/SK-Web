@@ -5,6 +5,7 @@
  const esc=value=>String(value??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
  const date=value=>/^\d{4}-\d{2}-\d{2}$/.test(text(value))?value.split('-').reverse().join('/'):value;
  let rows=[],filtered=[],visible=[],data={},selectedId='',version=0;
+ let selectedArea;
  let detailOpen=false;
  let refreshFrame=0;
  let revision=0,changedNumberId='';
@@ -34,6 +35,8 @@
  const collator=new Intl.Collator('es',{numeric:true,sensitivity:'base'});
  const classKey=value=>text(value).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
  const clean=value=>/^no aplica$/i.test(text(value))?'':text(value);
+ const locationSummary=(mine,detail)=>mine||detail
+  ?window.SKInspectionLocation?.locationSummary(mine,detail)||[mine,detail].filter(Boolean).join(' - '):'';
  const find=id=>document.getElementById(id);
  const lockIcon='<svg class="assetQueryLock" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="3.5" y="8.5" width="13" height="9" rx="2"/><path d="M6 8.5v-3a4 4 0 0 1 8 0v3M10 12v2"/></svg>';
  function classModel(asset){
@@ -113,10 +116,14 @@
       <select id="assetQueryClass" hidden aria-label="Clase seleccionada"><option value="">Todas las clases</option></select>
       <div id="assetQueryClasses" hidden></div>
      </div>
+     <label for="assetQueryMine">Mina actual
+      <select id="assetQueryMine" aria-controls="assetQueryAreas assetQueryList"><option>Todas las minas</option></select>
+     </label>
      <div class="assetQuerySearchActions">
       <label for="assetQuerySearch">Activo<input id="assetQuerySearch" type="search" autocomplete="off" aria-controls="assetQueryList" aria-describedby="assetQueryCount" placeholder="Clase, modelo, fabricante, marca, serial, ubicación, responsable u observaciones…"></label>
       <div class="assetQueryExports"><button type="button" id="assetQueryExcel" disabled>Descargar Excel</button><button type="button" id="assetQueryPdf" disabled>Descargar PDF</button></div>
      </div>
+     <div id="assetQueryAreas" role="group" aria-label="Filtrar por área actual" hidden></div>
      <div class="assetPickerMeta"><small id="assetQueryCount" role="status"></small>
       <button type="button" id="assetQueryOpenDetail" aria-controls="assetQueryDetail" disabled>Ver ficha</button>
       <button type="button" id="assetQueryAutoWidth" aria-controls="assetQueryList" title="Ajustar cada columna a su encabezado y al dato más ancho de los resultados" disabled>Autoajustar columnas</button>
@@ -140,6 +147,12 @@
    search.value='';filterChanged();search.focus();
   });
   search.addEventListener('input',filterChanged);
+  find('assetQueryMine').addEventListener('change',()=>{selectedArea=undefined;filterChanged()});
+  find('assetQueryAreas').addEventListener('click',event=>{
+   const button=event.target.closest('button');if(!button)return;
+   selectedArea=button.dataset.area;filterChanged();
+   find('assetQueryAreas').querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
+  });
   search.addEventListener('keydown',event=>{
    const first=find('assetQueryList').querySelector('.assetQueryLink');
    if(event.key==='ArrowDown'&&first){event.preventDefault();first.focus()}
@@ -240,7 +253,7 @@
   const host=document.getElementById('assetQueryDetail');
   if(!projection){host.replaceChildren();return;}
   const a=projection.asset,canonical=window.SKAssetFields.canonical(a);
-  const custody=window.SKAssetRules.custody(a,projection.events);
+  const custody=window.SKAssetRules.custody(a,projection.profileEvents??projection.events);
   const identity=classModel(a),size=window.SKAssetRules.formatSize?.(window.SKAssetRules.assetSize?.(a));
   const person=(data.personal||[]).find(row=>a.asignadaId&&row.id===a.asignadaId);
   const assigned=projection.assigned||{name:person?.nombre,document:person?.documento,area:person?.area,cargo:person?.cargo};
@@ -274,7 +287,7 @@
    ].join(''))}
    ${window.SKAssetAccessories?.summary?.(a)||''}
    ${group('Última novedad / estado actual',[
-    field('Ubicación',custody.detail,true),custody.area?field('Área actual',custody.area):'',field('Estado',stateText),field('Disponible para operación',a.disponibleEntrega),
+    field('Ubicación',locationSummary(custody.mine,custody.detail),true),custody.area?field('Área actual',custody.area):'',field('Estado',stateText),field('Disponible para operación',a.disponibleEntrega),
     field('Fecha de novedad',date(latest?.date)),field('Hora de novedad',latest?.time),
     field('Descripción de la novedad',latest?.title,true),
     latest?.registration?field('Registrado por',latest.by||'Sin autor registrado',true):'',
@@ -343,7 +356,7 @@
     const asset=projection.asset;
     const origin = clean(asset.minaOrigen);
     const {clase,label}=classModel(asset);
-    const values=window.SKAssetOwnership.pickerValues(asset,projection.events);
+    const values=window.SKAssetOwnership.pickerValues(asset,projection.profileEvents??projection.events);
     if(window.SKAssetHistory.isRetired(asset)&&!window.SKAssetHistory.isRetiredState(asset.estado))values.state='Dado de baja';
     const latest=window.SKAssetHistoryUI.latestNovelty(projection);
     projection.noveltySummary=latest;
@@ -353,6 +366,7 @@
     const external=!window.SKAssetOwnership.isSK(asset);
     const searchText=[window.SKAssetOwnership.searchablePickerText({...values,serial:window.SKAssetRules.searchSerial(asset.serial)}),origin,label,external?'externo externa externos externas transitorio':''].join(' ');
     const searchIndex=window.SKAssetSearch.indexText(asset,searchText,{ignoreClassNumber:true});
+    values.locationDetail=locationSummary('',values.locationDetail);
     values.acta='';
     return {asset,external,clase:clase||'Sin clase',values,searchIndex,projection,noveltySortStamp};
   }
@@ -370,6 +384,43 @@
   }
   filter.value=classes.get(classKey(selected))?.name||'';
   const input=find('assetQueryClassInput');if(document.activeElement!==input)input.value=filter.value;
+ }
+
+ function places(records,field,selected){
+  const groups=new Map();
+  function add(name,count){
+   const key=classKey(name);
+   if(!groups.has(key))groups.set(key,{name,count:0});
+   groups.get(key).count+=count;
+  }
+  for(const row of records)add(row.values[field]||'',1);
+  if(selected!==undefined)add(selected,0);
+  return [...groups.values()].sort((a,b)=>Number(!a.name)-Number(!b.name)||collator.compare(a.name,b.name));
+ }
+
+ function filterPlaces(matches){
+  const select=find('assetQueryMine'),areas=find('assetQueryAreas');
+  const mine=select.value?.startsWith('=')?select.value.slice(1):undefined;
+  const options=[new Option('Todas las minas ('+matches.length+')','')];
+  let mineValue='';
+  for(const {name,count} of places(matches,'currentMineName',mine)){
+   const option=new Option((name||'Sin mina registrada')+' ('+count+')','='+name);
+   options.push(option);
+   if(mine!==undefined&&classKey(name)===classKey(mine))mineValue=option.value;
+  }
+  select.replaceChildren(...options);
+  select.value=mineValue;
+  areas.hidden=mine===undefined;
+  if(mine===undefined){areas.replaceChildren();return matches}
+  const inMine=matches.filter(row=>classKey(row.values.currentMineName)===classKey(mine));
+  const groups=places(inMine,'currentAreaName',selectedArea);
+  const areaButton=(name,count,label)=>{
+   const pressed=name===undefined?selectedArea===undefined:selectedArea!==undefined&&classKey(name)===classKey(selectedArea);
+   return '<button type="button"'+(name===undefined?'':' data-area="'+esc(name)+'"')+' aria-pressed="'+pressed+'" aria-controls="assetQueryList">'+esc(label)+' <span>'+count+'</span></button>';
+  };
+  areas.innerHTML='<strong>Área actual</strong>'+areaButton(undefined,inMine.length,'Todas las áreas')+
+   groups.map(({name,count})=>areaButton(name,count,name||'Sin área registrada')).join('');
+  return selectedArea===undefined?inMine:inMine.filter(row=>classKey(row.values.currentAreaName)===classKey(selectedArea));
  }
 
  function showSelection(){
@@ -410,13 +461,15 @@
 
  function draw({reorder=false}={}){
   const query=window.SKAssetSearch.query(find('assetQuerySearch').value,{ignoreClassNumber:true}),key=find('assetQueryClass').value;
-  if(!reorder)filtered=rows.filter(row=>(!key||collator.compare(row.clase,key)===0)&&query.matchesIndex(row.searchIndex));
+  if(!reorder)filtered=filterPlaces(rows.filter(row=>(!key||collator.compare(row.clase,key)===0)&&query.matchesIndex(row.searchIndex)));
   const table=find('assetQueryList').querySelector('table');
   const body=table.tBodies[0];
   const nodes=reorder?new Map(visible.map((row,index)=>[row,body.children[index]])):null;
-  const {observations,...fields}=window.SKAssetOwnership.assetColumns;
+  const {observations,currentMineName,...fields}=window.SKAssetOwnership.assetColumns;
   shownColumns=Object.entries(fields).map(([key,title])=>key==='number'?{key,title,fullTitle:'Número de clase'}:{key,title});
-  if(filtered.some(row=>window.SKAssetHistory.isRetired(row.asset)))shownColumns.push({key:'acta',title:'Enlace'});
+  shownColumns.splice(shownColumns.findIndex(col=>col.key==='locationDetail'),0,{key:'currentMineName',title:currentMineName});
+  const retiredCount=filtered.reduce((count,row)=>count+Number(window.SKAssetHistory.isRetired(row.asset)),0);
+  if(retiredCount)shownColumns.push({key:'acta',title:'Enlace'});
   shownColumns.push(...noveltyColumns,{key:'observations',title:observations});
   applyColumnWidths(table);
   order.columns(shownColumns.map(col=>[col.key,col.title,col.fullTitle]));
@@ -457,7 +510,9 @@
    });
    return '<tr class="assetListFields assetRow'+(retired?' assetRowRetired':lost?' assetRowLost':'')+(selected?' assetRowSelected':'')+'" data-query-asset-id="'+esc(asset.id)+'">'+cells.join('')+'</tr>';
   }).join('');
-  find('assetQueryCount').textContent=window.SKAssetRules.assetCount(visible.length);
+  const currentCount=visible.length-retiredCount;
+  find('assetQueryCount').textContent=window.SKAssetRules.assetCount(visible.length)+' · '+currentCount+
+   (currentCount===1?' vigente':' vigentes')+' · '+retiredCount+' de baja';
   find('assetQueryAutoWidth').disabled=find('assetQueryExcel').disabled=find('assetQueryPdf').disabled=!visible.length;
   showSelection();
  }
@@ -465,7 +520,7 @@
  async function readList(){
   const [assets,history]=await Promise.all([all('assets'),window.SKAssetHistoryUI.read({assetsOnly:true})]);
   const project=window.SKHistoryClient?.state?.()?asset=>window.SKAssetHistoryUI.project(asset,history):window.SKAssetHistory.batchProjector(history);
-  const list=assets.filter(asset=>!asset.deleted).map(asset=>describe(project(asset))).sort((a,b)=>window.SKAssetOwnership.compare(a.asset,b.asset));
+  const list=assets.filter(asset=>!asset.deleted).map(asset=>describe(window.SKAssetOwnership.consultationProjection(asset,project(asset)))).sort((a,b)=>window.SKAssetOwnership.compare(a.asset,b.asset));
   const linked=[];
   for(const row of list){
    const source=retirementSource(row.projection);

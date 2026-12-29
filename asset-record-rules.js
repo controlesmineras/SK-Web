@@ -137,6 +137,16 @@
   const isExternalAsset=asset=>ownerMine(asset)!=='sandra k';
   // Unificar la presentación de ubicaciones antiguas de Plaza sin cambiar el valor del movimiento.
   const custodyAreaName=value=>/^obras civiles$/i.test(displayValue(value))?'Sostenimiento':displayValue(value);
+  const placeKey=value=>displayValue(value).normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/\s+/g,' ');
+  function recordedPlace(value){
+    const missing=/^(?:[-–—]+|n[./]?[ad]\.?|no (?:aplica|registra|registrad[oa])|ningun[oa]|sin (?:registrar|registro|asignar|asignacion|definir|dato(?:s)?|informacion|especificar|(?:mina|area)(?: registrada| asignada)?))$/;
+    return missing.test(placeKey(value))?'':displayValue(value);
+  }
+  function mineKey(value){
+    const name=placeKey(value).replace(/^(?:a )?mina\s+/,'').replace(/\.+$/,'');
+    if(/^(?:sk|sk37|sandrak)$/.test(name.replace(/[.\s-]/g,'')))return 'sandra k';
+    return name==='a segovia'?'segovia':name;
+  }
   function displayLocation(value) {
     const text=displayValue(value).replace(/^((?:bodega (?:de )?|inventario de )?)obras civiles(?=\s*(?:$|·| - ))/i,'$1Sostenimiento');
     // Algunas revistas antiguas dicen «Nivel 4 corte 380w», sin prefijo ni comas.
@@ -196,7 +206,7 @@
   function custody(asset={},events) {
     if(events&&window.SKAssetHistory?.reportFields)asset={...asset,...window.SKAssetHistory.reportFields(asset,events)};
     const owner=firstValue(asset.mina,asset.minaOrigen);
-    const knownArea=value=>custodyAreas().find(name=>serialKey(name)===serialKey(custodyAreaName(value)))||'';
+    const knownArea=value=>custodyAreas().find(name=>placeKey(name)===placeKey(custodyAreaName(value)))||'';
     const recordedAtCreation=asset.createdAt&&asset.areaAsignadaRevision?.at===asset.createdAt;
     const original=displayValue(asset.areaAsignadaRevision?.value??asset.areaAsignada).replace(/^Bodega Plaza Blending$/i,'Plaza Blending');
     const initial=custodyAreaName(asset.areaInicial)||(recordedAtCreation?knownArea(original):'');
@@ -204,17 +214,23 @@
     const label=detail.split(/\s*·\s*/)[0];
     const warehouse=knownArea(label.replace(/^(?:Inventario de |Bodega (?:de )?)/i,'').replace(/\s*-\s*N\.?\s*4$/i,''))
       ||(/^Bodega de Superficie$/i.test(label)?'Plaza Blending':'');
-    const destination=/^(?:Mina (.+)|(?:A )?(Segovia))$/i.exec(label);
+    const destination=/^(?:(?:A )?Mina (.+)|(?:A )?(Segovia))$/i.exec(label);
     const name=destination?.[1]||destination?.[2]||label;
     const recordedMines=window.SKFormOptions?.values?.('asset.owner');
-    const knownMine=locationMines(recordedMines).find(mine=>serialKey(mine)===serialKey(name));
-    const destinationMine=knownMine||destination?.[1]||destination?.[2]||'';
+    const knownMines=locationMines(recordedMines);
+    const knownMine=value=>knownMines.find(mine=>mineKey(mine)===mineKey(value));
+    const destinationMine=knownMine(name)||recordedPlace(destination?.[1]||destination?.[2]);
     // Sin una ubicación documentada, la propiedad no permite deducir dónde está.
     const personal=/^Inventario de /i.test(label);
-    const mine=displayValue(asset.minaActual)||destinationMine||(warehouse&&!personal?'Sandra K':'');
-    const area=custodyAreaName(asset.areaActual)||(!personal?warehouse:'');
+    const declared=recordedPlace(displayValue(asset.minaActual).replace(/^(?:a )?mina\s+/i,''));
+    const mine=(declared&&(knownMine(declared)||declared))||destinationMine||(warehouse&&!personal?'Sandra K':'');
+    const area=knownArea(asset.areaActual)||recordedPlace(custodyAreaName(asset.areaActual))||(mine==='Sandra K'&&!personal?warehouse:'');
     const suffix=detail.slice(label.length).replace(/^\s*·\s*/,'');
-    const extra=warehouse||destinationMine||personal||area&&/^Operaci[oó]n$/i.test(detail)?(/^(?:nivel|corte|socav[oó]n)\b/i.test(suffix)?displayLocation(suffix):''):detail;
+    let extra=detail;
+    if(destinationMine)extra=displayLocation(suffix);
+    else if(warehouse||personal||area&&/^Operaci[oó]n$/i.test(detail)){
+      extra=/^(?:nivel|corte|socav[oó]n)\b/i.test(suffix)?displayLocation(suffix):'';
+    }
     // Una bodega receptora escribe su ubicación operativa. Una entrega a «DESMIN · Nivel 5» ya salió de la bodega.
     const physical=warehouse&&!suffix&&!personal&&ownerMine({mina:mine})==='sandra k'&&
       (/^bodega\b/i.test(label)||warehouse==='Producción'||warehouse==='Plaza Blending')?warehouse:'';
@@ -224,7 +240,7 @@
     const warehouseId=operationalId||(named?displayValue(asset.locationWarehouseId):'');
     const storage=storedName||(physical&&(window.SKFormOptions?.locationWarehouseName?.(mine,operationalId)||
       (operationalId==='production'?'Producción Nivel 4 N.':physical)));
-    const differentMine=Boolean(owner&&mine&&ownerMine({mina:owner})!==ownerMine({mina:mine}));
+    const differentMine=Boolean(recordedPlace(owner)&&mine&&mineKey(owner)!==mineKey(mine));
     const parts=[mine,area,storedName?'Bodega · '+storedName:extra].filter(Boolean);
     const location=/^(extraviad[oa]|desechad[oa]|dado de baja)/i.test(detail)?detail:parts.filter((part,i)=>parts.findIndex(x=>serialKey(x)===serialKey(part))===i).join(' · ');
     return {owner,initial,mine,area,location,detail:storage?'Bodega · '+storage:destinationMine?extra:detail,warehouse:storage,warehouseId,differentMine};
