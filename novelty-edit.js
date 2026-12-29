@@ -40,11 +40,11 @@
   field('Fecha de la novedad','fechaNovedad','input','date',original.fechaNovedad||when.date).required=true;
   field('Hora de la novedad','horaNovedad','input','time',original.horaNovedad||when.time).required=true;
   const options=key=>window.SKFormOptions?.values(key)||[];
-  const rescuer=clean(asset.clase).toLowerCase()==='autorrescatador',visor='Cambio de color del visor';
-  const types=options('novelty.description').map(description).filter(value=>value!==visor);
-  if(!types.some(window.SKAssetHistory.isLossNotice))types.push('Extravío');
-  if(rescuer)types.push(visor);
-  const type=choices('Novedad','descripcion',types,description(original.descripcion),'Seleccionar novedad…');type.required=true;
+  const rules=window.SKNoveltyForm,rescuer=rules.isRescuer(asset);
+  const types=rules.descriptionsFor(asset,options('novelty.description')).map(description);
+  const savedType=description(original.descripcion),legacyType=!rules.allowsDescription(asset,savedType);
+  const type=choices('Novedad','descripcion',types,legacyType?'':savedType,legacyType?'Conservar novedad registrada':'Seleccionar novedad…');
+  type.required=!legacyType;
   choices('Mina actual','minaActual',window.SKFormOptions.locationMines(),original.minaActual);
   choices('Área actual','areaActual',window.SKAssetRules.custodyAreas(),window.SKAssetRules.custodyAreaName(original.areaActual));
   const peopleList=document.createElement('datalist');peopleList.id='noveltyEditPeople';form.append(peopleList);
@@ -100,7 +100,7 @@
   let manualLocation=window.SKAssetHistory.isRetiredState(state.value)||window.SKAssetHistory.isLossNotice(location.value)?'':location.value;
   function update(){
    const retirement=window.SKAssetHistory.isRetirementNotice(type.value);
-   conditional(color,!correctionOnly&&type.value.toLowerCase()===visor.toLowerCase());
+   conditional(color,!correctionOnly&&rescuer&&rules.isVisorChange(type.value));
    conditional(acta,/^dad[oa](?:\/[oa])? de baja mediante acta$/i.test(type.value));
    const loss=window.SKAssetHistory.isLossNotice(type.value);
    state.disabled=retirement||loss;
@@ -148,6 +148,7 @@
     values[idField]=person?.id||'';values[nameField]=person?.nombre||'';values[docField]=person?.documento||'';
    }
    Object.assign(values,{estado:state.value,estadoVisor:color.disabled?'':color.value,actaId:acta.disabled?'':acta.value});
+   if(legacyType&&!type.value){delete values.descripcion;delete values.estadoVisor;}
    if(values.observaciones===(original.observaciones||original.notes||''))delete values.observaciones;
    try{
     if(correctionOnly){
@@ -159,7 +160,8 @@
    if(draft!==lastDraft){operationId=uuid();lastDraft=draft;}
    saving=true;form.inert=true;cancel.disabled=save.disabled=true;feedback.hidden=false;feedback.textContent='Guardando corrección…';
    try{
-    await assetForOperation(asset.id,undefined,original,'edit');
+    const current=await assetForOperation(asset.id,undefined,original,'edit');
+    if(values.descripcion)rules.assertDescription(current,values.descripcion);
     await window.skSyncApi.editNovelty({id,assetId:asset.id,baseRevision:original.updatedAt||original.createdAt||'',operationId,values},selected);
    }catch(error){
     saving=false;form.inert=false;cancel.disabled=save.disabled=false;
@@ -206,7 +208,7 @@
   dialog.innerHTML='<h2 id="retirementCorrectionTitle">Corregir baja</h2><p class="editAsset"></p><p>La ficha no tiene una novedad de baja para revertir. Indica el estado correcto y el motivo. La corrección quedará en el historial.</p><form><div class="editFields"><label>Estado correcto<select name="state" required><option value="">Seleccionar estado…</option></select></label><label>Motivo de la corrección<textarea name="reason" required maxlength="500" rows="3"></textarea></label></div><p role="status" aria-live="polite"></p><div class="editActions"><button type="button" class="secondary">Cancelar</button><button type="submit">Corregir baja</button></div></form>';
   dialog.querySelector('.editAsset').textContent=assetLabel(asset);
   const form=dialog.querySelector('form'),state=form.elements.state,reason=form.elements.reason,status=form.querySelector('[role="status"]');
-  const rescuer=clean(asset.clase).toLocaleLowerCase('es')==='autorrescatador';
+  const rescuer=window.SKNoveltyForm.isRescuer(asset);
   for(const value of window.SKFormOptions.values(rescuer?'asset.state.autorrescatador':'asset.state.standard')){
    if(!window.SKAssetHistory.isRetired({estado:value}))state.add(new Option(value,value));
   }

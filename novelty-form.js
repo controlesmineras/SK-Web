@@ -4,9 +4,23 @@
 const noveltyText=value=>String(value||'').replace(/\s*\([^()]*\)\s*$/,'').trim();
 const noveltyHint=value=>String(value||'').match(/\([^()]*\)\s*$/)?.[0]||'';
 const VISOR_CHANGE='Cambio de color del visor';
-const norm=value=>String(value||'').trim().toLocaleLowerCase('es').normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+const norm=value=>String(value||'').trim().toLocaleLowerCase('es').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ');
 const isRescuer=asset=>norm(asset?.clase)==='autorrescatador';
-const isVisorChange=value=>norm(value)===norm(VISOR_CHANGE);
+const isVisorChange=value=>norm(noveltyText(value))==='cambio de color del visor';
+function allowsDescription(asset,value){
+ const type=norm(noveltyText(value));
+ const exclusive=isVisorChange(type)||/^(?:abiert[oa](?:\/[oa])? por impacto|apertura de sellos?)$/.test(type);
+ return !exclusive||isRescuer(asset);
+}
+function assertDescription(asset,value){
+ if(!allowsDescription(asset,value))throw new Error('Esta novedad solo está disponible para autorrescatadores.');
+}
+function descriptionsFor(asset,catalog){
+ const types=catalog.filter(value=>allowsDescription(asset,value)&&!isVisorChange(value));
+ if(!types.some(value=>window.SKAssetHistory.isLossNotice(noveltyText(value))))types.push('Extravío');
+ if(isRescuer(asset))types.push(VISOR_CHANGE);
+ return types;
+}
 const catalogLabel=(key,value)=>window.SKFormOptions?.optionLabel?.(key,value)??value;
 const colors=()=>window.SKFormOptions?.values('asset.viewerColor')||['Marrón','Azul celeste','Blanco','Negro','Amarillo','Averiado'];
 
@@ -113,7 +127,9 @@ function defaultEventTime(form){
 async function update(){
   const form=document.querySelector('#noveltyForm');if(!form||typeof db==='undefined'||!db)return;
   defaultEventTime(form);
-  const ticket=++generation,assetId=form.elements.assetId.value,[assets,historyData]=await Promise.all([all('assets'),window.SKAssetHistoryUI.read()]);
+  const ticket=++generation,assetId=form.elements.assetId.value;
+  if(selectedAsset?.id!==assetId)fill(form.elements.descripcion,[],'','Seleccionar novedad');
+  const [assets,historyData]=await Promise.all([all('assets'),window.SKAssetHistoryUI.read()]);
   if(ticket!==generation||assetId!==form.elements.assetId.value)return;
   const asset=assets.find(row=>row.id===assetId&&!row.deleted),changed=selectedAsset?.id!==asset?.id;
   const visible=asset&&(window.SKAssetHistoryUI.project||window.SKAssetHistory.project)(asset,historyData).asset;
@@ -132,9 +148,7 @@ async function update(){
     fill(control,values,changed?'':control.value,before?'Sin cambio · '+before:'Sin cambio');
   }
   const catalog=window.SKFormOptions?.values('novelty.description')||['Revista física','Encontrada abandonada','Dada de baja mediante acta'];
-  const descriptions=catalog.filter(value=>!isVisorChange(value));
-  if(!descriptions.some(value=>window.SKAssetHistory.isLossNotice(noveltyText(value))))descriptions.push('Extravío');
-  if(isRescuer(asset))descriptions.push(VISOR_CHANGE);
+  const descriptions=descriptionsFor(visible,catalog);
   fill(form.elements.descripcion,descriptions,changed?'':form.elements.descripcion.value,'Seleccionar novedad');
   fill(form.elements.estadoVisor,colors(),changed?'':form.elements.estadoVisor.value,'Seleccionar color…');
   const states=window.SKFormOptions?.values(isRescuer(asset)?'asset.state.autorrescatador':'asset.state.standard')||[];
@@ -156,6 +170,7 @@ async function save(event){
     if(data.ubicacion)data.ubicacion=window.SKFormOptions?.catalogValue?.('asset.location',data.ubicacion)??data.ubicacion;
     data.descripcion=noveltyText(data.descripcion);if(!data.descripcion)throw new Error('Selecciona la novedad.');const asset=data.assetId&&await idbResult(db.transaction('assets').objectStore('assets').get(data.assetId));
     if(!asset||asset.deleted)throw new Error('Selecciona un activo.');
+    assertDescription(asset,data.descripcion);
     const needsActa=requiresActa(data.descripcion);
     if(needsActa&&!data.actaId)throw new Error('Selecciona un acta de Registro de documentos.');
     if(!needsActa){delete data.actaId;delete data.actaNumero;delete data.actaEnlace}
@@ -166,7 +181,6 @@ async function save(event){
     if(warehouse&&(data.areaActual&&data.areaActual!==warehouse||data.minaActual&&data.minaActual!=='Sandra K'))
       throw new Error('La ubicación seleccionada corresponde a Sandra K · '+warehouse+'. Revisa la mina y el área actuales.');
     const visor=isVisorChange(data.descripcion);
-    if(visor&&!isRescuer(asset))throw new Error('El cambio de color del visor solo está disponible para autorrescatadores.');
     if(visor&&!colors().includes(data.estadoVisor))throw new Error('Selecciona el color del visor.');
     if(!visor)delete data.estadoVisor;
     const date=new Date(data.fechaNovedad+'T'+data.horaNovedad+':00-05:00'),meta=mark();
@@ -202,6 +216,7 @@ async function save(event){
       if(!stored||stored.deleted)throw new Error('El activo ya no está disponible.');
       const current=await currentAssetProfile(tx,stored);
       window.SKAdminAuth.requireAssetOperation?.(current);
+      assertDescription(current,novelty.descripcion);
       const updated=window.SKAssetHistory.applyDatedNovelty(current,novelty);
       novelty.historyOnly=!updated;
       if(updated){novelty.assetBefore=window.SKAssetHistory.snapshot(current);novelty.assetAfter=window.SKAssetHistory.snapshot(updated);}
@@ -402,7 +417,7 @@ installNoveltyMenu();
 
 const noveltyForm=document.querySelector('#noveltyForm');if(noveltyForm){noveltyForm.elements.ubicacion.closest('label').before(noveltyForm.elements.estado.closest('label'));noveltyForm.elements.estado.addEventListener('change',updateRetiredLocation);noveltyForm.addEventListener('reset',()=>{delete noveltyForm.elements.estado.dataset.beforeActa;noveltyForm.elements.estado.disabled=false;noveltyForm.elements.ubicacion.readOnly=false;noveltyForm.elements.ubicacion.disabled=false;const availability=noveltyForm.elements.namedItem('novOperationStatus');if(availability)availability.disabled=false;delete noveltyForm.elements.ubicacion.dataset.beforeRetirement;});}
 const inspectionLocation=noveltyForm&&window.SKInspectionLocation.attach(noveltyForm,{currentProfile:()=>selectedAsset});
-mountActaField();window.SKNoveltyForm={update,updateFields,save,renderSaveStatus,actaHTML,refreshActas,selectAsset};window.addEventListener('skweb-synced',update);
+mountActaField();window.SKNoveltyForm={update,updateFields,save,renderSaveStatus,actaHTML,refreshActas,selectAsset,descriptionsFor,allowsDescription,isRescuer,isVisorChange,assertDescription};window.addEventListener('skweb-synced',update);
 window.addEventListener('skweb-documents-changed',refreshActas);
 window.addEventListener('focus',()=>{if(document.querySelector('#novelties.active'))void refreshActas()});
 document.querySelector('#novDesc')?.addEventListener('change',updateFields);

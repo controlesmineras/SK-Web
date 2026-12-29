@@ -4,6 +4,24 @@ const {readFileSync}=require('node:fs');
 const vm=require('node:vm');
 const source=readFileSync(require('node:path').join(__dirname,'../backend/apps-script/Code.gs'),'utf8');
 const clone=value=>JSON.parse(JSON.stringify(value));
+test('las novedades exclusivas siguen la clase seleccionada y conservan las opciones comunes del catálogo',()=>{
+ const window={addEventListener(){},SKAssetHistory:require('../asset-history.js')};
+ const document={querySelector:()=>null};
+ vm.runInNewContext(readFileSync(require.resolve('../novelty-form.js'),'utf8'),{window,document});
+ const {descriptionsFor,allowsDescription}=window.SKNoveltyForm;
+ const impact='Abierto por impacto (golpe)',seals=' APERTURA  DE SELLOS ',visor='Cambio de color del visor';
+ const common=['Revista física','Revisión de pistola de impacto','Ingreso a taller (local)'];
+ const catalog=Object.freeze([...common,impact,seals,visor,'CAMBIO DE COLOR DEL VISOR (inspección)']);
+ for(const [asset,allowed] of [[{clase:'Autorrescatador'},true],[{clase:'Taladro'},false],[undefined,false],[{clase:'Autorrescatador'},true]]){
+  const options=Array.from(descriptionsFor(asset,catalog));
+  for(const type of [impact,seals,visor]){
+   assert.equal(allowsDescription(asset,type),allowed,type);
+   assert.equal(options.includes(type),allowed,type);
+  }
+  assert.equal(options.filter(item=>item.toLowerCase().includes('color del visor')).length,Number(allowed));
+  for(const type of common)assert.ok(options.includes(type),type);
+ }
+});
 function service(){
  let cloud={updatedAt:'2026-09-01T00:00:00Z',assets:[{id:'ar',clase:'Autorrescatador',serial:'S-123',estadoVisor:'Azul celeste',ubicacion:'Bodega',estado:'Pendiente de inspección',updatedAt:'2026-09-01T00:00:00Z'},{id:'yt',clase:'YT',serial:'YT-1'}],novelties:[]};
  const context=vm.createContext({LockService:{getScriptLock:()=>({waitLock(){},releaseLock(){}})}});

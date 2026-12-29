@@ -72,7 +72,7 @@ test('guardar desde el formulario sin conexión conserva los empates, los vacío
   const window={SKAssetHistory:history,SKAdminAuth:{canView:()=>true},dispatchEvent(){}};
   const ctx=vm.createContext({window,indexedDB,document:{querySelector:()=>status},Event:class{},alert:m=>alerts.push(m)});
   vm.runInContext(read('app.js').split('const PARTS=')[0],ctx);await ctx.openDB();
-  Object.assign(ctx,{refresh:async()=>{},update:async()=>{},saving:false,selectedAsset:null,noveltyText:x=>x,requiresActa:()=>false,isRetiredState:()=>false,isVisorChange:()=>false});
+  Object.assign(ctx,{refresh:async()=>{},update:async()=>{},saving:false,selectedAsset:null,noveltyText:x=>x,requiresActa:()=>false,isRetiredState:()=>false,isVisorChange:()=>false,assertDescription(){}});
   const src=read('novelty-form.js');
   vm.runInContext(src.slice(src.indexOf('async function save(event)'),src.indexOf('\nfunction installAssetPicker')),ctx);
   const save=async row=>{
