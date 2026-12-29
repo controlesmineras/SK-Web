@@ -28,7 +28,7 @@ test('el buscador de consumos muestra la baja de la YT28 19 y permite elegir una
  const rows=search('');
  assert.match(results.rows[0].innerHTML,/data-sort-key="number"[^>]*Número de clase[^>]*># <span aria-hidden="true"><svg\b/);
  assert.match(results.rows[0].innerHTML,/data-sort-key="clase"[^>]*>Clase /);
- assert.match(results.rows[0].innerHTML,/>Mina propietaria .*?>Asignada a .*?>Ubicación de detalle /);
+ assert.match(results.rows[0].innerHTML,/>Mina propietaria .*?>Asignada a .*?>Ubicación /);
  assert.match(results.rows[0].innerHTML,/data-sort-key="observations"[^>]*>Observaciones /);
  assert.equal(results.style['--machine-columns'],11);
  assert.equal(count.textContent,'3 activos');assert.equal(count.hidden,false);
@@ -80,7 +80,8 @@ test('el buscador de consumos muestra la baja de la YT28 19 y permite elegir una
  assert.equal(c.selectedMachine(),undefined);
  c.session.user.principal=true;
  search('YT28')[0].onclick();
- assert.equal(c.selectedMachine().id,'retired');
+ assert.equal(c.selectedMachine(),undefined);
+ assert.equal(fields.assetId.value,'');
  fields.tipoEquipo.value='Columna';
  state.assets.push({id:'col',clase:'Columna',modelo:'29',numeroClase:'764',numeroMarcaActual:'78',marcaActual:'XX',serial:'LEGACY',mina:'Sandra K',ubicacion:'Socavón, Nivel 9, Plomo'});
  assert.equal(search('764').length,0);

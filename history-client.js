@@ -161,14 +161,18 @@
   const r=entry.row,auth=window.SKAdminAuth;if(warehouse!=='plaza'||!r?.id||entry.confirmed!==true||r.deleted||!['Confirmado','Revertido'].includes(confirmation(entry))||!auth?.ready?.())return [];
   if(entry.series==='actas'&&auth.canView?.('actas'))return [{id:'document',label:'Abrir registro'}];
   if(!auth.isAdmin?.())return [];
-  if(entry.series==='novelties'&&auth.retiredReadOnly?.(asset))return [];
-  if(entry.series==='novelties')return [...(!r.reversed&&!r.reversedAt&&!r.reversado?[{id:'edit',label:'Editar novedad'},{id:'revert',label:'Revertir novedad'}]:[]),{id:'delete',label:'Eliminar novedad'}];
+  if(entry.series==='novelties'){
+   if(['warehouseAssetMovement','chainsawConsumption','retirementCorrection'].includes(r.kind))return [];
+   const choices=[...(!r.reversed&&!r.reversedAt&&!r.reversado?[{id:'edit',label:'Editar novedad'},{id:'revert',label:'Revertir novedad'}]:[]),{id:'delete',label:'Eliminar novedad'}];
+   return choices.filter(choice=>auth.canChangeNovelty?.(asset,r,choice.id)!==false);
+  }
   if(['blendingIncomes','blendingDeliveries'].includes(entry.series)&&!r.assetId&&!r.reversed&&!r.reversado&&!['REVERSIÓN','DEVOLUCIÓN'].includes(r.movementType)&&r.deliveryType!=='PRÉSTAMO')return [{id:'movement',label:'Revertir movimiento'}];
   return [];
  }
  async function act(input,action){
   const account=guard(),selection=query(input),result=await page({...selection,offset:0,limit:1},{fresh:true}),entry=result.rows[0];
-  if(account!==scope()||!entry||!actions(entry,selection.warehouse).some(item=>item.id===action))throw new Error('El registro cambió o tu cuenta no permite esta acción. Vuelve a consultar.');
+  const asset=entry?.series==='novelties'&&typeof assetForOperation==='function'?await assetForOperation(entry.row.assetId,undefined,entry.row,action):null;
+  if(account!==scope()||!entry||!actions(entry,selection.warehouse,asset).some(item=>item.id===action))throw new Error('El registro cambió o tu cuenta no permite esta acción. Vuelve a consultar.');
   const selected={...entry.row,syncState:'synced'};dialog?.close();
   if(action==='document'){await window.SKAdminNav?.go?.('actas');await window.SKActasAdmin.edit(selected.id,selected);}
   else if(action==='movement')await window.SKPlazaMovements.reverseRecord(selected,entry.series);

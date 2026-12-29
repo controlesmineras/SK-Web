@@ -95,6 +95,13 @@ test('un archivo ambiguo no cierra préstamos ni habilita devoluciones y conserv
  const local={...loan,id:'local',syncState:'pending'};data.blendingDeliveries=[local];
  assert.equal(front.loanState(data,local),'PENDIENTE');assert.equal(front.createReturn(data,local.id,{returnedById:'carrier',returnedAt:backDate},people[2],new Date(backDate)).loanId,'local');
 });
+test('Plaza conserva el préstamo de un activo dado de baja y bloquea también a la cuenta principal',()=>{
+ const data=seed();data.assets[0].estado='Dado de baja';
+ const before=clone(data),operator={...people[2],principal:true};
+ assert.equal(front.loanState(data,data.blendingDeliveries[0]),'REVISAR');
+ assert.throws(()=>front.createReturn(data,'loan',{returnedById:'carrier',returnedAt:backDate},operator,new Date(backDate)),/dado de baja/i);
+ assert.deepEqual(data,before);
+});
 test('el registro local vincula personas y préstamo sin mutar la copia previa',()=>{
  const data=seed(),before=clone(data);
  const row=front.createReturn(data,'loan',{returnedById:'carrier',returnedAt:backDate,notes:'Recibido completo'},people[2],new Date(backDate));

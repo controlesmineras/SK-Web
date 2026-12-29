@@ -4,7 +4,7 @@ const source=fs.readFileSync(require('node:path').join(__dirname,'../produccion/
 const norm=value=>String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 const c=vm.createContext({scope:'production',norm,today:()=> '2026-12-14',snapshot:{},view:'stock',assetLabel:row=>row.serial,window:{}});
 for(const file of ['asset-record-rules.js','asset-sort.js'])vm.runInContext(fs.readFileSync(require('node:path').join(__dirname,'..',file),'utf8'),c);
-for(const [start,end] of [[' function assetDirectoryRows(',' function registrationHour('],[' const assetClass=',' function selectOptions'],[' function warehouseLoans(',' let loanSnapshot']])vm.runInContext(source.slice(source.indexOf(start),source.indexOf(end)),c);
+for(const [start,end] of [[' function directoryCatalog(',' function registrationHour('],[' const assetClass=',' function selectOptions'],[' function warehouseLoans(',' let loanSnapshot']])vm.runInContext(source.slice(source.indexOf(start),source.indexOf(end)),c);
 const criterion={id:'drill',name:'Taladro',isFixedAsset:true};
 const current={id:'ready',clase:'Taladro',inWarehouse:true,canIssue:true,estado:'Operativo/a'};
 const repair={id:'repair',clase:'Taladro',inWarehouse:true,canIssue:false,estado:'En reparación',requiresWarehouseIncome:true,warehouseIncomeReason:'repair',warehouseIncomeRequiredAt:'2026-12-10T17:00:00.000Z'};
@@ -20,6 +20,31 @@ const catalog={criteria:[criterion],assets:[current,repair,loss],assetDirectory:
 const ids=(snapshot,kind='delivery')=>{c.snapshot=snapshot;return Array.from(c.fixedAssets(criterion,kind),row=>row.id).sort();};
 const baseline={catalog};
 const received={id:'income1',kind:'income',itemId:criterion.id,assetId:loss.id,receivedState:'Operativo/a',assetAvailabilityVersion:1,createdAt:'2026-12-14T15:00:00.000Z',quantity:1};
+test('el filtro físico usa la ubicación y los movimientos locales válidos en las cuatro bodegas',()=>{
+ const originalScope=c.scope,originalName=c.name;
+ try{
+  for(const [scope,name,place] of [['production','Producción','Producción'],['desmin','DESMIN','Bodega DESMIN'],['obras','Sostenimiento','Bodega Obras Civiles'],['selectivos','Selectivos','Bodega Selectivos']]){
+   c.scope=scope;c.name=name;
+   const fixture=(id,ubicacion,extra={})=>({id,clase:'Taladro',estado:'Operativo/a',mina:'Providencia',ubicacion,...extra});
+   const assetDirectory=[fixture('local',place,{estado:'En reparación',canIssue:false}),fixture('prestado',place),fixture('rechazado',place),
+    fixture('asignado',name+' · Nivel 5'),fixture('reintegro',name+' · Socavón'),fixture('plaza','Bodega de Superficie'),
+    fixture('fuera',place,{minaActual:'Providencia'}),fixture('baja',place,{estado:'Dado de baja'}),fixture('remoto','Bodega',{minaActual:'Segovia',locationWarehouse:'Central'}),
+    fixture('sin',''),fixture('traslado',place),fixture('sin-criterio',place,{clase:'Antigua'})];
+   const state={catalog:{criteria:[criterion],assets:[{...assetDirectory[0],inWarehouse:true}],assetDirectory},pending:[
+    {assetId:'prestado',kind:'loan',destination:'Nivel 5'},{assetId:'rechazado',kind:'loan',syncRejected:true},
+    {assetId:'reintegro',kind:'return',loanId:'p'},{assetId:'traslado',kind:'transfer_out'},
+    {newAsset:{id:'nuevo',mina:'Providencia'},itemId:criterion.id,kind:'income'}]};
+   const before=structuredClone(state),all=c.directoryCatalog(state,false),here=c.directoryCatalog(state,true);
+   assert.equal(all.assetDirectory.length,13);
+   assert.deepEqual(Array.from(here.assetDirectory,a=>a.id).sort(),['local','nuevo','rechazado','reintegro','sin-criterio']);
+   const filtered=c.assetDirectoryRows(here,'providencia','repair','2026-12-14','taladro');
+   assert.deepEqual(Array.from(filtered.rows,row=>filtered.assetsByRow.get(row).id),['local']);
+   assert.equal(c.window.SKAssetRules.custody(here.assetDirectory.find(a=>a.id==='reintegro')).warehouseId,scope);
+   assert.equal(c.window.SKAssetRules.custody(all.assetDirectory.find(a=>a.id==='traslado')).warehouseId,'plaza');
+   assert.deepEqual(state,before);
+  }
+ }finally{c.scope=originalScope;c.name=originalName;}
+});
 test('global directory includes retired, outside and inactive classes without operative fallback',()=>{
  const directory=c.assetDirectoryRows(catalog,'');assert.equal(directory.ready,true);assert.equal(directory.rows.length,5);
  const retiredEntry=directory.rows.find(entry=>directory.assetsByRow.get(entry).id==='retired');
@@ -60,12 +85,12 @@ test('class numbers use legacy values and keep a YT physical mark out of the # c
  const dir=c.assetDirectoryRows({assetDirectory:legacy},'');
  assert.deepEqual(Object.fromEntries(dir.rows.map(row=>[dir.assetsByRow.get(row).id,row[0]])),{a:'P3',b:'4',c:'7',d:''});
 });
-test('warehouse operations require principal access for retired assets and stock excludes them',()=>{
+test('warehouse operations and stock exclude retired assets for every account',()=>{
  const retired={...current,id:'retired',estado:'Operativo/a',ubicacion:'Desechado/a'};
  c.snapshot={catalog:{...catalog,assets:[retired,current]}};
  for(const kind of ['income','delivery','loan','transfer_out']){
   assert.deepEqual(Array.from(c.fixedAssets(criterion,kind),row=>row.id),['ready']);
-  assert.deepEqual(Array.from(c.fixedAssets(criterion,kind,true),row=>row.id),['retired','ready']);
+  assert.deepEqual(Array.from(c.fixedAssets(criterion,kind,true),row=>row.id),['ready']);
  }
  assert.equal(c.balance(criterion),1);
 });
@@ -88,7 +113,7 @@ test('consulta y selector usan mina y ubicación del directorio sin habilitar ni
  const before=structuredClone(data);
  const directory=c.assetDirectoryRows(data,'');
  assert.deepEqual(Array.from(directory.rows,entry=>entry[6]),['Sandra K','El Silencio','Providencia']);
- assert.deepEqual(Array.from(vm.runInContext('directoryHeaders.slice(6)',c)),['MINA PROPIETARIA','ASIGNADA A','UBICACIÓN DE DETALLE','ESTADO','RESPONSABLE','OBSERVACIONES']);
+ assert.deepEqual(Array.from(vm.runInContext('directoryHeaders.slice(6)',c)),['MINA PROPIETARIA','ASIGNADA A','UBICACIÓN','ESTADO','RESPONSABLE','OBSERVACIONES']);
  assert.equal(directory.rows[0][7],'Sin área registrada');
  assert.deepEqual(Array.from(directory.rows[1].slice(0,8)),['1','Taladro','B6','Acero','M1','PH-100','El Silencio','Selectivos']);
  assert.equal(directory.rows[1][8],'Sandra K · Sostenimiento · Socavón, Nivel 4, Corte 374');
@@ -135,7 +160,7 @@ test('las opciones habilitadas respetan el movimiento y el rol',()=>{
  assert.deepEqual(search('income','L-30'),['lost']);
  assert.deepEqual(search('income','OUT-10','',true),[]);
  assert.deepEqual(search('income','RET-99'),[]);
- assert.deepEqual(search('income','RET-99','',true),['retired']);
+ assert.deepEqual(search('income','RET-99','',true),[]);
  c.snapshot={...c.snapshot,pending:[{id:'issued',kind:'delivery',assetId:current.id}]};
  assert.deepEqual(search('delivery'),[]);
 });

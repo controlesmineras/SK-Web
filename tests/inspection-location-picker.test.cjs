@@ -3,11 +3,19 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 const vm=require('node:vm');
-const {placement,locationPatch}=require('../inspection-location.js');
+const {placement,locationPatch,locationSummary}=require('../inspection-location.js');
 const history=require('../asset-history.js');
 const window={SKAssetHistory:history};
 vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../asset-record-rules.js'),'utf8'),{window});
 const rules=window.SKAssetRules;
+
+test('el campo resume la mina y el sitio y omite el separador cuando solo se conoce el destino',()=>{
+ assert.equal(locationSummary('Sandra K','Socavón, Nivel 4, Corte 370'),'Mina Sandra K. - Nivel 4, corte 370');
+ assert.equal(locationSummary('Segovia',''),'Segovia');
+ assert.equal(locationSummary('Providencia','Plaza Blending'),'Mina Providencia - Plaza Blending');
+ assert.equal(locationSummary('','Socavón'),'Socavón');
+ assert.equal(locationSummary('',''),'Seleccionar ubicación');
+});
 
 test('la pantalla separa el destino de fuera de mina de los detalles del socavón',()=>{
  for(const [ubicacion,mine] of [['Mina Sandra K','Sandra K'],['Mina Providencia','Providencia'],['A Segovia','Segovia']]){

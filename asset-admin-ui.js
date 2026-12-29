@@ -31,7 +31,7 @@ function canManageTestAssets(){
 function setAssetMode(editing){
  const form=document.querySelector('#assetForm'),readOnly=editing&&(!window.SKAdminAuth?.canManageAssets?.()||Boolean(window.SKAdminAuth.retiredReadOnly?.(displayedAsset)));
  if(form)for(const control of form.elements){
-  if(control.id==='assetSerialInfo'||control.type==='reset')continue;
+  if(control.id==='assetSerialInfo'||control.id==='assetCorrectRetirement'||control.type==='reset')continue;
   if(readOnly){if(!Object.prototype.hasOwnProperty.call(control.dataset,'assetPermissionDisabled'))control.dataset.assetPermissionDisabled=String(control.disabled);control.disabled=true;}
   else if(Object.prototype.hasOwnProperty.call(control.dataset,'assetPermissionDisabled')){control.disabled=control.dataset.assetPermissionDisabled==='true';delete control.dataset.assetPermissionDisabled;}
  }
@@ -48,6 +48,11 @@ function setAssetMode(editing){
   checkbox.disabled=choice.hidden;
  }
  const indicator=document.querySelector('#assetTestIndicator');if(indicator)indicator.hidden=!testAsset;
+ const correction=document.querySelector('#assetCorrectRetirement');
+ if(correction){
+  correction.hidden=!(editing&&window.SKAdminAuth?.retiredReadOnly?.(displayedAsset)&&window.SKAdminAuth.canCorrectRetirement());
+  correction.disabled=assetSaving||!!form?.dataset.assetLoading;
+ }
  const remove=document.querySelector('#assetDeleteBtn');
  if(remove){
   remove.hidden=!editing||readOnly||(testAsset&&!canManageTestAssets());
@@ -367,7 +372,7 @@ function showLatestSummary(asset,latest){
  const custody=window.SKAssetRules.custody(asset);
  const fields=[['Fecha',[(initial?initial.date:asset.fechaNovedad)?.split('-').reverse().join('/'),initial?initial.time:asset.horaNovedad].filter(Boolean).join(' · ')],
   ['Novedad',initial?.title||asset.descripcionNovedad],['Registrado por',initial?(initial.by||'Sin autor registrado'):''],['Responsable',asset.nombreResponsable],['Bodeguero/a',asset.nombreBodeguero],
-  ['Estado',asset.estado],['Mina actual',custody.mine||'Sin registrar'],['Mina propietaria',custody.differentMine&&custody.owner],['Ubicación de detalle',custody.detail||'Sin registrar'],
+  ['Estado',asset.estado],['Mina actual',custody.mine||'Sin registrar'],['Mina propietaria',custody.differentMine&&custody.owner],['Ubicación',custody.detail||'Sin registrar'],
   ['Disponible para operación',window.SKAssetHistory.operationStatus(asset)]];
  const details=panel.querySelector('dl');details.replaceChildren();
  for(const [label,value] of fields){
@@ -539,6 +544,7 @@ async function deleteAsset(){
  assetSaving=true;setAssetMode(true);let saved=false;
  try{
   const viewed=displayedAsset;
+  window.SKAdminAuth.requireAssetOperation?.(viewed);
   if(viewed?.id===id&&viewed.isTestAsset===true){
    if(!canManageTestAssets()||!navigator.onLine||viewed.syncState==='pending')return;
    if(form.dataset.historyEditRevision)return alert('Guarda o descarta los cambios de la ficha antes de cerrar la prueba.');
@@ -568,9 +574,9 @@ async function deleteAsset(){
  finally{assetSaving=false;setAssetMode(!!form.elements.id.value);}
 }
 function openFromPlaza(){const p=new URLSearchParams(location.search);if(p.get('registerAssetFrom')!=='plaza-delivery')return;let ctx={};try{ctx=JSON.parse(sessionStorage.getItem('skAssetRegistrationContext')||'{}')}catch{}const cls=p.get('class')||ctx.className||'';setTimeout(()=>openNewAsset(false,cls),250)}
-for(const event of ['skadmin-permissions','skweb-test-asset-capability','online','offline']){
+for(const event of ['skadmin-permissions','skweb-test-asset-capability','skweb-retirement-capability','online','offline']){
  window.addEventListener(event,()=>setAssetMode(!!document.querySelector('#assetForm')?.elements.id.value));
 }
-window.addEventListener('load',()=>{document.querySelector('#assetClassOptions')?.replaceChildren();if(!document.querySelector('#criterionAssetFieldStyle')){const style=document.createElement('style');style.id='criterionAssetFieldStyle';style.textContent='.assetDetailedForm label.criterion-disabled-field{display:none!important}.assetDetailedForm .assetPreviousMarkCheck{display:flex;flex-direction:row;align-items:center;gap:8px}';document.head.append(style)}document.querySelector('#assetDeleteBtn')?.addEventListener('click',deleteAsset);installClassNumberHelp();document.querySelector('#assetSerialInfo')?.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();const hint=document.querySelector('#assetIdentityHint');if(hint){hint.hidden=!hint.hidden;event.currentTarget.setAttribute('aria-expanded',String(!hint.hidden))}});installAssetList();initClassPicker();const quick=document.querySelector('#quickYT'),form=document.querySelector('#assetForm');updateAssetFields();setTimeout(refreshClassOptions,350);bindEditorNavigation(form);quick?.addEventListener('click',()=>setTimeout(()=>openNewAsset(true),0));['clase','mina','estado'].forEach(n=>{form?.elements?.[n]?.addEventListener('input',updateAssetFields);form?.elements?.[n]?.addEventListener('change',updateAssetFields)});form?.addEventListener('focusin',event=>{if(event.target===form.elements.fabricante)recentBrands(form).catch(console.error)});form?.addEventListener('submit',saveAsset,true);form?.addEventListener('reset',resetAssetEditor);window.addEventListener('skweb-db-ready',()=>{refreshClassOptions()});window.addEventListener('skweb-synced',()=>{refreshClassOptions();if(!form?.dataset.historyEditRevision)hydrateEdit().catch(console.error)});form?.addEventListener('input',()=>{form.dataset.historyEditRevision=String(Number(form.dataset.historyEditRevision||0)+1)});form?.addEventListener('change',event=>{if(event.target===form.elements.clase&&!event.isTrusted)return;form.dataset.historyEditRevision=String(Number(form.dataset.historyEditRevision||0)+1)});window.addEventListener('skweb-inventory-refresh',refreshClassOptions);window.addEventListener('skweb-options-applied',()=>fillAssignedArea());setTimeout(async()=>{installAssetList();if(typeof db!=='undefined'&&db&&typeof all==='function')renderAssetList(await all('assets'))},1200);openFromPlaza()});})();
+window.addEventListener('load',()=>{document.querySelector('#assetClassOptions')?.replaceChildren();if(!document.querySelector('#criterionAssetFieldStyle')){const style=document.createElement('style');style.id='criterionAssetFieldStyle';style.textContent='.assetDetailedForm label.criterion-disabled-field{display:none!important}.assetDetailedForm .assetPreviousMarkCheck{display:flex;flex-direction:row;align-items:center;gap:8px}';document.head.append(style)}document.querySelector('#assetDeleteBtn')?.addEventListener('click',deleteAsset);document.querySelector('#assetCorrectRetirement')?.addEventListener('click',()=>window.SKNoveltyEdit.correctRetirement(displayedAsset?.id).catch(error=>alert(error.message)));installClassNumberHelp();document.querySelector('#assetSerialInfo')?.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();const hint=document.querySelector('#assetIdentityHint');if(hint){hint.hidden=!hint.hidden;event.currentTarget.setAttribute('aria-expanded',String(!hint.hidden))}});installAssetList();initClassPicker();const quick=document.querySelector('#quickYT'),form=document.querySelector('#assetForm');updateAssetFields();setTimeout(refreshClassOptions,350);bindEditorNavigation(form);quick?.addEventListener('click',()=>setTimeout(()=>openNewAsset(true),0));['clase','mina','estado'].forEach(n=>{form?.elements?.[n]?.addEventListener('input',updateAssetFields);form?.elements?.[n]?.addEventListener('change',updateAssetFields)});form?.addEventListener('focusin',event=>{if(event.target===form.elements.fabricante)recentBrands(form).catch(console.error)});form?.addEventListener('submit',saveAsset,true);form?.addEventListener('reset',resetAssetEditor);window.addEventListener('skweb-db-ready',()=>{refreshClassOptions()});window.addEventListener('skweb-synced',()=>{refreshClassOptions();if(!form?.dataset.historyEditRevision)hydrateEdit().catch(console.error)});form?.addEventListener('input',()=>{form.dataset.historyEditRevision=String(Number(form.dataset.historyEditRevision||0)+1)});form?.addEventListener('change',event=>{if(event.target===form.elements.clase&&!event.isTrusted)return;form.dataset.historyEditRevision=String(Number(form.dataset.historyEditRevision||0)+1)});window.addEventListener('skweb-inventory-refresh',refreshClassOptions);window.addEventListener('skweb-options-applied',()=>fillAssignedArea());setTimeout(async()=>{installAssetList();if(typeof db!=='undefined'&&db&&typeof all==='function')renderAssetList(await all('assets'))},1200);openFromPlaza()});})();
 
 

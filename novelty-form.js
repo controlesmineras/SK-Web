@@ -135,7 +135,7 @@ async function update(){
   const descriptions=catalog.filter(value=>!isVisorChange(value));
   if(!descriptions.some(value=>window.SKAssetHistory.isLossNotice(noveltyText(value))))descriptions.push('Extravío');
   if(isRescuer(asset))descriptions.push(VISOR_CHANGE);
-  fill(form.elements.descripcion,descriptions,form.elements.descripcion.value,'Seleccionar novedad…');
+  fill(form.elements.descripcion,descriptions,changed?'':form.elements.descripcion.value,'Seleccionar novedad');
   fill(form.elements.estadoVisor,colors(),changed?'':form.elements.estadoVisor.value,'Seleccionar color…');
   const states=window.SKFormOptions?.values(isRescuer(asset)?'asset.state.autorrescatador':'asset.state.standard')||[];
   const current=changed?'':form.elements.estado.value;
@@ -314,6 +314,10 @@ function installAssetPicker(){
     button.classList.add('assetRowRetired','assetRowInspection');
     button.setAttribute('aria-pressed','true');
     status.textContent=label(inspection)+' · Dado de baja · Solo consulta';
+    if(window.SKAdminAuth?.canCorrectRetirement?.()){
+     const correction=document.createElement('button');correction.type='button';correction.textContent='Corregir baja';
+     correction.onclick=()=>window.SKNoveltyEdit.correctRetirement(inspection.id).catch(error=>alert(error.message));status.append(' ',correction);
+    }
    }
   }
   meta.hidden=false;results.hidden=false;input.setAttribute('aria-expanded','true');
@@ -388,8 +392,8 @@ function installNoveltyMenu(){
  const select=document.querySelector('#novDesc');if(!select||document.querySelector('#novDescriptionButton'))return;
  const label=select.closest('label'),trigger=document.createElement('button'),menu=document.createElement('div');trigger.type='button';trigger.id='novDescriptionButton';trigger.setAttribute('aria-expanded','false');menu.id='novDescriptionMenu';menu.hidden=true;trigger.setAttribute('aria-controls',menu.id);select.hidden=true;select.required=false;label.append(trigger,menu);
  const close=()=>{menu.hidden=true;trigger.setAttribute('aria-expanded','false')};
- const content=(host,option)=>{host.replaceChildren(document.createTextNode(option?.textContent||'Seleccionar novedad…'));if(option?.dataset.hint){const small=document.createElement('span');small.className='novDescriptionHint';small.textContent=option.dataset.hint;host.append(small)}};
- const sync=()=>{content(trigger,select.selectedOptions[0]);close()};
+ const content=(host,option)=>{host.replaceChildren(document.createTextNode(option?.textContent||'Seleccionar novedad'));if(option?.dataset.hint){const small=document.createElement('span');small.className='novDescriptionHint';small.textContent=option.dataset.hint;host.append(small)}};
+ const sync=()=>{trigger.dataset.empty=String(!select.value);content(trigger,select.selectedOptions[0]);close()};
  const draw=()=>{menu.replaceChildren();for(const option of [...select.options].filter(option=>option.value)){const button=document.createElement('button');button.type='button';content(button,option);button.addEventListener('click',()=>{select.value=option.value;select.dispatchEvent(new Event('change',{bubbles:true}));sync();trigger.focus()});menu.append(button)}menu.hidden=false;trigger.setAttribute('aria-expanded','true')};
  trigger.addEventListener('click',()=>menu.hidden?draw():close());trigger.addEventListener('keydown',event=>{if(event.key==='ArrowDown'){event.preventDefault();draw();menu.querySelector('button')?.focus()}});
  menu.addEventListener('keydown',event=>{if(event.key==='Escape'){close();trigger.focus()}});document.addEventListener('pointerdown',event=>{if(!label.contains(event.target))close()});select.addEventListener('change',sync);new MutationObserver(sync).observe(select,{childList:true});select.form.addEventListener('reset',()=>setTimeout(sync,0));sync();

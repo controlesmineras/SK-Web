@@ -2,9 +2,12 @@
 // Sincronización automática local-first. Una falla de red nunca impide registrar.
 (()=>{
   const config=()=>window.SK_SYNC_CONFIG||{};let running=false,timer=0,activePromise=null,queued=false,collaboratorRevisionApi='',retryAfter=0,discarding=false,changingRecord=false;
-  let testAssetApi='';
+  let testAssetApi='',retirementApi='';
+  const retiredAssetCorrectionAvailable=()=>Boolean(retirementApi&&retirementApi===config().apiUrl);
   const testAssetLifecycleAvailable=()=>Boolean(testAssetApi&&testAssetApi===config().apiUrl);
   function setTestAssetCapability(result){
+    const correction=result?.capabilities?.retiredAssetCorrectionV1===true?config().apiUrl:'';
+    if(retirementApi!==correction){retirementApi=correction;window.dispatchEvent(new Event('skweb-retirement-capability'));}
     const endpoint=result?.capabilities?.testAssetLifecycleV1===true?config().apiUrl:'';
     if(testAssetApi===endpoint)return;
     testAssetApi=endpoint;window.dispatchEvent(new Event('skweb-test-asset-capability'));
@@ -236,7 +239,40 @@
       window.dispatchEvent(new Event('skweb-documents-changed'));
     }finally{changingRecord=false;schedule(300)}
   }
-  async function editNovelty(request){
+  async function storeConfirmedNovelty(result){
+    // Solo se escriben las dos filas confirmadas. Se respetan pendientes de otras pestañas.
+    await new Promise((resolve,reject)=>{
+      const tx=db.transaction(['assets','novelties',assetProfileStore],'readwrite');
+      for(const [name,row] of [['assets',result.asset],['novelties',result.novelty]]){
+        const table=tx.objectStore(name),get=table.get(row.id);
+        get.onsuccess=()=>{
+          const cached=get.result;
+          if(cached?.syncState!=='pending'&&!(Date.parse(cached?.updatedAt)>Date.parse(row.updatedAt)))table.put(row);
+        };
+      }
+      tx.objectStore(assetProfileStore).delete(result.asset.id);
+      tx.oncomplete=resolve;tx.onabort=()=>reject(new Error('La corrección se guardó en la base central. Sincroniza para verla aquí.'));
+    });
+    window.dispatchEvent(new Event('skweb-local-change'));
+  }
+  async function correctLegacyRetirement(request){
+    if(!window.SKAdminAuth?.canCorrectRetirement?.())throw new Error('Solo el administrador maestro puede corregir la baja.');
+    window.SKAdminAuth.requireActive();
+    if(!navigator.onLine)throw new Error('Conéctate para corregir la baja.');
+    if(!retiredAssetCorrectionAvailable())throw new Error('Sincroniza SK Web para verificar la corrección de bajas en la central.');
+    if(changingRecord||discarding)throw new Error('Hay otra operación en curso. Intenta nuevamente en un momento.');
+    changingRecord=true;
+    try{
+      if(activePromise)await activePromise;
+      if(!window.SKAdminAuth.canCorrectRetirement())throw new Error('La sesión cambió. Vuelve a abrir la ficha.');
+      const result=await window.SKAdminAuth.request('adminCorrectLegacyRetirement',request);
+      if(result.asset?.id!==request.assetId||result.novelty?.assetId!==request.assetId||result.novelty?.kind!=='retirementCorrection'||result.novelty.operationId!==request.operationId)
+        throw new Error('La central no confirmó la corrección. Sincroniza y revisa el historial.');
+      await storeConfirmedNovelty(result);
+      return result;
+    }finally{changingRecord=false;schedule(300)}
+  }
+  async function editNovelty(request,archived){
     if(!window.SKAdminAuth?.isAdmin?.())throw new Error('Solo un administrador puede editar novedades.');
     window.SKAdminAuth.requireActive();
     if(!navigator.onLine)throw new Error('Conéctate para guardar la corrección.');
@@ -244,8 +280,9 @@
     changingRecord=true;
     try{
       if(activePromise)await activePromise;
-      const local=await idbResult(db.transaction('novelties').objectStore('novelties').get(request.id));
-      if(!local||local.deleted||local.reversed||local.syncState==='pending')
+      const cached=await idbResult(db.transaction('novelties').objectStore('novelties').get(request.id));
+      const local=cached||archived;
+      if(!local||local.id!==request.id||local.assetId!==request.assetId||local.deleted||local.reversed||local.syncState==='pending')
         throw new Error('Sincroniza la novedad antes de editarla.');
       let result;
       const structured=structuredLocation(request.values)||structuredLocation(local);
@@ -257,20 +294,7 @@
       }
       if(result.novelty?.id!==request.id||result.novelty.lastEditId!==request.operationId||result.asset?.id!==request.assetId)
         throw new Error('Sincroniza el historial para comprobar si se guardó la corrección.');
-      // Solo se escriben las dos filas confirmadas. Se respetan pendientes de otras pestañas.
-      await new Promise((resolve,reject)=>{
-        const tx=db.transaction(['assets','novelties',assetProfileStore],'readwrite');
-        for(const [name,row] of [['assets',result.asset],['novelties',result.novelty]]){
-          const table=tx.objectStore(name),get=table.get(row.id);
-          get.onsuccess=()=>{
-            const cached=get.result;
-            if(cached?.syncState!=='pending'&&!(Date.parse(cached?.updatedAt)>Date.parse(row.updatedAt)))table.put(row);
-          };
-        }
-        tx.objectStore(assetProfileStore).delete(request.assetId);
-        tx.oncomplete=resolve;tx.onabort=()=>reject(new Error('La corrección se guardó en la base central. Sincroniza para verla aquí.'));
-      });
-      window.dispatchEvent(new Event('skweb-local-change'));
+      await storeConfirmedNovelty(result);
       return result.novelty;
     }finally{changingRecord=false;schedule(300)}
   }
@@ -527,7 +551,7 @@
     }
     return auth.ready()&&auth.token()===token&&!changingRecord&&!discarding;
   };
-  window.skSyncApi={configured,testAssetLifecycleAvailable,sync,schedule,pendingRecords,discardPending,actaDeletionBlock,deleteActa,saveArchiveDate,editNovelty};
+  window.skSyncApi={configured,testAssetLifecycleAvailable,retiredAssetCorrectionAvailable,correctLegacyRetirement,sync,schedule,pendingRecords,discardPending,actaDeletionBlock,deleteActa,saveArchiveDate,editNovelty};
   document.addEventListener?.('visibilitychange',resumeSync);
   for(const event of ['pageshow','focus'])window.addEventListener(event,resumeSync);
   window.addEventListener('skadmin-permissions',accessReady);

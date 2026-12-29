@@ -9,7 +9,7 @@ const incident='2026-12-10T15:00:00.000Z',receivedAt='2026-12-14T15:00:00.000Z';
 function harness(initial={},sessionUser={id:'operator',documento:'operator',role:'plaza_operator'}){
  const nodes=new Map(),downloads=[],alerts=[],writes=[],storage=new Map();
  const makeNode=()=>({value:'',hidden:false,textContent:'',innerHTML:'',dataset:{},style:{},classList:{add(){},remove(){}},
-   addEventListener(){},setAttribute(){},removeAttribute(){},replaceChildren(...options){this.options=options}});
+   addEventListener(){},attributes:{},setAttribute(key,value){this.attributes[key]=value},getAttribute(key){return this.attributes[key]},removeAttribute(key){delete this.attributes[key]},replaceChildren(...options){this.options=options}});
  const document={querySelector(selector){if(!nodes.has(selector))nodes.set(selector,makeNode());return nodes.get(selector)}};
  const ctx=vm.createContext({document,Blob,Date,console,Event:class Event{},Option:class{constructor(text,value){Object.assign(this,{text,value})}},crypto:{},setTimeout(){return 1},clearTimeout(){},
   alert:message=>alerts.push(message),navigator:{onLine:true},
@@ -34,6 +34,24 @@ function asset(id,extra={}){
  return {id,clase:'Pulidora',numeroClase:id,serial:'SER-'+id,nuevaMarca:'MAR-'+id,estado:'Operativo/a',ubicacion:'Bodega de Superficie',mina:'Sandra K',...extra};
 }
 function seed(){return {personal:[],inventoryCriteria:[{id:'pulidora',name:'Pulidora',isFixedAsset:true,allowLoan:true}],inventoryStock:[],assets:[],novelties:[],blendingIncomes:[],blendingDeliveries:[]};}
+
+test('el filtro físico de Plaza compone clase, búsqueda, estado y Excel y vuelve a Todos',async()=>{
+ const data=seed();
+ data.assets=[asset('visible',{mina:'Providencia',estado:'En reparación',disponibleEntrega:'No'}),
+  asset('manual',{ubicacion:'Bodega',locationWarehouse:'Patio autorizado',locationWarehouseId:'plaza',minaActual:'Sandra K'}),
+  asset('otra',{ubicacion:'Bodega DESMIN'}),asset('retiro',{estado:'Dado de baja'}),asset('fuera',{ubicacion:'Socavón'}),
+  asset('asignado',{ubicacion:'Inventario de Producción'}),asset('prestado'),asset('traslado'),asset('recibido',{ubicacion:'Mina Providencia'}),asset('sin-ubicacion',{ubicacion:''})];
+ data.blendingDeliveries=[{id:'s',assetId:'traslado',exitKind:'warehouse',destination:'Producción',destinationWarehouseId:'production',createdAt:incident,syncState:'pending'},
+  {id:'p',assetId:'prestado',destination:'Bodega de Superficie',deliveryType:'PRÉSTAMO',createdAt:incident,syncState:'pending'}];
+ data.blendingIncomes=[{id:'r',assetId:'recibido',createdAt:receivedAt,syncState:'pending'}];
+ const h=harness(data),ids=()=>Array.from(h.api.filtered().rows,row=>row.asset.id).sort(),button=h.node('#plazaAssetHere');
+ assert.equal(ids().length,10);button.setAttribute('aria-pressed','true');
+ assert.deepEqual(ids(),['manual','recibido','visible']);h.node('#plazaAssetClass').value='pulidora';h.node('#plazaAssetState').value='repair';h.node('#plazaAssetSearch').value='Providencia';
+ assert.deepEqual(ids(),['visible']);h.api.excel();
+ const xml=await h.downloads[0].blob.text();assert.match(xml,/SER-visible/);assert.doesNotMatch(xml,/SER-(manual|otra|retiro|recibido)/);
+ button.setAttribute('aria-pressed','false');h.node('#plazaAssetSearch').value=h.node('#plazaAssetState').value='';
+ assert.equal(ids().length,10);
+});
 
 test('el selector muestra toda la clase y solo habilita salidas de Plaza, incluso al filtrar o tener un borrador',async()=>{
  const data=seed(),criterion=data.inventoryCriteria[0];
@@ -88,7 +106,7 @@ test('consulta y selectores comparten columnas, orden, ubicación y búsqueda si
  const rows=h.api.pickerRows(data.assets,query);
  assert.deepEqual(Array.from(rows,row=>row.original.id),['local','external']);
  assert.deepEqual(Array.from(h.api.rows(),row=>row.original.id),['local','external']);
- const columns=['#','Clase','Modelo','Fabricante','Marca','N.º de marca','Serial','Mina propietaria','Asignada a','Ubicación de detalle','Estado','Responsable','Observaciones'];
+ const columns=['#','Clase','Modelo','Fabricante','Marca','N.º de marca','Serial','Mina propietaria','Asignada a','Ubicación','Estado','Responsable','Observaciones'];
  const order=h.api.order(h.node('#incomeAssetResults'));
  for(const tag of ['span','th']){
   const heading=h.api.heading(tag,order);
@@ -113,7 +131,7 @@ test('consulta y selectores comparten columnas, orden, ubicación y búsqueda si
  h.node('#plazaAssetSearch').value='';h.api.excel();
  const xml=await h.downloads[0].blob.text();
  assert.match(xml,/MINA PROPIETARIA/);assert.match(xml,/ASIGNADA A/);assert.doesNotMatch(xml,/MINA DE ORIGEN/);
- assert.equal((xml.match(/>UBICACIÓN DE DETALLE</g)||[]).length,1);
+ assert.equal((xml.match(/>UBICACIÓN</g)||[]).length,1);
  assert.match(xml,/>Socavón, Nivel 4, Corte 374</);
  assert.deepEqual(data,before);
 });
@@ -151,7 +169,7 @@ test('Observaciones cierra la consulta, el selector y el Excel, con búsqueda po
  const xml=await h.downloads[0].blob.text();
  assert.match(xml,/>OBSERVACIONES<\/Data><\/Cell><\/Row>/);
  assert.match(xml,/Zona &lt;A&gt; &amp; B/);assert.match(xml,/Revisar guía/);
- assert.match(xml,/>MINA ACTUAL<.*>ÁREA ACTUAL<.*>UBICACIÓN DE DETALLE</);
+ assert.match(xml,/>MINA ACTUAL<.*>ÁREA ACTUAL<.*>UBICACIÓN</);
  assert.match(xml,/>Sandra K<.*>Selectivos<.*>Socavón, Nivel 4, Corte 370</);
  assert.doesNotMatch(xml,/Ajuste/);
  h.node('#plazaAssetSearch').value='sin coincidencia';h.api.renderDirectory();
@@ -226,13 +244,13 @@ test('la consulta incluye todos los estados y clases, con ubicación, mina y res
  assert.deepEqual(data,before);
 });
 
-test('solo la sesión principal opera sobre una baja desde su bodega sin omitir los requisitos del movimiento',()=>{
+test('las bajas siguen visibles y ninguna sesión de Plaza puede operarlas',()=>{
  const data=seed(),retired=asset('one',{estado:'Dado/a de baja'});data.assets=[retired];
  for(const session of [{role:'plaza_operator'},{role:'plaza_admin'},{role:'plaza_admin',principal:true}]){
   const h=harness(data,session);
   assert.equal(h.api.rows().length,1);
-  assert.equal(h.api.available(retired,{allowRetired:true}),session.principal===true);
-  assert.equal(h.api.options(data.inventoryCriteria[0]).length,session.principal===true?1:0);
+  assert.equal(h.api.available(retired,{allowRetired:true}),false);
+  assert.equal(h.api.options(data.inventoryCriteria[0]).length,0);
   assert.equal(h.api.available({...retired,ubicacion:'Desechado/a'}),false);
   assert.equal(h.api.available({...retired,requiresWarehouseIncome:true}),false);
   assert.equal(h.api.available({...retired,syncRejected:true}),false);

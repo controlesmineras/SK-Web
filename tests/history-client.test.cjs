@@ -10,7 +10,7 @@ function client(respond,local={}){
  const calls=[],events=new Map(),navigator={onLine:true};
  const window={SKAdminAuth:{user:()=>user,token:()=>token,ready:()=>ready,isAdmin:()=>['admin','owner'].includes(user.role),canView:()=>ready,request:async(action,q)=>{calls.push({action,q:clone(q)});return respond(q,calls.length,action);}},addEventListener:(name,fn)=>events.set(name,fn)};
  const ctx=vm.createContext({window,navigator,console,URL,Intl,Date,Blob,setTimeout,document:{},all:async name=>clone(local[name]||[]),put:()=>{throw new Error('No se debe escribir el historial SQL');}});
- vm.runInContext(source,ctx);
+ vm.runInContext(fs.readFileSync(path.join(__dirname,'../asset-record-rules.js'),'utf8'),ctx);vm.runInContext(source,ctx);
  return {api:window.SKHistoryClient,calls,navigator,ctx,window,events,session:(value,name='admin')=>{token=value;user={...user,username:name}},logout:()=>{ready=false;},role:value=>{user={...user,role:value}}};
 }
 const q={warehouse:'plaza',series:['novelties']};

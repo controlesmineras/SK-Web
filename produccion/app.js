@@ -588,8 +588,8 @@ function paintDraft(){
   li.append(detail,stepper,button);return li;
  }));
 }
-function availableForConsumption(asset,actor){
- return actor?.principal===true||!consumptionRetirement(asset);
+function availableForConsumption(asset){
+ return !consumptionRetirement(asset);
 }
 function consumptionRetirement(asset){
  const retired=/dad[oa](?:\/[oa])? de baja|retirad[oa]|desechad[oa]/;
@@ -624,7 +624,7 @@ function machinesForType(){
  return (state.assets||[]).filter(row=>!row.deleted&&norm(row.clase).startsWith(norm(fields.tipoEquipo.value)));
 }
 function selectedMachine(){
- return machinesForType().find(row=>String(row.id)===fields.assetId.value&&availableForConsumption(row,session?.user));
+ return machinesForType().find(row=>String(row.id)===fields.assetId.value&&availableForConsumption(row));
 }
 function filterMachines(){
  const machines=machinesForType(),rules=window.SKAssetRules;
@@ -636,7 +636,7 @@ function filterMachines(){
   return {asset,external,detail,values:{number:rules.classNumberValue(asset),...values}};
  });
  const columns=Object.entries({number:'#',clase:'Clase',model:'Modelo',manufacturer:'Fabricante',mark:'Marca',
-  markNumber:'N.º de marca',serial:'Serial',mine:'Mina propietaria',initial:'Asignada a',location:'Ubicación de detalle',state:'Estado',responsible:'Responsable',observations:'Observaciones'})
+  markNumber:'N.º de marca',serial:'Serial',mine:'Mina propietaria',initial:'Asignada a',location:'Ubicación',state:'Estado',responsible:'Responsable',observations:'Observaciones'})
   .filter(([key])=>['number','clase','mine','initial','location','observations'].includes(key)||rows.some(row=>row.values[key]));
  const hits=rows.filter(row=>row.detail!==null);
  machineOptions.classList.toggle('ytSheet',hits.length>0);
@@ -660,13 +660,14 @@ function filterMachines(){
    return '<span>'+(owner?'<span class="assetExternalMine">'+content+'</span>':content)+'</span>';
   }).join('');
   if(detail)button.title=detail;
+  if(consumptionRetirement(asset)){button.setAttribute('aria-disabled','true');button.title='Dado de baja · Solo consulta';}
   button.setAttribute('aria-pressed',String(String(asset.id)===fields.assetId.value));
   button.onclick=()=>{
    machineOptions.querySelector('[aria-pressed="true"]')?.setAttribute('aria-pressed','false');
-   button.setAttribute('aria-pressed','true');
-   if(!availableForConsumption(asset,session?.user)){
+   if(!availableForConsumption(asset)){
     fields.assetId.value='';selectedMachineLabel='';return;
    }
+   button.setAttribute('aria-pressed','true');
    fields.assetId.value=asset.id;selectedMachineLabel=labelAsset(asset);
    machineSearch.blur();closeMachine();
   };
@@ -1230,7 +1231,7 @@ async function openWorkspace({offlineAccess=!navigator.onLine}={}){
 function prepareConsumptionRows(lines,shared,snapshot,actor){
  if(!lines.length)throw new Error('Selecciona al menos un repuesto.');
  const type=shared.tipoEquipo,asset=(snapshot.assets||[]).find(row=>row.id===shared.assetId&&!row.deleted);
- if(!['YT','Columna'].includes(type)||!asset||!norm(asset.clase).startsWith(norm(type))||!availableForConsumption(asset,actor))
+ if(!['YT','Columna'].includes(type)||!asset||!norm(asset.clase).startsWith(norm(type))||!availableForConsumption(asset))
   throw new Error('Selecciona un equipo habilitado para registrar el consumo.');
  const responsible=(snapshot.personal||[]).find(row=>row.id===shared.responsableId&&!row.deleted);
  if(!responsible)throw new Error('Selecciona el mecánico o responsable de la reparación del listado de Personal.');

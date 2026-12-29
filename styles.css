@@ -453,8 +453,18 @@ body:has(.adminHomeMenuOverlay) > #adminBack{display:none}
 .novLocationDialog::backdrop{background:rgb(12 35 49 / .55)}
 .novLocationDialog form{display:grid;grid-template-columns:minmax(0,1fr);gap:1rem;padding:1.25rem}
 #noveltyForm .novCustody label[hidden],.novLocationDialog [hidden]{display:none}
-.novLocationButton{display:grid;gap:.18rem;width:100%;min-width:0;text-align:left;background:#edf3f6;color:#173d59;border:1px solid #a9bfcc}
-.novLocationButton:disabled{color:#536879;background:#eef2f5}
+#noveltyForm .novLocationButton,#noveltyEditDialog .novLocationButton{
+  position:relative;width:100%;min-width:0;min-height:44px;padding:.55rem 2.5rem .55rem .65rem;
+  border:1px solid #9aadb9;border-radius:8px;background:#fff;color:#26384a;text-align:left;
+  font:400 1rem/1.25 system-ui,sans-serif;font-weight:400!important;text-transform:none!important;letter-spacing:normal;
+}
+.novLocationButton:not(:disabled)::after{
+  content:'';position:absolute;right:.7rem;top:50%;width:1.1rem;height:1.1rem;transform:translateY(-50%);
+  background:currentColor;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m14.5 5.5 4 4M3 21l4.5-1 13-13a2.8 2.8 0 0 0-4-4l-13 13L3 21Z'/%3E%3C/svg%3E") center/contain no-repeat;
+}
+#noveltyForm .novLocationButton:focus-visible,#noveltyEditDialog .novLocationButton:focus-visible{outline:2px solid #245b7a;outline-offset:2px}
+#noveltyForm .novLocationButton:disabled,#noveltyEditDialog .novLocationButton:disabled{color:#536879;background:#eef2f5;border-color:#c6d1d8}
 .novLocationDialog h3{font-size:1.15rem;margin:0}
 .novLocationDialog input{font-weight:400;font-size:1rem}
 .novLocationDialog label>span{padding-right:2rem}
@@ -480,14 +490,15 @@ body:has(.adminHomeMenuOverlay) > #adminBack{display:none}
 @media(max-width:720px){#noveltyEditDialog .editFields{grid-template-columns:minmax(0,1fr)}}
 /* Las etiquetas conservan su énfasis. Los valores, incluso los de solo lectura, tienen peso normal. */
 :is(#noveltyForm,#noveltyEditDialog) :is(input,select,option,textarea,.skCalendarMirror,.assetPersonDetails,.novSelectedAsset span){font-weight:400!important}
-#novDescriptionButton,
-#novDescriptionMenu button{
-  font:400 1rem/1.2 system-ui,sans-serif;color:#173d59;text-align:left;
-  text-transform:none;letter-spacing:normal;white-space:normal;overflow-wrap:anywhere;
+#noveltyForm #novDescriptionButton,
+#noveltyForm #novDescriptionMenu button{
+  font:400 1rem/1.2 system-ui,sans-serif;font-weight:400!important;color:#173d59;text-align:left;
+  text-transform:none!important;letter-spacing:normal;white-space:normal;overflow-wrap:anywhere;
 }
 #novDescriptionButton{
   width:100%;min-height:44px;padding:4px 10px;border:1px solid #ccd8e0;background:#fff;
 }
+#noveltyForm #novDescriptionButton[data-empty="true"]{color:#687780}
 #novDescriptionMenu{
   display:grid;grid-auto-rows:max-content;gap:4px;max-height:320px;overflow:auto;margin-top:5px;padding:5px;
   border:1px solid #ccd8e0;border-radius:8px;background:#fff;

@@ -17,7 +17,7 @@ function service(extra={}){
  const api=vm.createContext({LockService:{getScriptLock:()=>({waitLock(){},releaseLock(){}})}});
  vm.runInContext(source,api);
  Object.assign(api,{findFile_:()=> 'file',readFile_:()=>copy(cloud),writeFile_:(_,data)=>cloud=copy(data),json_:copy});
- return {get:()=>cloud,edit:(request,role='admin')=>api.adminEditNovelty_(copy(request),{role,username:'editor',name:'Ana'}),sync:(rows,role='owner',assets=[],username='test')=>api.adminSyncAuthorized_(copy({novelties:rows,assets}),'',{username,role})};
+ return {get:()=>cloud,edit:(request,role='admin')=>api.adminEditNovelty_(copy(request),role==='owner'?{role,username:'admin',principal:true,name:'Ana'}:{role,username:'editor',name:'Ana'}),sync:(rows,role='owner',assets=[],username='test')=>api.adminSyncAuthorized_(copy({novelties:rows,assets}),'',{username,role,principal:role==='owner'&&username==='admin'})};
 }
 test('el navegador y el servicio ejecutan el mismo cálculo de la ficha',()=>{
  const factory=text=>text.match(/^function createAssetHistory\(\)\{[\s\S]*?^\}/m)[0];
@@ -241,10 +241,12 @@ test('la baja fija ubicación y disponibilidad, admite reversión y respeta la f
  s.sync([event('retired','2026-11-16','11:00',{descripcion:'Dado de baja',ubicacion:'Taller',estado:'Operativo/a'})]);
  const current=s.get().assets[0];
  assert.equal(current.ubicacion,'Desechado/a');assert.equal(current.disponibleEntrega,'No');
- s.sync([], 'owner',[{...yt,assetDetailsOnly:true,serial:'SN-nuevo',syncState:'pending',updatedAt:new Date(Date.parse(current.updatedAt)+1000).toISOString()}]);
- const edited=s.get().assets[0];assert.equal(edited.serial,'SN-nuevo');assert.equal(edited.currentNoveltyId,'retired');assert.equal(edited.ubicacion,'Desechado/a');assert.equal(edited.disponibleEntrega,'No');
- assert.equal(edited.assetDetailsOnly,undefined);
- s.sync([cancel(s.get().novelties.find(row=>row.id==='retired'))]);
+ const patch={...yt,assetDetailsOnly:true,serial:'SN-nuevo',syncState:'pending',updatedAt:new Date(Date.parse(current.updatedAt)+1000).toISOString()};
+ assert.throws(()=>s.sync([], 'owner',[patch],'admin'),/dado de baja/);
+ assert.deepEqual(s.get().assets[0],current);
+ const undo=cancel(s.get().novelties.find(row=>row.id==='retired'));
+ assert.throws(()=>s.sync([undo], 'owner'),/administrador maestro/);
+ s.sync([undo],'owner',[],'admin');
  assert.equal(s.get().assets[0].estado,yt.estado);assert.equal(s.get().assets[0].ubicacion,yt.ubicacion);assert.equal(s.get().assets[0].disponibleEntrega,'Sí');
 });
 
@@ -430,7 +432,7 @@ function inspectionControls(value,{currentLocation='',editing=false}={}){
  for(const file of ['asset-record-rules.js','inspection-location.js'])vm.runInContext(read(file),ctx);
  const controller=ctx.window.SKInspectionLocation.attach(form,{currentLocation:()=>currentLocation});
  return {location,controller,selector,catalog,get popup(){return popup;},
-  edit:()=>buttons.find(button=>!button.hidden&&!button.disabled&&/Editar detalle/i.test(button.textContent)),
+  edit:()=>buttons.find(button=>!button.hidden&&!button.disabled&&/Editar nivel y corte/i.test(button.textContent)),
   choose(text){
    const option=selector.options.find(option=>option.textContent===text);
    assert.ok(option,'Debe estar disponible en el selector: '+text);
@@ -576,8 +578,8 @@ test('una baja acepta el reenvío original y bloquea cambios pendientes de sesio
  }
  assert.throws(()=>s.sync([cancel(s.get().novelties[0])],'admin'),/administrador maestro/);
  assert.equal(s.get().novelties.length,1);
- s.sync([review],'owner');
- assert.equal(s.get().assets[0].estado,'Operativo/a');
+ assert.throws(()=>s.sync([review],'owner'),/dado de baja/);
+ assert.equal(s.get().assets[0].estado,'Dado/a de baja');
 });
 test('edita una novedad antigua sin atribuirle al editor la creación',()=>{
  const legacy={id:'legacy',assetId:yt.id,descripcion:'Revisión',createdAt:'2026-11-10T12:00:00Z',notes:'antiguo'};

@@ -125,7 +125,7 @@ function bindClassFilter(classField,classSearch,classOptions,classes,onChange){
 let rowsForPicker=[];
 let selectedId='';
 const classFilter=()=>document.querySelector('#assetClassFilter');
-const assetColumns={number:'#',label:'Clase',currentMineName:'Mina actual',model:'Modelo',manufacturer:'Fabricante',mark:'Marca',markNumber:'N.º de marca',serial:'Serial',arrival:'Fecha de ingreso',mine:'Mina propietaria',initial:'Asignada a',locationDetail:'Ubicación de detalle',state:'Estado',responsible:'Responsable',observations:'Observaciones'};
+const assetColumns={number:'#',label:'Clase',currentMineName:'Mina actual',model:'Modelo',manufacturer:'Fabricante',mark:'Marca',markNumber:'N.º de marca',serial:'Serial',arrival:'Fecha de ingreso',mine:'Mina propietaria',initial:'Asignada a',locationDetail:'Ubicación',state:'Estado',responsible:'Responsable',observations:'Observaciones'};
 function searchablePickerText({number,currentMine,differentMine,...values}){return Object.values(values).join(' ')}
 function fillPickerClasses(options,rows){
  const selected=options.value;

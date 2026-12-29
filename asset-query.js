@@ -274,7 +274,7 @@
    ].join(''))}
    ${window.SKAssetAccessories?.summary?.(a)||''}
    ${group('Última novedad / estado actual',[
-    field('Ubicación de detalle',custody.detail,true),custody.area?field('Área actual',custody.area):'',field('Estado',stateText),field('Disponible para operación',a.disponibleEntrega),
+    field('Ubicación',custody.detail,true),custody.area?field('Área actual',custody.area):'',field('Estado',stateText),field('Disponible para operación',a.disponibleEntrega),
     field('Fecha de novedad',date(latest?.date)),field('Hora de novedad',latest?.time),
     field('Descripción de la novedad',latest?.title,true),
     latest?.registration?field('Registrado por',latest.by||'Sin autor registrado',true):'',

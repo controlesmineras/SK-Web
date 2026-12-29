@@ -32,6 +32,22 @@ function createAssetHistory(){
  const isRetiredState=value=>/^dad[oa](?:\/[oa])? de baja$/.test(norm(value));
  const isRetirementNotice=value=>/^dad[oa](?:\/[oa])? de baja(?: mediante acta)?$/.test(norm(value));
  const retired=asset=>isRetiredState(asset?.estado)||isRetiredState(asset?.ubicacion)||/retirad[oa]|desechad[oa]/i.test(`${asset?.estado||''} ${asset?.ubicacion||''}`);
+ function retirementNotice(row){
+  return !!row&&!['warehouseAssetMovement','retirementCorrection','chainsawConsumption'].includes(row.kind)&&
+   (isRetirementNotice(row.descripcion)||retired(row)&&!retired(row.assetBefore));
+ }
+ function currentRetirement(asset,novelties=[]){
+  if(!retired(asset))return null;
+  const history=novelties.filter(row=>row&&row.assetId===asset.id&&!row.deleted&&!reversed(row)&&!row.historyOnly&&!row.syncRejected&&!row.syncError);
+  const current=asset.currentNoveltyId?history.find(row=>row.id===asset.currentNoveltyId):
+   history.filter(row=>{
+    if(!asset.fechaNovedad)return true;
+    const clock=localTime(eventTime(row));
+    return clock.date===asset.fechaNovedad&&(!asset.horaNovedad||clock.time===text(asset.horaNovedad).slice(0,5));
+   })
+    .sort((a,b)=>millis(eventTime(b))-millis(eventTime(a)))[0];
+  return retirementNotice(current)?current:null;
+ }
  const isLossNotice=value=>/^(?:extravio|extraviad[oa](?:\/[oa])?)$/.test(norm(value));
  const isLost=asset=>!!asset&&!retired(asset)&&[asset.descripcionNovedad,asset.estado,asset.ubicacion].some(isLossNotice);
  const lossFields=()=>({estado:'Extraviado',ubicacion:'Extraviado',disponibleEntrega:'No'});
@@ -297,7 +313,7 @@ function createAssetHistory(){
   return asset=>reportFields(asset,grouped.get(asset.id));
  }
  function damaged(asset){return /^(?:averiado|averiada|averiado\/a)$/.test(norm(asset?.estado));}
- function operationStatus(asset,allowRetired=false){return isLost(asset)||damaged(asset)||(!allowRetired&&retired(asset))||norm(asset?.estado)==='en reparacion'?'No':'Sí';}
+ function operationStatus(asset){return isLost(asset)||damaged(asset)||retired(asset)||norm(asset?.estado)==='en reparacion'?'No':'Sí';}
  function preserveLastNovelty(edit,stored){
   for(const key of ['mina','minaOrigen','areaInicial'])if(text(stored[key]))edit[key]=stored[key];
   for(const key of ['fechaNovedad','horaNovedad','descripcionNovedad','currentNoveltyId','estado','estadoVisor','ubicacion',...custodyFields,'disponibleEntrega','nombreResponsable','documentoResponsable','nombreBodeguero','documentoBodeguero','pendingNoveltyActions']){
@@ -485,6 +501,8 @@ function createAssetHistory(){
   const pending=events.filter(e=>e.raw.datedNovelty&&e.pending&&!e.raw.historyOnly&&!e.reversed)
    .sort((a,b)=>comparePendingNovelties(a.raw,b.raw)||a.order-b.order);
   for(const entry of pending){
+   // Un reporte de un dispositivo desconectado no levanta una baja ya confirmada.
+   if(retired(result))break;
    const updated=applyDatedNovelty(result,entry.raw);
    if(updated){result=updated;latest=entry;}
   }
@@ -504,9 +522,9 @@ function createAssetHistory(){
   normalizeWarehouseProfile(result);
   return {asset:result,events,latest,assigned};
  }
- function availableInWarehouse(asset,location,{allowNonOperational=false,allowRetired=false}={}){
-  return !asset.deleted&&(allowRetired||!retired(asset))&&!isLost(asset)&&
-   isPlazaLocation(location,asset)&&(allowNonOperational||operationStatus(asset,allowRetired)==='Sí');
+ function availableInWarehouse(asset,location,{allowNonOperational=false}={}){
+  return !asset.deleted&&!retired(asset)&&!isLost(asset)&&
+   isPlazaLocation(location,asset)&&(allowNonOperational||operationStatus(asset)==='Sí');
  }
  function available(asset,data,options){
   const current=project(asset,data).asset;
@@ -549,7 +567,7 @@ function createAssetHistory(){
    return copy;
   });
  }
- return {registroInicial,registroDeActivo,conRegistro,currentObservation,reportFields,reportIndex,mineDestination,mineExitLocation,clearLocationDetails,operationalLocation,warehouseArea,isPlazaLocation,lossProfiles,isRetired:retired,isRetiredState,isRetirementNotice,isLossNotice,isLost,lossFields,recover,preserveLastNovelty,timeline,project,batchProjector,comparePendingNovelties,applyDatedNovelty,snapshot,restoreNovelty,localTime,available,availableInWarehouse,damaged,operationStatus,latestIncomeNote,inventoryLocation,assignmentArea,assignmentLocation};
+ return {registroInicial,registroDeActivo,conRegistro,currentObservation,reportFields,reportIndex,mineDestination,mineExitLocation,clearLocationDetails,operationalLocation,warehouseArea,isPlazaLocation,lossProfiles,isRetired:retired,retirementNotice,currentRetirement,isRetiredState,isRetirementNotice,isLossNotice,isLost,lossFields,recover,preserveLastNovelty,timeline,project,batchProjector,comparePendingNovelties,applyDatedNovelty,snapshot,restoreNovelty,localTime,available,availableInWarehouse,damaged,operationStatus,latestIncomeNote,inventoryLocation,assignmentArea,assignmentLocation};
 }
 
 if(typeof module==='object'&&module.exports)module.exports=createAssetHistory();

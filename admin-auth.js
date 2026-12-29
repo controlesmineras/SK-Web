@@ -112,13 +112,20 @@ async function request(action,body={},withKey=false){
 function ready(){return Boolean(validated&&token&&validUser(user)&&sessionPolicy.check())}
 function isOwner(){return ready()&&user.role==='owner'}
 function isAdmin(){return ready()&&['owner','admin'].includes(user.role)}
-function retiredReadOnly(asset){return !!window.SKAssetHistory?.isRetired?.(asset)&&!isOwner()}
+function retiredReadOnly(asset){return !!window.SKAssetHistory?.isRetired?.(asset)}
+function canCorrectRetirement(){return isOwner()&&user.principal===true&&user.username==='admin'}
+function canChangeNovelty(asset,row,action,events=[row]){
+ if(!isAdmin()||!row||['warehouseAssetMovement','chainsawConsumption','retirementCorrection'].includes(row.kind))return false;
+ const history=window.SKAssetHistory;
+ if(retiredReadOnly(asset))return canCorrectRetirement()&&['edit','revert'].includes(action)&&history.currentRetirement(asset,events)?.id===row.id;
+ return !history?.retirementNotice?.(row)||canCorrectRetirement()&&action!=='delete';
+}
 function requireAssetOperation(asset){
- if(retiredReadOnly(asset))throw new Error('Activo dado de baja. Solo el administrador maestro puede realizar operaciones con esta ficha.');
+ if(retiredReadOnly(asset))throw new Error('Activo dado de baja. Las operaciones están bloqueadas. Solo el administrador maestro puede corregir la baja.');
 }
 function canManageAssets(){return ready()}
 // La cuenta de configuración inicial no habilita la gestión de criterios.
-function canManageCriteria(){return isOwner()&&user.principal===true&&user.username==='admin'}
+function canManageCriteria(){return canCorrectRetirement()}
 function canWriteInventory(store,row){
  if(row?.permanentSpareDeleted||store==='inventoryStock'||store==='inventoryQuantityAdjustments')return canManageCriteria();
  return store!=='inventoryCriteria'||canManageCriteria();
@@ -350,7 +357,7 @@ window.addEventListener('skadmin-permissions',polishAdminUsersButton);
 document.addEventListener('click',event=>{const button=event.target.closest?.('[data-view],[data-home-view],[data-open]');if(!button)return;const view=button.dataset.view||button.dataset.homeView||button.dataset.open;if(button.classList.contains('homeAccessRegister'))return;if(view&&!canView(view)){event.preventDefault();event.stopImmediatePropagation()}},true);
 document.addEventListener('submit',event=>{const view=event.target.closest?.('main .view');if(view&&!canView(view.id)){event.preventDefault();event.stopImmediatePropagation()}},true);
 
-window.SKAdminAuth={requireOnlineSession,waitForLoginRenewal,requireActive:()=>sessionPolicy.requireActive(token),sessionRejected:sessionPolicy.reject,synced:sessionPolicy.synced,token:()=>token,user:()=>user,ready,isOwner,isAdmin,retiredReadOnly,requireAssetOperation,canManageAssets,canManageCriteria,canWriteInventory,canView,request,logout,openUsers};
+window.SKAdminAuth={requireOnlineSession,waitForLoginRenewal,requireActive:()=>sessionPolicy.requireActive(token),sessionRejected:sessionPolicy.reject,synced:sessionPolicy.synced,token:()=>token,user:()=>user,ready,isOwner,isAdmin,retiredReadOnly,canCorrectRetirement,canChangeNovelty,requireAssetOperation,canManageAssets,canManageCriteria,canWriteInventory,canView,request,logout,openUsers};
  function mountSettings(){
   const auth=window.SKAdminAuth,host=document.querySelector('#adminUserManagement .adminAccessRow');
   if(!host||!auth)return;

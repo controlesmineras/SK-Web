@@ -37,7 +37,7 @@ test('la tabla enlaza el acta vigente de cada baja y admite novedades histórica
  const source=file=>fs.readFileSync(path.join(__dirname,'..',file),'utf8');
  vm.runInContext(source('asset-history-ui.js'),ctx);
  window.SKAssetHistoryUI.read=async()=>({personal:[],novelties});
- for(const file of ['asset-record-rules.js','asset-field-compat.js','asset-list-order.js','actas-admin.js'])vm.runInContext(source(file),ctx);
+ for(const file of ['asset-sort.js','asset-record-rules.js','asset-field-compat.js','asset-list-order.js','actas-admin.js'])vm.runInContext(source(file),ctx);
  vm.runInContext(source('asset-query.js').replace('window.SKAssetQuery={','window.SKAssetQuery={readList,'),ctx);
  const {list}=await window.SKAssetQuery.readList();
  const links=Object.fromEntries(list.map(row=>[row.asset.id,row.values.acta]));

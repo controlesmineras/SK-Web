@@ -38,12 +38,13 @@ function createInspectionLocation(){
   location.lang='es-CO';location.spellcheck=true;location.setAttribute('autocorrect','off');
   const field=document.createElement('div'),edit=document.createElement('button');
   const select=document.createElement('select'),custom=document.createElement('label');
+  if(picker)select.setAttribute('aria-label','Ubicación');
   const other=new Option('Otra ubicación…','');
   field.className='novLocationField';label.replaceWith(field);
   location.replaceWith(select);
   custom.append('Otra ubicación',location);
   field.append(label,edit,custom);
-  edit.type='button';edit.textContent='Editar detalle';edit.setAttribute('aria-haspopup','dialog');
+  edit.type='button';edit.textContent='Editar nivel y corte';edit.setAttribute('aria-haspopup','dialog');
   const available=()=>!location.disabled&&!location.readOnly;
   const display=value=>window.SKAssetRules.displayLocation(value);
   const parts=value=>split(display(value));
@@ -70,7 +71,7 @@ function createInspectionLocation(){
     const detail=inMine&&display(raw).replace(/^socav[oó]n[,·]?\s*/i,'');
     return new Option('Socavón (interior de mina)'+(detail?' · '+detail:''),'Socavón');
    });
-   select.replaceChildren(new Option(picker?'Sin detalle registrado':before?'Sin cambio · '+before:'Sin cambio',''),...options,other);
+   select.replaceChildren(new Option(picker?'Sin ubicación registrada':before?'Sin cambio · '+before:'Sin cambio',''),...options,other);
    select.disabled=locked;
    select.value=inMine?'Socavón':raw;
    const free=!locked&&(enteringOther||Boolean(raw&&!inMine&&!values.includes(raw)));
@@ -184,6 +185,13 @@ function createInspectionLocation(){
   return {...place,locationVersion:2,locationWarehouseId:place.ubicacion==='Bodega'?
    catalog.locationWarehouseId(place.minaActual,place.locationWarehouse)||'':''};
  }
+ function locationSummary(mine,detail){
+  const area=clean(mine),name=fold(area).replace(/^(?:mina |a )/,'');
+  const head=name==='segovia'?'Segovia':/^sandra k\.?$/.test(name)?'Mina Sandra K.':
+   !area?'':/^mina\s/i.test(area)?area:'Mina '+area;
+  const place=clean(detail).replace(/^socav[oó]n,\s*(?=nivel\s+\d)/i,'').replace(/,\s*Corte\b/g,', corte');
+  return [head,place].filter(Boolean).join(' - ')||'Seleccionar ubicación';
+ }
  function attach(form,settings={}){
   if(!settings.currentProfile)return attachDetail(form,settings);
   const location=form.elements.ubicacion,mine=form.elements.minaActual;
@@ -198,11 +206,10 @@ function createInspectionLocation(){
   const locked=()=>location.readOnly||location.disabled;
   function show(){
    const value=staged||initial(),raw=locked()?location.value:value.ubicacion;
-   const detail=[display(raw),raw==='Bodega'&&value.locationWarehouse].filter(Boolean).join(' · ');
-   const generalLine=document.createElement('span'),detailLine=document.createElement('span');
-   generalLine.textContent='Ubicación general: '+(value.minaActual||'Sin registrar');
-   detailLine.textContent='Ubicación de detalle: '+(detail||'Sin registrar');
-   button.replaceChildren(generalLine,detailLine);
+   const detail=raw==='Bodega'&&value.locationWarehouse?value.locationWarehouse:display(raw);
+   const text=locationSummary(value.minaActual,detail);
+   button.textContent=text;
+   button.setAttribute('aria-label',locked()?'Ubicación: '+text:'Editar ubicación: '+text);
    button.disabled=locked();
   }
   function update(){
@@ -219,7 +226,7 @@ function createInspectionLocation(){
    const screen=document.createElement('dialog');dialog=screen;
    screen.className='novLocationDialog';
    screen.setAttribute('aria-label','Ubicación del activo');
-   screen.innerHTML='<form><h3>Ubicación del activo</h3><label>Ubicación general (mina o Segovia)<select name="mine" autofocus></select></label><label>Ubicación de detalle<input name="ubicacion" type="text" autocomplete="off"></label><label hidden>Bodega<select name="warehouse"></select></label><p role="alert" hidden></p><div><button type="button" class="secondary">Cancelar</button><button type="submit">Aceptar</button></div></form>';
+   screen.innerHTML='<form><h3>Ubicación del activo</h3><label>Mina<select name="mine" aria-label="Mina" autofocus></select></label><label>Ubicación<input name="ubicacion" type="text" autocomplete="off"></label><label hidden>Bodega<select name="warehouse"></select></label><p role="alert" hidden></p><div><button type="button" class="secondary">Cancelar</button><button type="submit">Aceptar</button></div></form>';
    const draft=screen.querySelector('form'),fields=draft.elements;
    const mineField=fields.mine,place=fields.ubicacion,warehouse=fields.warehouse;
    function populate(control,list,placeholder,value){
@@ -290,7 +297,7 @@ function createInspectionLocation(){
   return {update,reset};
  }
  function write(form,data){editors.get(form)?.(data)}
- return {split,format,attach,write,suggestions,placement,locationPatch};
+ return {split,format,attach,write,suggestions,placement,locationPatch,locationSummary};
 }
 if(typeof window!=='undefined')window.SKInspectionLocation=createInspectionLocation();
 if(typeof module==='object'&&module.exports)module.exports=createInspectionLocation();

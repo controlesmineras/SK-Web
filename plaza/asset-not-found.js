@@ -233,7 +233,7 @@ function renderSelectedAsset(card,item,asset){
   ['Tamaño',window.SKAssetAccessories?.grinderInfo?.(asset)?'':sizeSummary],
   ['Mina propietaria',custody.owner||'—'],
   ['Asignada a',custody.initial||'—'],
-  ['Ubicación de detalle',custody.detail||'—'],
+  ['Ubicación',custody.detail||'—'],
   ['Extravío',recovering(asset)?'Al guardar se registrará la recuperación.':''],
   ['Observaciones',window.SKAssetRules.observations(projection.asset,projection.events)]
  ];
@@ -336,9 +336,9 @@ function mount(){
  panel.addEventListener('focusin',event=>{if(event.target===field(panel,'fabricante'))recentManufacturerControl(event.target,itemName(selectedItem()))});button.addEventListener('click',beginNew);panel.querySelector('[data-class-number-info]').addEventListener('click',()=>alert(CLASS_NUMBER_HELP));panel.querySelector('[data-cancel-new-asset]').addEventListener('click',cancelNew);saveButton.addEventListener('click',saveNew);refresh();
 }
 function plazaIncomeBlockReason(asset,row){
- if(window.SKAssetHistory.isRetired(asset)&&window.SKPlaza.getUser()?.principal!==true)return 'Dado de baja · Solo consulta';
+ const current=(row||window.SKPlaza.assetProjection(asset)).asset;
+ if(window.SKAssetHistory.isRetired(asset)||window.SKAssetHistory.isRetired(current))return 'Dado de baja · Solo consulta';
  if(recovering(asset))return '';
- const current=window.SKAssetHistory.isRetired(asset)?asset:(row||window.SKPlaza.assetProjection(asset)).asset;
  const location=current.ubicacion;
  const warehouse=window.SKAssetHistory.warehouseArea(location,current);
  if(['DESMIN','Sostenimiento','Selectivos'].includes(warehouse))return 'Solo consulta · Usa Enviar a Plaza desde '+warehouse+'.';

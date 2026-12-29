@@ -173,8 +173,7 @@ const deviceAccess=createDeviceAccess('sk-plaza');
     if(asset.syncState==='pending'&&(data.blendingIncomes||[]).some(row=>row.assetId===asset.id&&row.syncState==='pending'&&!row.deleted&&!movementUsable(row)))
       return 'El ingreso requiere revisión. Sincroniza y confirma la ubicación antes de la salida.';
     const current=projected||plazaAssetProjection(asset).asset;
-    const allowRetired=user?.principal===true;
-    if(isRetired(current)&&!allowRetired)return 'Dado de baja · Solo consulta.';
+    if(isRetired(asset)||isRetired(current))return 'Dado de baja · Solo consulta.';
     if(window.SKAssetHistory.isLost(current))return 'Extravío registrado. Si el activo fue recuperado, registra su recepción en Ingresos.';
     if(asset.requiresWarehouseIncome===true){
       const repairExit=options?.allowNonOperational===true&&norm(current.estado)==='en reparacion';
@@ -189,9 +188,8 @@ const deviceAccess=createDeviceAccess('sk-plaza');
           'La base central indica que este activo requiere ingreso. Revisa el último movimiento de su ficha.';
       }
     }
-    // La ficha proyectada muestra «Desechado/a» al dar de baja. Solo un ingreso real acredita Plaza.
-    const location=allowRetired&&isRetired(current)&&isRetired(asset)?asset.ubicacion:current.ubicacion;
-    if(window.SKAssetHistory.availableInWarehouse(current,location,{...options,allowRetired}))return '';
+    const location=current.ubicacion;
+    if(window.SKAssetHistory.availableInWarehouse(current,location,options))return '';
     if(window.SKAssetHistory.isPlazaLocation(location,current))return 'El estado «'+current.estado+'» impide esta salida.';
     const recorded=String(location||'').trim();
     return recorded?'La ubicación registrada para movimientos es «'+recorded+'». Revisa la ficha antes de registrar la salida.':
@@ -1382,6 +1380,7 @@ function matchesItemSearch(text,number,query){
   function showView(view){
     if(view==='assetQuery'&&currentView!=='assetQuery'){
       $('#plazaAssetClass').value=$('#plazaAssetSearch').value=$('#plazaAssetState').value='';
+      $('#plazaAssetHere').setAttribute('aria-pressed','false');
       highlightedQueryAsset='';
       const table=$('#assetQuery .plazaAssetTableWrap');
       table.scrollLeft=table.scrollTop=0;
@@ -1973,7 +1972,7 @@ if(!$('#recentDeliveries')){const contacts=$('#contacts'),delivery=document.crea
   const assetConsultationColumns=[
     ['number','#'],['label','Clase'],['model','Modelo'],['manufacturer','Fabricante'],
     ['mark','Marca'],['markNumber','N.º de marca'],['serial','Serial'],['owner','Mina propietaria'],
-    ['area','Asignada a'],['locationDetail','Ubicación de detalle'],['state','Estado'],['responsible','Responsable'],
+    ['area','Asignada a'],['locationDetail','Ubicación'],['state','Estado'],['responsible','Responsable'],
     ['observations','Observaciones']
   ];
   // Cada lista conserva sus prioridades al filtrar, sin compartirlas con otros movimientos.
@@ -2051,7 +2050,10 @@ if(!$('#recentDeliveries')){const contacts=$('#contacts'),delivery=document.crea
       const visibleText=assetConsultationColumns.filter(([key])=>key!=='number').map(([key])=>values[key]).concat(values.location,values.currentMineName,values.size,sizePending?'Revisar tamaño':'').join(' ');
       const searchable=[visibleText,status,external?'externo externa externos externas transitorio':''].join(' ');
       const searchIndex=window.SKAssetSearch.indexText(asset,searchable,{ignoreClassNumber:true});
-      return {original,asset,values,external,visibleText,searchIndex};
+      const loan=projection.latest?.kind==='loan'&&projection.latest.date===asset.fechaNovedad&&projection.latest.time===asset.horaNovedad;
+      const inPlaza=custody.warehouseId==='plaza'&&custody.mine&&window.SKAssetRules.ownerMine({mina:custody.mine})==='sandra k'&&
+        !isRetired(asset)&&!window.SKAssetHistory.isLost(asset)&&!loan&&movementUsable(original);
+      return {original,asset,values,external,visibleText,searchIndex,inPlaza};
     }).sort((a,b)=>Number(a.external)-Number(b.external)||recentCollator.compare(a.values.label,b.values.label)||
       Number(!a.values.number)-Number(!b.values.number)||recentCollator.compare(a.values.number,b.values.number)||
       recentCollator.compare(a.values.mark,b.values.mark)||
@@ -2065,7 +2067,8 @@ if(!$('#recentDeliveries')){const contacts=$('#contacts'),delivery=document.crea
     }
     const query=assetQueryMatcher($('#plazaAssetSearch')?.value||'');
     const repairOnly=$('#plazaAssetState')?.value==='repair';
-    const matches=assetConsultationCache.filter(row=>(!classes?.value||window.SKAssetRules.directoryClassKey(row.asset)===classes.value)&&
+    const onlyHere=$('#plazaAssetHere')?.getAttribute?.('aria-pressed')==='true';
+    const matches=assetConsultationCache.filter(row=>(!onlyHere||row.inPlaza)&&(!classes?.value||window.SKAssetRules.directoryClassKey(row.asset)===classes.value)&&
       (!repairOnly||Boolean(row.asset.repairStartedAt)||norm(row.asset.estado)==='en reparacion')&&query.matchesIndex(row.searchIndex));
     return {query,rows:orderedAssets(matches,assetOrder($('#assetQuery'))),total:assetConsultationCache.length};
   }
@@ -2076,7 +2079,7 @@ if(!$('#recentDeliveries')){const contacts=$('#contacts'),delivery=document.crea
     const {asset,values,external}=row,extra=query.extra(asset,row.visibleText);
     const tag=mode==='picker'?'span':'td';
     return assetConsultationColumns.map(([key])=>{
-      const value=values[key]||(key==='locationDetail'?'Sin detalle registrado':key==='state'?'Sin estado registrado':'—');
+      const value=values[key]||(key==='locationDetail'?'Sin ubicación registrada':key==='state'?'Sin estado registrado':'—');
       let content=key==='number'?esc(value):query.html(value);
       if(key==='owner'&&external)content='<span class="assetExternalMine">'+content+'</span>';
       if(key==='label'){
@@ -2140,7 +2143,7 @@ if(!$('#recentDeliveries')){const contacts=$('#contacts'),delivery=document.crea
       const {asset}=row;
       return '<tr data-plaza-query-asset="'+esc(asset.id)+'" class="'+[isRetired(asset)?'retiredPreview':'',highlightedQueryAsset===asset.id?'isHighlighted':''].join(' ')+'">'+assetDirectoryCells(row,query,'query')+'</tr>';
     }).join('');
-    $('#plazaAssetCount').textContent=window.SKAssetRules.assetCount(rows.length);
+    $('#plazaAssetCount').textContent=window.SKAssetRules.assetCount(rows.length)+($('#plazaAssetHere')?.getAttribute?.('aria-pressed')==='true'?' en Plaza Blending':'');
     $('#plazaAssetEmpty').hidden=rows.length>0;
     $('#plazaAssetEmpty').textContent=total?'No hay activos que coincidan con esta búsqueda.':'No hay activos registrados en la copia de este equipo.';
     $('#plazaAssetExcel').disabled=!rows.length;
@@ -2180,14 +2183,17 @@ if(!$('#recentDeliveries')){const contacts=$('#contacts'),delivery=document.crea
       '<label for="plazaAssetSearch">BUSCAR ACTIVO<input id="plazaAssetSearch" type="search" autocomplete="off" '+
       'aria-describedby="plazaAssetCount" placeholder="Clase, marca, serial, mina, estado, ubicación, área, responsable u observaciones…"></label>'+
       '<label for="plazaAssetState">ESTADO<select id="plazaAssetState"><option value="">Todos los estados</option><option value="repair">En reparación</option></select></label></div>'+
+      '<button type="button" class="assetWarehouseFilter" id="plazaAssetHere" aria-pressed="false" aria-controls="plazaAssetResults">Mostrar solo activos en esta bodega</button>'+
       '<p id="plazaAssetCount" role="status" aria-live="polite"></p>'+assetOrder(section).bar()+
-      '<div class="plazaAssetTableWrap" role="region" aria-label="Activos fijos" tabindex="0"><table><thead><tr></tr></thead>'+
+      '<div id="plazaAssetResults" class="plazaAssetTableWrap" role="region" aria-label="Activos fijos" tabindex="0"><table><thead><tr></tr></thead>'+
       '<tbody></tbody></table></div><p id="plazaAssetEmpty" class="permission" hidden></p>';
     $('#stockQuery').after(section);
     const filter=()=>{section.querySelector('.plazaAssetTableWrap').scrollTop=0;renderAssetConsultation()};
     $('#plazaAssetClass').addEventListener('change',filter);
     $('#plazaAssetSearch').addEventListener('input',filter);
     $('#plazaAssetState').addEventListener('change',filter);
+    const here=$('#plazaAssetHere');
+    here.addEventListener('click',()=>{here.setAttribute('aria-pressed',String(here.getAttribute('aria-pressed')!=='true'));filter()});
     section.querySelector('tbody').addEventListener('click',event=>{
       if(event.target.closest('details'))return;
       const row=event.target.closest('[data-plaza-query-asset]');

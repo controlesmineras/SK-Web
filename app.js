@@ -38,10 +38,13 @@ async function currentAssetProfile(tx,asset){
  history.personal=personal;
  return window.SKAssetHistory.project(asset,history).asset;
 }
-async function assetForOperation(id,tx=db.transaction(assetProfileTables)){
+async function assetForOperation(id,tx=db.transaction(assetProfileTables),novelty,action){
  const stored=await idbResult(tx.objectStore('assets').get(id));
  const asset=stored&&await currentAssetProfile(tx,stored);
- window.SKAdminAuth?.requireAssetOperation?.(asset);
+ if(novelty&&window.SKAdminAuth?.canChangeNovelty){
+  const events=asset&&window.SKAssetHistory?.isRetired?.(asset)?[...await idbResult(tx.objectStore('novelties').index('assetId').getAll(id)),novelty]:[novelty];
+  if(!asset||!window.SKAdminAuth.canChangeNovelty(asset,novelty,action,events))throw new Error('Esta novedad es de solo consulta. Solo el administrador maestro puede corregir una baja vigente.');
+ }else window.SKAdminAuth?.requireAssetOperation?.(asset);
  return asset;
 }
 async function all(name){

@@ -19,7 +19,7 @@
   if(original?.kind==='warehouseAssetMovement')throw new Error('El movimiento confirmado en la bodega es de solo lectura.');
   if(!original||original.deleted||original.reversed||original.reversedAt||original.reversado||original.syncState==='pending')
    throw new Error('Selecciona una novedad vigente y sincronizada.');
-  const [asset,people,currentDocuments]=await Promise.all([assetForOperation(original.assetId),all('personal'),window.SKActasAdmin.rows('ACTA')]);
+  const [asset,people,currentDocuments]=await Promise.all([assetForOperation(original.assetId,undefined,original,'edit'),all('personal'),window.SKActasAdmin.rows('ACTA')]);
   const documents=[...new Map([...(window.SKHistoryClient?.documentIndex?.()||[]).filter(row=>!row.deleted&&row.tipo!=='OFICIO'),...currentDocuments].map(row=>[row.id,row])).values()];
   if(!asset||asset.deleted)throw new Error('Este activo ya no está disponible.');
   const dialog=document.createElement('dialog');dialog.id='noveltyEditDialog';dialog.setAttribute('aria-labelledby','noveltyEditTitle');
@@ -77,7 +77,8 @@
   const state=choices('Estado','estado',options(rescuer?'asset.state.autorrescatador':'asset.state.standard'),original.estado);
   const location=field('Ubicación','ubicacion','input','text',catalogLabel('asset.location',original.ubicacion));location.placeholder='Escribe la ubicación';
   const historic=original.assetAfter||original.assetBefore||{};
-  const inspectionLocation=window.SKInspectionLocation.attach(form,{originalRecord:original,currentProfile:()=>({
+  const correctionOnly=window.SKAdminAuth.retiredReadOnly?.(asset)===true;
+  const inspectionLocation=correctionOnly?{update(){}}:window.SKInspectionLocation.attach(form,{originalRecord:original,currentProfile:()=>({
    ...historic,minaActual:original.minaActual||historic.minaActual,
    ubicacion:original.ubicacion||historic.ubicacion,
    locationWarehouse:original.ubicacion?original.locationWarehouse:historic.locationWarehouse,
@@ -99,7 +100,7 @@
   let manualLocation=window.SKAssetHistory.isRetiredState(state.value)||window.SKAssetHistory.isLossNotice(location.value)?'':location.value;
   function update(){
    const retirement=window.SKAssetHistory.isRetirementNotice(type.value);
-   conditional(color,type.value.toLowerCase()===visor.toLowerCase());
+   conditional(color,!correctionOnly&&type.value.toLowerCase()===visor.toLowerCase());
    conditional(acta,/^dad[oa](?:\/[oa])? de baja mediante acta$/i.test(type.value));
    const loss=window.SKAssetHistory.isLossNotice(type.value);
    state.disabled=retirement||loss;
@@ -113,9 +114,26 @@
    inspectionLocation.update();
    if(!location.readOnly)manualLocation=location.value;
   }
+  if(correctionOnly){
+   for(const control of [form.elements.minaActual,form.elements.areaActual,location,...personFields.map(field=>field.input),color]){
+    control.disabled=true;control.closest('label').hidden=true;
+   }
+  }
   type.onchange=update;state.onchange=()=>{manualState=state.value;update()};location.oninput=location.onchange=()=>{manualLocation=location.value};update();
   let saving=false,lastDraft='',operationId='';
   const cancel=form.querySelector('.editActions [type="button"]'),save=form.querySelector('.editActions [type="submit"]');
+  if(correctionOnly&&window.SKAdminAuth.canChangeNovelty(asset,original,'revert')){
+   dialog.querySelector('h2').textContent='Corregir baja';
+   const revert=document.createElement('button');revert.type='button';revert.textContent='Revertir baja y recuperar la ficha anterior';
+   revert.onclick=async()=>{
+    if(saving)return;
+    saving=true;revert.disabled=true;
+    try{if(await window.SKAssetHistoryUI.changeNovelty(id,'revert',selected))dialog.close();}
+    catch(error){feedback.hidden=false;feedback.textContent=error.message;}
+    finally{saving=false;revert.disabled=false;}
+   };
+   form.querySelector('.editActions').prepend(revert);
+  }
   cancel.onclick=()=>dialog.close();dialog.addEventListener('cancel',event=>{if(saving)event.preventDefault()});
   dialog.addEventListener('close',()=>dialog.remove(),{once:true});
   form.onsubmit=async event=>{
@@ -132,15 +150,17 @@
    Object.assign(values,{estado:state.value,estadoVisor:color.disabled?'':color.value,actaId:acta.disabled?'':acta.value});
    if(values.observaciones===(original.observaciones||original.notes||''))delete values.observaciones;
    try{
-    window.SKInspectionLocation.write(form,values);
+    if(correctionOnly){
+     for(const key of Object.keys(values))if(!['fechaNovedad','horaNovedad','descripcion','estado','observaciones','actaId'].includes(key))delete values[key];
+    }else window.SKInspectionLocation.write(form,values);
     window.SKRecordLimits?.check(values,original);
    }catch(error){feedback.hidden=false;feedback.textContent=error.message;return;}
    const draft=JSON.stringify(values);
    if(draft!==lastDraft){operationId=uuid();lastDraft=draft;}
    saving=true;form.inert=true;cancel.disabled=save.disabled=true;feedback.hidden=false;feedback.textContent='Guardando corrección…';
    try{
-    await assetForOperation(asset.id);
-    await window.skSyncApi.editNovelty({id,assetId:asset.id,baseRevision:original.updatedAt||original.createdAt||'',operationId,values});
+    await assetForOperation(asset.id,undefined,original,'edit');
+    await window.skSyncApi.editNovelty({id,assetId:asset.id,baseRevision:original.updatedAt||original.createdAt||'',operationId,values},selected);
    }catch(error){
     saving=false;form.inert=false;cancel.disabled=save.disabled=false;
     feedback.textContent=error.message;return;
@@ -152,5 +172,63 @@
   };
   document.body.append(dialog);dialog.showModal();
  }
- window.SKNoveltyEdit={open};
+ async function correctRetirement(id){
+  const auth=window.SKAdminAuth,history=window.SKAssetHistory;
+  if(!auth?.canCorrectRetirement?.())throw new Error('Solo el administrador maestro puede corregir la baja.');
+  if(opening||document.getElementById('noveltyEditDialog'))return;
+  opening=true;
+  try{
+   const tx=db.transaction(assetProfileTables);
+   const [stored,events]=await Promise.all([idbResult(tx.objectStore('assets').get(id)),idbResult(tx.objectStore('novelties').index('assetId').getAll(id))]);
+   const asset=stored&&await currentAssetProfile(tx,stored);
+   if(!asset||asset.deleted||!history.isRetired(asset))throw new Error('La ficha ya no está dada de baja. Vuelve a consultarla.');
+   const pending=events.some(row=>row.syncState==='pending');
+   if(stored.syncState==='pending'||pending)throw new Error('Sincroniza los cambios pendientes de este activo antes de corregir la baja.');
+   let retirement=history.currentRetirement(asset,events);
+   if(!retirement&&window.SKHistoryClient?.state?.()){
+    if(!navigator.onLine)throw new Error('Conéctate para comprobar la baja en el historial.');
+    if(asset.currentNoveltyId){
+     const row=await window.SKHistoryClient.record({warehouse:'plaza',series:['novelties'],id:asset.currentNoveltyId,assetId:id});
+     if(row)retirement=history.currentRetirement(asset,[row]);
+    }else{
+     const entries=await window.SKHistoryClient.collect({warehouse:'plaza',series:['novelties'],assetId:id});
+     retirement=history.currentRetirement(asset,entries.filter(entry=>entry.confirmed).map(entry=>entry.row));
+    }
+   }
+   if(!auth.canCorrectRetirement())throw new Error('La sesión cambió. Vuelve a abrir la ficha.');
+   if(retirement){await openEditor(retirement.id,retirement);return;}
+   if(!navigator.onLine||!window.skSyncApi.retiredAssetCorrectionAvailable())throw new Error('Conéctate y sincroniza SK Web para corregir la baja sin novedad vinculada.');
+   openLegacyCorrection(asset);
+  }finally{opening=false}
+ }
+ function openLegacyCorrection(asset){
+  const dialog=document.createElement('dialog');dialog.id='noveltyEditDialog';dialog.setAttribute('aria-labelledby','retirementCorrectionTitle');
+  dialog.innerHTML='<h2 id="retirementCorrectionTitle">Corregir baja</h2><p class="editAsset"></p><p>La ficha no tiene una novedad de baja para revertir. Indica el estado correcto y el motivo. La corrección quedará en el historial.</p><form><div class="editFields"><label>Estado correcto<select name="state" required><option value="">Seleccionar estado…</option></select></label><label>Motivo de la corrección<textarea name="reason" required maxlength="500" rows="3"></textarea></label></div><p role="status" aria-live="polite"></p><div class="editActions"><button type="button" class="secondary">Cancelar</button><button type="submit">Corregir baja</button></div></form>';
+  dialog.querySelector('.editAsset').textContent=assetLabel(asset);
+  const form=dialog.querySelector('form'),state=form.elements.state,reason=form.elements.reason,status=form.querySelector('[role="status"]');
+  const rescuer=clean(asset.clase).toLocaleLowerCase('es')==='autorrescatador';
+  for(const value of window.SKFormOptions.values(rescuer?'asset.state.autorrescatador':'asset.state.standard')){
+   if(!window.SKAssetHistory.isRetired({estado:value}))state.add(new Option(value,value));
+  }
+  let saving=false,previousDraft,operationId;
+  form.querySelector('[type="button"]').onclick=()=>dialog.close();
+  dialog.oncancel=event=>{if(saving)event.preventDefault()};
+  dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+  form.onsubmit=async event=>{
+   event.preventDefault();if(saving)return;
+   const values={state:state.value,reason:reason.value.trim()};
+   if(!values.reason){reason.focus();status.textContent='Indica el motivo de la corrección.';return;}
+   const draft=JSON.stringify(values);
+   if(draft!==previousDraft){previousDraft=draft;operationId=uuid();}
+   saving=true;form.inert=true;status.textContent='Guardando la corrección…';
+   try{
+    const result=await window.skSyncApi.correctLegacyRetirement({assetId:asset.id,expectedUpdatedAt:asset.updatedAt||asset.createdAt||'',operationId,...values});
+    dialog.close();
+    await refresh({savedNoveltyId:result.novelty.id});await window.SKAssetAdminUI?.hydrateEdit?.();
+   }catch(error){status.textContent=error.message;}
+   finally{form.inert=false;saving=false;}
+  };
+  document.body.append(dialog);dialog.showModal();state.focus();
+ }
+ window.SKNoveltyEdit={open,correctRetirement};
 })();

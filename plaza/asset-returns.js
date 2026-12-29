@@ -12,13 +12,13 @@
     row.loanId === loan.id && row.assetId === loan.assetId && row.itemId === loan.itemId &&
     Number(row.quantity) === Number(loan.quantity) && Date.parse(row.createdAt) > Date.parse(loan.createdAt)) : undefined;
   const returned = (data, loan) => (data.blendingDeliveries || []).find(row => active(row) && isReturn(row) && row.loanId === loan.id) || received(data, loan);
-  function loanState(data, loan, user=window.SKPlaza?.getUser?.()) {
+  function loanState(data, loan) {
     if(!active(loan))return 'REVISAR';
     if (returned(data, loan)) return 'DEVUELTO';
     if (!loan.assetId) return 'PENDIENTE';
     const movements = (data.blendingDeliveries || []).filter(row => active(row) && row.assetId === loan.assetId);
     const asset = (data.assets || []).find(row => row.id === loan.assetId && !row.deleted);
-    if (movements.at(-1)?.id !== loan.id || !asset || (user?.principal!==true && /dad[oa](?:\/[oa])? de baja|retirad[oa]|desechad[oa]/i.test(`${asset.estado||''} ${asset.ubicacion||''}`)) || window.SKAssetHistory.isPlazaLocation(asset.ubicacion,asset) || norm(asset.ubicacion) !== norm(loan.destination || 'Operación')) return 'REVISAR';
+    if (movements.at(-1)?.id !== loan.id || !asset || window.SKAssetHistory.isRetired(asset) || window.SKAssetHistory.isPlazaLocation(asset.ubicacion,asset) || norm(asset.ubicacion) !== norm(loan.destination || 'Operación')) return 'REVISAR';
     return 'PENDIENTE';
   }
   function loans(data) {
@@ -44,7 +44,10 @@
 
   function createReturn(data, loanId, fields, user, now = new Date()) {
     const loan = loans(data).find(row => row.id === loanId);
-    if (!loan || loanState(data, loan, user) !== 'PENDIENTE') throw new Error('Este préstamo ya no está pendiente. Revisa el historial y sincroniza.');
+    const asset=loan?.assetId&&(data.assets||[]).find(row=>row.id===loan.assetId);
+    if(asset&&window.SKAssetHistory.isRetired(window.SKPlaza?.assetProjection?.(asset,data)?.asset||asset))
+      throw new Error('El activo está dado de baja. No se puede registrar la devolución.');
+    if (!loan || loanState(data, loan) !== 'PENDIENTE') throw new Error('Este préstamo ya no está pendiente. Revisa el historial y sincroniza.');
     const person = (data.personal || []).find(row => row.id === fields.returnedById && !row.deleted);
     if (!person) throw new Error('Busca y selecciona quién devuelve los elementos.');
     const quantity = Number(loan.quantity);

@@ -74,9 +74,15 @@
  const classFilter=el('label');classFilter.id='warehouseAssetClassFilter';classFilter.hidden=true;
  classFilter.innerHTML='CLASE<select aria-label="Filtrar activos fijos por clase"><option value="">Todas las clases</option></select>';
  const directoryClass=classFilter.querySelector('select');
+ const directoryHere=button('Mostrar solo activos en esta bodega',()=>{
+  directoryHere.setAttribute('aria-pressed',String(directoryHere.getAttribute('aria-pressed')!=='true'));
+  filterDirectory();
+ });
+ directoryHere.className='assetWarehouseFilter';directoryHere.hidden=true;
+ directoryHere.setAttribute('aria-pressed','false');directoryHere.setAttribute('aria-controls','warehouseTable');
  function filterDirectory(){find('#warehouseTable').parentElement.scrollTop=0;renderTable();}
  directoryClass.onchange=assetDirectoryState.onchange=filterDirectory;
- find('#warehouseFilters').append(classFilter,assetDirectoryFilter);
+ find('#warehouseFilters').append(classFilter,assetDirectoryFilter,directoryHere);
  const fromHistory=historyDates.querySelector('[data-history-from]'),toHistory=historyDates.querySelector('[data-history-to]');
  const firstHistory=new Date(today()+'T12:00:00Z');firstHistory.setUTCDate(firstHistory.getUTCDate()-29);
  fromHistory.value=firstHistory.toISOString().slice(0,10);toHistory.value=today();
@@ -211,7 +217,7 @@
   if(loanSnapshot!==snapshot){loanRows=warehouseLoans(snapshot);loanSnapshot=snapshot;}
   return loanRows;
  }
- function returnLoan(){return loans().find(row=>row.id===selectedReturnId&&row.left>0&&!inOtherWarehouse(row.asset)&&(!warehouseAssetRetired(row.asset)||session?.user?.principal===true));}
+ function returnLoan(){return loans().find(row=>row.id===selectedReturnId&&row.left>0&&!inOtherWarehouse(row.asset)&&!warehouseAssetRetired(row.asset));}
  const assetClass=value=>norm(value).trim().replace(/\s+/g,' ');
  // Usar el depósito físico, nunca el área de alta, la mina propietaria o el área del responsable.
  function physicalWarehouse(asset){
@@ -236,7 +242,7 @@
   return [asset?.estado,asset?.ubicacion].some(value=>/dad[oa](?:\/[oa])? de baja|retirad[oa]|desechad[oa]/.test(assetClass(value)));
  }
  const directoryColumns=Object.entries({number:'#',clase:'Clase',model:'Modelo',manufacturer:'Fabricante',mark:'Marca',
-  serial:'Serial',mine:'Mina propietaria',initial:'Asignada a',location:'Ubicación de detalle',state:'Estado',responsible:'Responsable',observations:'Observaciones'});
+  serial:'Serial',mine:'Mina propietaria',initial:'Asignada a',location:'Ubicación',state:'Estado',responsible:'Responsable',observations:'Observaciones'});
  const directoryHeaders=directoryColumns.map(([,title])=>title.toLocaleUpperCase('es'));
  const assetOrder=new Intl.Collator('es',{numeric:true,sensitivity:'base'});
  function compareWarehouseAssets(a,b){
@@ -296,24 +302,24 @@
  function canReturnDamagedAsset(asset){
   return damagedAsset(asset)&&asset.warehouseRequiresPlazaReturn!==true&&assetIncomeReason(asset)!=='loss';
  }
- function groupWarehouseAssets(snapshot,allowRetired){
-  const catalog=snapshot.catalog||{},latest=new Map(),states=new Map(),groups=new Map();
-  const legacy=catalog.assets?.some(asset=>asset.inWarehouse===undefined);
+ function warehouseAssetStates(snapshot,assets=snapshot.catalog?.assets||[],where=physicalWarehouse){
+  const catalog=snapshot.catalog||{},latest=new Map(),states=new Map();
+  const legacy=assets.some(asset=>asset.inWarehouse===undefined);
   if(legacy)for(const row of snapshot.records||[]){
    if(row.assetId&&row.status!=='rejected'&&row.revision>(latest.get(row.assetId)?.revision||0))latest.set(row.assetId,row);
   }
-  for(const asset of catalog.assets||[]){
-   if(asset.deleted||!allowRetired&&warehouseAssetRetired(asset))continue;
+  for(const asset of assets){
+   if(asset.deleted||warehouseAssetRetired(asset))continue;
    const last=latest.get(asset.id);
    if(inOtherWarehouse(asset))continue;
-   const stored=asset.inWarehouse??((!last||last.delta>0)&&physicalWarehouse(asset)===scope);
+   const stored=asset.inWarehouse??((!last||last.delta>0)&&where(asset)===scope);
    states.set(asset.id,{asset,stored,canIssue:asset.requiresWarehouseIncome!==true&&(asset.canIssue??(!assetIncomeReason(asset)&&!damagedAsset(asset)))});
   }
   for(const row of snapshot.pending||[]){
    if(row.syncRejected||row.syncError||row.status==='rejected'||row._historyConfirmed===false)continue;
    if(row.newAsset&&row.kind==='income'){
     const criterion=catalog.criteria?.find(item=>item.id===row.itemId);
-    if(criterion)states.set(row.newAsset.id,{asset:{...row.newAsset,clase:criterion.name,estado:row.incomeType==='REPARACIÓN'?'En reparación':'Operativo/a'},stored:true,canIssue:row.incomeType!=='REPARACIÓN'});
+    if(criterion)states.set(row.newAsset.id,{asset:{...row.newAsset,clase:criterion.name,estado:row.incomeType==='REPARACIÓN'?'En reparación':'Operativo/a'},stored:true,canIssue:row.incomeType!=='REPARACIÓN',movement:row});
     continue;
    }
    const state=states.get(row.assetId);
@@ -326,6 +332,7 @@
     if(row.kind==='income'&&(!incomeAfterIncident(state.asset,row)||row.incomeType!=='REPARACIÓN'&&!['Operativo/a','Averiado/a','En reparación'].includes(row.receivedState)))continue;
    }
    state.stored=!outgoing(row.kind);
+   state.movement=row;
    if(row.kind==='return'&&damagedAsset(state.asset))state.canIssue=false;
    if(row.kind==='income'){
     const receivedState=row.incomeType==='REPARACIÓN'?'En reparación':row.receivedState;
@@ -335,6 +342,10 @@
     }
    }
   }
+  return states;
+ }
+ function groupWarehouseAssets(snapshot){
+  const states=warehouseAssetStates(snapshot),groups=new Map();
   for(const state of states.values()){
    if(state.sentToPlaza)continue;
    const key=assetClass(state.asset.clase);
@@ -347,11 +358,11 @@
   }
   return groups;
  }
- let indexedSnapshot,indexedRetiredAccess,assetGroups;
- function fixedAssets(criterion,kind,allowRetired=false){
+ let indexedSnapshot,assetGroups;
+ function fixedAssets(criterion,kind){
   if(!criterion?.isFixedAsset)return [];
-  if(indexedSnapshot!==snapshot||indexedRetiredAccess!==allowRetired){
-   assetGroups=groupWarehouseAssets(snapshot,allowRetired);indexedSnapshot=snapshot;indexedRetiredAccess=allowRetired;
+  if(indexedSnapshot!==snapshot){
+   assetGroups=groupWarehouseAssets(snapshot);indexedSnapshot=snapshot;
   }
   const group=assetGroups.get(assetClass(criterion.name));
   if(kind==='transfer_out')return group?.stored||[];
@@ -425,7 +436,7 @@
  const directoryOrder=mountDirectoryOrder(find('#warehouseTable'));
  const assetPicker=mountWarehouseAssetPicker();
  function eligibleAssets(){
-  return fixedAssets(item(f.itemId.value),view,session?.user?.principal===true);
+  return fixedAssets(item(f.itemId.value),view);
  }
  function fieldsForItem(){
   updateSaveButton();
@@ -599,7 +610,7 @@
    const retired=warehouseAssetRetired(loan.asset);
    if(retired){card.className='retiredAsset';details.append(el('span','Dado de baja'));}
    if(inOtherWarehouse(loan.asset))details.append(el('span','Solo consulta · El activo está en otra bodega.'));
-   else if(!retired||session?.user?.principal===true)card.append(button('REINTEGRAR',()=>selectReturn(loan.id)));
+   else if(!retired)card.append(button('REINTEGRAR',()=>selectReturn(loan.id)));
    else card.tabIndex=0;
    return card;
   }));
@@ -634,6 +645,7 @@
    if(next==='openingHistory')openingHistoryFrom=view;
    find('#warehouseSearch').value='';
    directoryClass.value=assetDirectoryState.value='';
+   directoryHere.setAttribute('aria-pressed','false');
    if(next==='assetDirectory'){
     const scroll=find('#warehouseTable').parentElement;
     scroll.scrollLeft=scroll.scrollTop=0;
@@ -649,7 +661,7 @@
   find('.warehouseActions').hidden=view!=='home';find('.tableWrap').hidden=view==='home'||historyMenu||returning;
   find('#warehouseLoanFilter').hidden=view!=='loans';find('#warehouseFilters').hidden=!queryView;find('#warehouseExports').hidden=!queryView;
   assetDirectoryIntro.hidden=view!=='assetDirectory';
-  classFilter.hidden=assetDirectoryFilter.hidden=view!=='assetDirectory';
+  classFilter.hidden=assetDirectoryFilter.hidden=directoryHere.hidden=view!=='assetDirectory';
   find('#warehouseTable').classList.toggle('warehouseAssetDirectory',view==='assetDirectory');
   find('#warehouseSearch').placeholder=view==='assetDirectory'?'Nombre, serial, marca, ubicación, responsable u observaciones…':'Buscar en la consulta';
   find('#warehousePending').hidden=returning;
@@ -735,6 +747,39 @@
   }
   return {rows,display,truncated};
  }
+ function directoryCatalog(source,onlyHere){
+  const catalog=source.catalog;
+  if(!Array.isArray(catalog?.assetDirectory))return catalog;
+  const pending=(source.pending||[]).filter(row=>!row.deleted&&!row.reversed&&!row.reversado&&!row.reversedAt&&!row.bridgePending);
+  if(!onlyHere&&!pending.length)return catalog;
+  const byId=new Map(catalog.assetDirectory.filter(asset=>asset?.id).map(asset=>[asset.id,asset]));
+  for(const asset of catalog.assets||[])if(byId.has(asset.id))byId.set(asset.id,{...byId.get(asset.id),...asset});
+  const currentWarehouse=asset=>{
+   if(asset.minaActual&&window.SKAssetRules.ownerMine({mina:asset.minaActual})!=='sandra k')return '';
+   const custody=window.SKAssetRules.custody(asset);
+   return custody.warehouseId||(!/^inventario de /i.test(asset.ubicacion||'')?physicalWarehouse(asset):'');
+  };
+  const states=warehouseAssetStates({...source,pending},[...byId.values()],currentWarehouse);
+  const rows=onlyHere?new Map():new Map(catalog.assetDirectory.filter(asset=>asset?.id).map(asset=>[asset.id,asset]));
+  const localPlace=scope==='production'?'Producción':'Bodega '+name;
+  for(const {asset,stored,sentToPlaza,movement} of states.values()){
+   const received=movement&&['income','return'].includes(movement.kind);
+   let current=asset;
+   if(movement){
+    const ubicacion=received?localPlace:sentToPlaza?'Bodega de Superficie':[name,movement.destination||'Operación'].join(' · ');
+    current={...asset,minaActual:'Sandra K',areaActual:sentToPlaza?'Plaza Blending':name,ubicacion,locationWarehouse:'',locationWarehouseId:''};
+    if(received&&window.SKAssetHistory?.isLossNotice?.(current.descripcionNovedad))current.descripcionNovedad='Ingreso a bodega';
+   }
+   if(!onlyHere){if(movement)rows.set(current.id,current);continue;}
+   if(!stored||sentToPlaza||warehouseAssetRetired(current)||window.SKAssetHistory?.isLost?.(current))continue;
+   if(currentWarehouse(current)!==scope){
+    if(current.ubicacion||current.minaActual&&window.SKAssetRules.ownerMine({mina:current.minaActual})!=='sandra k')continue;
+    current={...current,minaActual:'Sandra K',areaActual:name,ubicacion:localPlace};
+   }
+   rows.set(current.id,current);
+  }
+  return {...catalog,assetDirectory:[...rows.values()]};
+ }
  function assetDirectoryRows(catalog,query,stateFilter='',asOf=today(),classKey=''){
   if(!Array.isArray(catalog?.assetDirectory))return {ready:false,total:0,rows:[]};
   const text=value=>String(value??'').trim();
@@ -789,7 +834,7 @@
   if(!pick){
    exportRows=[[...directoryHeaders.slice(0,2),'MINA ACTUAL',...directoryHeaders.slice(2)],...rows.map(entry=>{
     const custody=window.SKAssetRules.custody(assetsByRow.get(entry));
-    return entry.flatMap((value,index)=>index===1?[value,custody.mine||'Sin registrar']:[directoryColumns[index][0]==='location'?custody.detail||'Sin detalle registrado':value]);
+    return entry.flatMap((value,index)=>index===1?[value,custody.mine||'Sin registrar']:[directoryColumns[index][0]==='location'?custody.detail||'Sin ubicación registrada':value]);
    })];
    if(selectedDirectoryId&&!rows.some(entry=>assetsByRow.get(entry).id===selectedDirectoryId))selectedDirectoryId='';
   }
@@ -832,7 +877,7 @@
      if(asset.isTestAsset===true)cell.append(' ',el('small','Prueba'));
     }else if(directoryHeaders[index]==='MINA PROPIETARIA'&&window.SKAssetRules.isExternalAsset(asset)){
      const mine=el('span',value);mine.className='assetExternalMine';cell.append(mine);
-    }else cell.textContent=directoryColumns[index][0]==='location'?(custody.detail||'Sin detalle registrado'):value;
+    }else cell.textContent=directoryColumns[index][0]==='location'?(custody.detail||'Sin ubicación registrada'):value;
     if(index===1){
      const mine=el('small',window.SKAssetRules.currentMineLabel(custody));
      mine.className='assetCurrentMine';cell.append(mine);
@@ -928,14 +973,16 @@
   if(!querySnapshot){exportRows=[];find('thead').replaceChildren();find('tbody').replaceChildren();return;}
   const query=find('#warehouseFilters').hidden?'':norm(find('#warehouseSearch').value).trim();let headers,rows,display,truncated;
   if(view==='assetDirectory'){
+   const local=directoryHere.getAttribute('aria-pressed')==='true';
+   const directoryData=directoryCatalog(querySnapshot,local);
    const assets=querySnapshot.catalog?.assetDirectory;
    if(assets!==classSource){
     window.SKAssetRules.updateDirectoryClasses(directoryClass,assets||[]);
     classSource=assets;
    }
-   const directory=assetDirectoryRows(querySnapshot.catalog,query,assetDirectoryState.value,today(),directoryClass.value);
-   assetDirectoryCount.textContent=directory.ready?window.SKAssetRules.assetCount(directory.rows.length):'Sincroniza la bodega para descargar la consulta de activos fijos.';
-   for(const button of find('#warehouseExports').querySelectorAll('button'))button.disabled=!directory.ready;
+   const directory=assetDirectoryRows(directoryData,query,assetDirectoryState.value,today(),directoryClass.value);
+   assetDirectoryCount.textContent=directory.ready?window.SKAssetRules.assetCount(directory.rows.length)+(local?' en '+name:''):'Sincroniza la bodega para descargar la consulta de activos fijos.';
+   for(const button of find('#warehouseExports').querySelectorAll('button'))button.disabled=!directory.ready||!directory.rows.length;
    renderAssetDirectory(find('#warehouseTable'),directory,{order:directoryOrder,redraw:renderTable});
    return;
   }else if(view==='stock'){
@@ -1308,12 +1355,12 @@
    if(returning&&quantity>loan.left)throw new Error('Revisa el préstamo y la cantidad pendiente.');
    const creating=selected.isFixedAsset&&view==='income'&&f.assetMode.value==='new';
    if(selected.isFixedAsset&&!assetId&&!creating)throw new Error('Selecciona el activo registrado.');
-   if(selected.isFixedAsset&&outgoing(view)&&!fixedAssets(selected,view,actor.principal===true).some(asset=>asset.id===assetId))throw new Error('El activo no está disponible en la bodega de '+name+'.');
+   if(selected.isFixedAsset&&outgoing(view)&&!fixedAssets(selected,view).some(asset=>asset.id===assetId))throw new Error('El activo no está disponible en la bodega de '+name+'.');
    const consumingChain=view==='delivery'&&spareGroups.isChainsawChain(selected);
    const equipmentAssetId=consumingChain?f.equipmentAssetId.value:'';
    if(consumingChain&&!eligibleChainsaws(snapshot.catalog).some(asset=>asset.id===equipmentAssetId))throw new Error('Selecciona la motosierra que recibe la cadena.');
    if(view==='loan'&&spareGroups.isChainsawChain(selected))throw new Error('Registra la cadena en Entregas e indica qué motosierra la recibe.');
-   const receivedAsset=selected.isFixedAsset&&!creating?fixedAssets(selected,'income',actor.principal===true).find(asset=>asset.id===assetId):null;
+   const receivedAsset=selected.isFixedAsset&&!creating?fixedAssets(selected,'income').find(asset=>asset.id===assetId):null;
    if(selected.isFixedAsset&&!creating&&!receivedAsset)throw new Error('El activo ya no está habilitado para este movimiento.');
    const incomeReason=assetIncomeReason(receivedAsset),recovery=view==='income'&&incomeReason==='loss';
    if(view==='income'&&['repair','external'].includes(incomeReason))throw new Error('Este equipo debe recibirse en Plaza Blending. Después registra allí su traslado a esta bodega.');
