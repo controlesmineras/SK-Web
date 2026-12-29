@@ -24,10 +24,14 @@
  const widths={label:[22,55],model:[18,49],manufacturer:[20,66],mark:[12,44],markNumber:[13,35],number:[8,26],
   serial:[19,58],currentMineName:[20,58],mine:[20,53],initial:[18,50],locationDetail:[38,85],state:[22,64],responsible:[32,82],observations:[54,110],arrival:[17,65],acta:[45,42],
   noveltyStamp:[25,65],noveltyTitle:[38,86]};
- const noveltyColumns=[
+ const locationGroup={title:'Ubicación',columns:[
+  {key:'currentMineName',title:'General',fullTitle:'Ubicación general'},
+  {key:'locationDetail',title:'Específica',fullTitle:'Ubicación específica'}
+ ]};
+ const noveltyGroup={title:'Última novedad',columns:[
   {key:'noveltyStamp',title:'Fecha y hora',fullTitle:'Fecha y hora de última novedad'},
   {key:'noveltyTitle',title:'Novedad',fullTitle:'Última novedad'}
- ];
+ ]};
  let shownColumns=[];
  const manualWidths=new Map();
  const minColumnWidth=48;
@@ -439,7 +443,7 @@
   find('assetQueryList').scrollTop=0;
  }
 
- function drawSort(criteria,head){
+ function drawSort(criteria,head,headings){
   const add=find('assetQueryAddOrder');
   const available=shownColumns.filter(col=>!criteria.some(entry=>entry.key===col.key));
   add.replaceChildren(new Option('Agregar criterio de orden…',''),...available.map(col=>new Option(col.fullTitle||col.title,col.key)));
@@ -451,12 +455,11 @@
    const grip='<span class="assetColumnGrip" role="separator" tabindex="0" aria-orientation="vertical" aria-controls="assetQueryList" aria-label="Ancho de '+(fullTitle||title)+'" aria-valuemin="'+minColumnWidth+'" data-width-key="'+key+'" title="Arrastra o usa las flechas para ajustar el ancho"></span>';
    return '<th scope="col"'+rowspan+aria+(key==='number'?' class="assetClassNumber" aria-label="Número de clase"':'')+'>'+order.heading(key)+grip+'</th>';
   }
-  const assetHeaders=shownColumns.map(col=>{
-   if(col===noveltyColumns[0])return '<th class="assetQueryNoveltyGroup" scope="colgroup" colspan="'+noveltyColumns.length+'">Última novedad</th>';
-   return noveltyColumns.includes(col)?'':header(col,' rowspan="2"');
-  }).join('');
-  head.innerHTML='<tr>'+assetHeaders+'</tr>'+
-   '<tr>'+noveltyColumns.map(col=>header(col)).join('')+'</tr>';
+  const top=headings.map(col=>col.columns
+   ?'<th class="assetQueryColumnGroup" scope="colgroup" colspan="'+col.columns.length+'">'+esc(col.title)+'</th>'
+   :header(col,' rowspan="2"'));
+  const subheaders=headings.flatMap(col=>(col.columns||[]).map(child=>header(child)));
+  head.innerHTML='<tr>'+top.join('')+'</tr><tr>'+subheaders.join('')+'</tr>';
  }
 
  function draw({reorder=false}={}){
@@ -466,15 +469,18 @@
   const body=table.tBodies[0];
   const nodes=reorder?new Map(visible.map((row,index)=>[row,body.children[index]])):null;
   const {observations,currentMineName,...fields}=window.SKAssetOwnership.assetColumns;
-  shownColumns=Object.entries(fields).map(([key,title])=>key==='number'?{key,title,fullTitle:'Número de clase'}:{key,title});
-  shownColumns.splice(shownColumns.findIndex(col=>col.key==='locationDetail'),0,{key:'currentMineName',title:currentMineName});
+  const headings=Object.entries(fields).map(([key,title])=>{
+   if(key==='locationDetail')return locationGroup;
+   return key==='number'?{key,title,fullTitle:'Número de clase'}:{key,title};
+  });
   const retiredCount=filtered.reduce((count,row)=>count+Number(window.SKAssetHistory.isRetired(row.asset)),0);
-  if(retiredCount)shownColumns.push({key:'acta',title:'Enlace'});
-  shownColumns.push(...noveltyColumns,{key:'observations',title:observations});
+  if(retiredCount)headings.push({key:'acta',title:'Enlace'});
+  headings.push(noveltyGroup,{key:'observations',title:observations});
+  shownColumns=headings.flatMap(col=>col.columns||[col]);
   applyColumnWidths(table);
   order.columns(shownColumns.map(col=>[col.key,col.title,col.fullTitle]));
   visible=order.order(filtered,row=>({...row.values,arrival:window.SKDateCalendar?.isoDate?.(row.asset.fechaIngreso)??row.asset.fechaIngreso,noveltyStamp:row.noveltySortStamp}),row=>row.external);
-  drawSort(order.active(),table.tHead);
+  drawSort(order.active(),table.tHead,headings);
   if(reorder){
    const fragment=document.createDocumentFragment();
    for(const row of visible)fragment.append(nodes.get(row));

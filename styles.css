@@ -684,7 +684,7 @@ body:has(.adminHomeMenuOverlay) > #adminBack{display:none}
 #assetQueryList thead {position:sticky;top:0;z-index:1;align-items:stretch;background:#e3eff7;color:#173d59;font-size:.76rem;font-weight:650}
 #assetQueryList thead tr {display:contents}
 #assetQueryList th[rowspan] {grid-row:span 2;align-content:center}
-#assetQueryList .assetQueryNoveltyGroup {grid-column:span 2;text-align:center;border-bottom:1px solid #b6ccda}
+#assetQueryList .assetQueryColumnGroup {grid-column:span 2;text-align:center;border-bottom:1px solid #b6ccda}
 #assetQueryList .assetListFields {align-items:center}
 #assetQueryList :is(th,td) {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:.2rem .55rem}
 #assetQueryList .assetNotes,.assetPickerGrid .assetNotes {

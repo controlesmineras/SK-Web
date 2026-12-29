@@ -1,4 +1,4 @@
-const CACHE='sk-selectivos-shell-20261229-105108';
+const CACHE='sk-selectivos-shell-20261229-110303';
 if(typeof importScripts==='function')importScripts('../update-worker.js');
 const files=['../plaza/icono-informacion.png','../asset-sort.js?v=20261218-002206','../asset-directory.css?v=20261229-101249','../produccion/history-query.js?v=20261213-170506',
  "../login.css?v=20261212-125457",
@@ -10,7 +10,7 @@ const files=['../plaza/icono-informacion.png','../asset-sort.js?v=20261218-00220
  "./icon.svg?v=20261212-182716",
  "manifest.webmanifest?v=20261212-182716",
  "icon-192.png?v=20261212-182716",
- "../styles.css?v=20261229-105108",
+ "../styles.css?v=20261229-110303",
  "../app-update-icon.css?v=obras-20261211",
  "../inventory-reference.css?v=20261221-190204",
  "../date-calendar.css?v=obras-20261211",

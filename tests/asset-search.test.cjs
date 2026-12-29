@@ -131,7 +131,7 @@ function assetQueryFixture(){
  document.getElementById('assetQueryList').querySelector=()=>table;
  const window={addEventListener(){},SKAssetHistory:require('../asset-history.js')};
  const ctx=vm.createContext({window,document,Option:class{}});
- for(const file of ['asset-sort.js','asset-record-rules.js','asset-field-compat.js','asset-search.js','asset-list-order.js','asset-history-ui.js'])vm.runInContext(read(file),ctx);
+ for(const file of ['asset-sort.js','asset-record-rules.js','asset-field-compat.js','asset-search.js','asset-list-order.js','asset-history-ui.js','inspection-location.js'])vm.runInContext(read(file),ctx);
  vm.runInContext(read('asset-query.js').replace(/ mount\(\);\n\}\)\(\);/,' window.drawFixture=(fixtures,criteria=[])=>{rows=fixtures.map(asset=>describe({asset,events:[]}));order.criteria.splice(0,order.criteria.length,...criteria);draw()};\n})();'),ctx);
  return {body,document,table,window};
 }
@@ -157,15 +157,18 @@ test('Consultas muestra el consecutivo primero y distingue números de marca y c
  assert.match(table.tHead.innerHTML,/aria-label="Número de clase"[^>]*><button[^>]+># /);
 });
 
-test('Observaciones cierra la tabla después de Última novedad, con y sin enlace de baja',()=>{
+test('Ubicación y Última novedad agrupan sus columnas, con y sin enlace de baja',()=>{
  const {body,table,window}=assetQueryFixture();
  for(const estado of ['Operativo/a','Dado de baja']){
   const observaciones='Revisar guía\n'+'Detalle '.repeat(35)+'fin';
   window.drawFixture([{id:'a',clase:'YT',estado,observaciones}],[{key:'observations',dir:1}]);
   const [top,group]=table.tHead.innerHTML.split('</tr><tr>');
   assert.equal(top.includes('data-sort-key="acta"'),estado==='Dado de baja');
+  assert.deepEqual([...top.matchAll(/scope="colgroup" colspan="2">([^<]+)<\/th>/g)].map(m=>m[1]),['Ubicación','Última novedad']);
   assert.match(top,/Última novedad<\/th><th scope="col" rowspan="2"[^>]*>.*data-sort-key="observations".*<\/th>$/);
-  assert.deepEqual([...group.matchAll(/data-sort-key="([^"]+)"/g)].map(m=>m[1]),['noveltyStamp','noveltyTitle']);
+  assert.deepEqual([...group.matchAll(/data-sort-key="([^"]+)"/g)].map(m=>m[1]),['currentMineName','locationDetail','noveltyStamp','noveltyTitle']);
+  assert.match(group,/data-sort-key="currentMineName"[^>]*>General </);
+  assert.match(group,/data-sort-key="locationDetail"[^>]*>Específica </);
   assert.match(body.innerHTML,/class="assetQueryNoveltyTitle">Sin novedades<\/td><td class="assetListField assetNotes">/);
   assert.ok(body.innerHTML.endsWith(observaciones+'</span></td></tr>'));
  }
@@ -213,11 +216,13 @@ test('Consultas, Activos fijos y Novedades presentan y buscan la misma ubicació
   document.getElementById('assetQuerySearch').value=term;
   window.drawFixture(rows,[{key:'label',dir:1}]);
   const expected=term==='777'?[]:term?['ext']:['sk','ext'];
-  for(const html of [nodes['#assetAdminList'].innerHTML,novelty.innerHTML,body.innerHTML]){
+  for(const view of [nodes['#assetAdminList'],novelty,body]){
+   const html=view.innerHTML;
    assert.deepEqual([...html.matchAll(/data-(?:query-asset-)?id="([^"]+)"/g)].map(m=>m[1]),expected,term);
    if(!expected.length)continue;
    const text=html.replaceAll(/<\/?mark>/g,'');
-   assert.match(text,/Ubicación<\/span><span class="assetListValue">Socavón, Nivel 4, Corte 374<\/span>/);
+   const expectedDetail=view===body?'Específica</span><span class="assetListValue">Nivel 4, corte 374':'Ubicación</span><span class="assetListValue">Socavón, Nivel 4, Corte 374';
+   assert.ok(text.includes(expectedDetail+'</span>'));
    assert.equal((text.match(/assetExternalMine/g)||[]).length,1);
    assert.match(text,/assetExternalMine">Providencia<\/span>/);
    assert.doesNotMatch(text,/TRANSITORIO|assetRowExternal/);
