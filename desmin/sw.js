@@ -1,4 +1,4 @@
-const CACHE='sk-desmin-shell-20261229-110303';
+const CACHE='sk-desmin-shell-20261229-233451';
 if(typeof importScripts==='function')importScripts('../update-worker.js');
 const files=['../plaza/icono-informacion.png','../asset-sort.js?v=20261218-002206','../asset-directory.css?v=20261229-101249','../produccion/history-query.js?v=20261213-170506',
  "../login.css?v=20261212-125457",
@@ -31,7 +31,7 @@ const files=['../plaza/icono-informacion.png','../asset-sort.js?v=20261218-00220
  "../consumption-query-v2.js?v=desmin-20261211-094057",
  "app.js?v=20261221-190204",
  "../produccion/warehouse-store.js?v=20261220-142948",
- "../produccion/warehouse.js?v=20261229-101249",
+ "../produccion/warehouse.js?v=20261229-233451",
  "../produccion/install-ui.js?v=20261217-065314"
 ];
 self.addEventListener('install',event=>event.waitUntil((async()=>{

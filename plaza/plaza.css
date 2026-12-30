@@ -521,6 +521,10 @@
  :is(#deliveryForm,#incomeForm) .itemSearchMenu{text-align:start}
 }
 
+#deliveryAssetField{flex-direction:column;gap:6px;font-size:.86rem;font-weight:750}
+.deliveryAssetHeading{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.25rem .75rem}
+.deliveryAssetHeading .assetWarehouseFilter{margin:0}
+
 /* Una búsqueda de activo ocupa su propio paso dentro del movimiento. */
 .view:has(form[data-asset-step="search"])>h2,
 form[data-asset-step="search"]>:not(.assetSearchBar,#deliveryAssetField,#assetNotFoundBtn,#incomeAssetPanel),

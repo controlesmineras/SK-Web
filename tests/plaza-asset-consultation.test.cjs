@@ -53,7 +53,7 @@ test('el filtro físico de Plaza compone clase, búsqueda, estado y Excel y vuel
  assert.equal(ids().length,10);
 });
 
-test('el selector muestra toda la clase y solo habilita salidas de Plaza, incluso al filtrar o tener un borrador',async()=>{
+test('al desactivar el filtro el selector muestra toda la clase y solo habilita salidas de Plaza, incluso al filtrar o tener un borrador',async()=>{
  const data=seed(),criterion=data.inventoryCriteria[0];
  data.assets=[asset('local',{mina:'Providencia',areaInicial:'Producción'}),asset('otra',{ubicacion:'Bodega DESMIN',areaInicial:'Plaza Blending'}),
   asset('sin-numero',{numeroClase:'',ubicacion:'Producción'}),asset('sin-ubicacion',{ubicacion:''}),asset('baja',{estado:'Dado de baja'}),
@@ -65,7 +65,7 @@ test('el selector muestra toda la clase y solo habilita salidas de Plaza, inclus
  classes.value='pulidora';
  const filtered=api.filtered().rows;
  assert.equal(filtered.length,5);
- const picker=query=>api.deliveryPickerRows(criterion,api.matcher(query));
+ const picker=query=>api.deliveryPickerRows(criterion,api.matcher(query),false);
  const ids=rows=>Array.from(rows,r=>r.asset.id).sort();
  assert.deepEqual(ids(picker('').rows),ids(filtered));
  assert.deepEqual([...picker('').allowed],['local']);
@@ -75,6 +75,28 @@ test('el selector muestra toda la clase y solo habilita salidas de Plaza, inclus
  assert.equal(picker('').allowed.size,0);assert.equal(picker('').rows.length,5);
  api.excel();const xml=await downloads[0].blob.text();
  assert.match(xml,/SER-sin-numero/);assert.doesNotMatch(xml,/SER-otra-clase|SER-eliminada/);
+});
+
+test('Solo esta bodega separa las YT presentes de las que pueden prestarse',()=>{
+ const data=seed(),criterion={id:'yt',name:'YT',isFixedAsset:true,allowLoan:true};
+ data.inventoryCriteria=[criterion];
+ const yt=(id,fields)=>asset(id,{clase:'YT',...fields});
+ data.assets=[yt('lista',{mina:'Providencia'}),yt('averiada',{estado:'Averiado/a'}),
+  yt('prestada',{}),...Array.from({length:68},(_,i)=>yt('otra-'+i,{ubicacion:'Bodega DESMIN'}))];
+ data.blendingDeliveries=[{id:'p',assetId:'prestada',destination:'Bodega de Superficie',deliveryType:'PRÉSTAMO',createdAt:incident,syncState:'pending'}];
+ const {api}=harness(data);
+ const picker=(text,onlyHere)=>api.deliveryPickerRows(criterion,api.matcher(text),onlyHere);
+ const ids=result=>Array.from(result.rows,row=>row.original.id).sort();
+ assert.deepEqual(ids(picker('')),['averiada','lista']);
+ assert.deepEqual([...picker('').allowed],['lista']);
+ assert.deepEqual(ids(picker('SER-averiada')),['averiada']);
+ assert.equal(picker('SER-averiada').allowed.size,0);
+ assert.equal(picker('DESMIN').rows.length,0);
+ assert.equal(picker('',false).rows.length,71);
+ assert.equal(picker('DESMIN',false).allowed.size,0);
+ api.draft([{assetId:'lista'}]);
+ assert.deepEqual(ids(picker('')),['averiada','lista']);
+ assert.equal(picker('').allowed.size,0);
 });
 
 test('una recepción local rechazada no da permiso de salida ni oculta la ficha en Plaza',()=>{

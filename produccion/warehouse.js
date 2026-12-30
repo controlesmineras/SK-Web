@@ -260,9 +260,9 @@
   const directory=new Map((catalog?.assetDirectory||[]).filter(row=>row&&!row.deleted).map(row=>[row.id,row]));
   return assets.map(row=>({...directory.get(row.id),...row}));
  }
- function warehousePickerRows(criterion,catalog,eligible,query,stateFilter){
+ function warehousePickerRows(criterion,source,eligible,query,stateFilter,onlyHere=false){
   // El directorio puede contener activos que no están en el catálogo operativo.
-  const key=assetClass(criterion?.name),byId=new Map();
+  const catalog=source.catalog,key=assetClass(criterion?.name),byId=new Map();
   for(const source of [catalog?.assetDirectory,catalog?.assets,eligible]){
    for(const row of source||[]){
     if(!row?.id||row.deleted||assetClass(row.clase)!==key)continue;
@@ -270,7 +270,9 @@
    }
   }
   const allowed=new Set(eligible.map(asset=>asset.id));
-  const directory=assetDirectoryRows({assetDirectory:[...byId.values()]},query,stateFilter);
+  const projected=directoryCatalog({...source,catalog:{...catalog,assetDirectory:[...byId.values()]}},onlyHere);
+  const assets=projected.assetDirectory.filter(asset=>assetClass(asset.clase)===key);
+  const directory=assetDirectoryRows({assetDirectory:assets},query,stateFilter);
   const available=directory.rows.filter(entry=>allowed.has(directory.assetsByRow.get(entry).id)).length;
   return {directory,allowed,available};
  }
@@ -828,7 +830,7 @@
   const values=row=>row.map(value=>/^Sin (?:clase|marca|serial|ubicación|estado|responsable|área) registrad[oa]$/.test(value)?'':value);
   return sort.order(rows,values,row=>window.SKAssetRules.isExternalAsset(assetsByRow.get(row)));
  }
- function renderAssetDirectory(table,directory,{order,redraw,pick,allowed}){
+ function renderAssetDirectory(table,directory,{order,redraw,pick,allowed,onlyHere}){
   const {sort,host}=order,{assetsByRow}=directory;
   const rows=orderedDirectoryRows(directory,sort),body=table.tBodies[0];
   if(!pick){
@@ -889,7 +891,7 @@
   body.replaceChildren(fragment);
   if(!rows.length){
    const td=body.insertRow().insertCell();td.colSpan=directoryHeaders.length;
-   td.textContent=!directory.ready?'Sincroniza la bodega para consultar todos los activos fijos.':directory.total?'Revisa la búsqueda o los filtros.':pick?'No hay activos de esta clase.':'Aún no hay activos fijos registrados.';
+   td.textContent=!directory.ready?'Sincroniza la bodega para consultar todos los activos fijos.':directory.total?'Revisa la búsqueda o los filtros.':onlyHere?'No hay activos de esta clase en esta bodega.':pick?'No hay activos de esta clase.':'Aún no hay activos fijos registrados.';
   }
  }
  function mountWarehouseAssetPicker(){
@@ -902,7 +904,12 @@
   panel.append(dialog);
   const input=dialog.querySelector('input'),table=dialog.querySelector('table'),state=assetDirectoryState.cloneNode(true);
   const order=mountDirectoryOrder(table),count=el('small');
-  count.setAttribute('role','status');input.after(state,count);
+  const here=button('Solo esta bodega',()=>{
+   here.setAttribute('aria-pressed',String(here.getAttribute('aria-pressed')!=='true'));
+   search();
+  });
+  table.id='warehousePickerTable';here.className='assetWarehouseFilter';here.setAttribute('aria-controls',table.id);
+  count.setAttribute('role','status');input.after(state,here,count);
   const close=()=>{if(dialog.open)dialog.close()};
   function pick(id){
    if(!dialog.open)return;
@@ -911,12 +918,15 @@
    close();select.dispatchEvent(new Event('change',{bubbles:true}));
   }
   function draw(){
-   const {directory,allowed,available}=warehousePickerRows(item(f.itemId.value),snapshot.catalog,eligibleAssets(),input.value,state.value);
+   const onlyHere=!here.hidden&&here.getAttribute('aria-pressed')==='true';
+   const {directory,allowed,available}=warehousePickerRows(item(f.itemId.value),snapshot,eligibleAssets(),input.value,state.value,onlyHere);
    count.textContent=window.SKAssetRules.assetAvailabilityCount(directory.rows.length,available);
-   renderAssetDirectory(table,directory,{order,redraw:draw,pick,allowed});
+   renderAssetDirectory(table,directory,{order,redraw:draw,pick,allowed,onlyHere});
   }
   function search(){table.parentNode.scrollTop=0;draw();}
   const launch=button('',()=>{
+   here.hidden=!outgoing(view);
+   here.setAttribute('aria-pressed',String(!here.hidden));
    input.value=state.value='';dialog.showModal();table.parentNode.scrollLeft=0;search();
   });
   launch.id='warehouseChooseAsset';launch.setAttribute('aria-haspopup','dialog');

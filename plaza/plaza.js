@@ -214,9 +214,10 @@ const deviceAccess=createDeviceAccess('sk-plaza');
     const heading=window.SKAssetRules?.equipmentHeading?.(asset);
     return[heading,clean(asset.fabricante||asset.marcaComercial),window.SKAssetRules.isColumn(asset)?'':window.SKAssetRules.searchSerial(asset.serial),newMark||previousMark,heading?'':clean(asset.modelo)].filter(Boolean).join(' · ')||'Sin datos de identificación';
   }
-  function deliveryPickerRows(item,query){
+  function deliveryPickerRows(item,query,onlyHere=true){
     const key=norm(itemName(item));
-    const rows=assetPickerRows((data.assets||[]).filter(asset=>asset&&!asset.deleted&&norm(asset.clase)===key),query);
+    const matches=assetPickerRows((data.assets||[]).filter(asset=>asset&&!asset.deleted&&norm(asset.clase)===key),query);
+    const rows=onlyHere?matches.filter(row=>row.inPlaza):matches;
     const reserved=new Set(deliveryDraft.map(row=>row.assetId));
     const allowed=new Set();
     for(const {original,asset} of rows){
@@ -238,12 +239,14 @@ const deviceAccess=createDeviceAccess('sk-plaza');
     warning.style.cssText='margin:8px 0;color:#7a350d;background:#fff2d9;white-space:pre-wrap';
     const testNotice=document.createElement('small');testNotice.textContent='Prueba';testNotice.hidden=true;
     field.append(testNotice,warning);
+    const scopeButton=field.querySelector('#deliveryAssetHere');
     let editing=false,typing=false,lastItemId='',visibleRows=[],matchCount=0,activeIndex=-1;
     const close=()=>{menu.hidden=true;field.classList.remove('isOpen');input.setAttribute('aria-expanded','false');input.removeAttribute('aria-activedescendant');activeIndex=-1};
     const draw=()=>{
       if(input.disabled)return close();
       const item=findItem(form.elements.itemId.value),query=assetQueryMatcher(input.value);
-      const {rows,allowed}=deliveryPickerRows(item,query);
+      const onlyHere=scopeButton.getAttribute('aria-pressed')==='true';
+      const {rows,allowed}=deliveryPickerRows(item,query,onlyHere);
       visibleRows=[];matchCount=rows.length;activeIndex=-1;input.removeAttribute('aria-activedescendant');
       renderAssetPicker(menu,rows,query,draw,(asset,row)=>{
         if(!allowed.has(asset.id)){
@@ -251,17 +254,19 @@ const deviceAccess=createDeviceAccess('sk-plaza');
           const location=row.values.location||'Sin ubicación registrada';
           const message=deliveryDraft.some(entry=>entry.assetId===asset.id)?'Ya agregado a esta entrega':
             window.SKAssetHistory.isLost(row.asset)?'Extravío · Registra primero su ingreso en Plaza Blending.':
+            window.SKAssetHistory.damaged(row.asset)?'Averiado/a · Solo consulta':
             asset.requiresWarehouseIncome===true?'Solo consulta · Requiere ingreso · '+location:'Solo consulta · '+location;
           return {attributes:'role="option" disabled aria-disabled="true"',message};
         }
         const index=visibleRows.push(asset)-1;
         return {attributes:'role="option" tabindex="-1" id="deliveryAssetOption-'+index+'" data-asset-id="'+esc(asset.id)+'" aria-selected="'+(asset.id===select.value)+'"'};
-      },'No hay activos que coincidan con la búsqueda.',allowed.size);
+      },onlyHere?'No hay activos que coincidan en Plaza Blending.':'No hay activos que coincidan con la búsqueda.',allowed.size);
       menu.hidden=false;field.classList.add('isOpen');input.setAttribute('aria-expanded','true');
     };
     const refresh=()=>{
       const item=findItem(form.elements.itemId.value),fixed=isFixedItem(item),changed=lastItemId!==form.elements.itemId.value;
       lastItemId=form.elements.itemId.value;select.required=false;input.disabled=!fixed;input.required=fixed;
+      if(changed)scopeButton.setAttribute('aria-pressed','true');
       if(!fixed||changed){editing=false;input.value='';close()}
       const asset=fixed?availableAssets(item).find(row=>row.id===select.value):null;
       if(asset){input.value=assetSelectionLabel(asset);editing=false}else if(!editing)input.value='';
@@ -280,6 +285,10 @@ const deviceAccess=createDeviceAccess('sk-plaza');
       if(!Array.from(select.options).some(option=>option.value===id))select.add(new Option(assetSelectionLabel(asset),id));
       select.value=id;editing=false;select.dispatchEvent(new Event('change',{bubbles:true}));if(form.dataset.assetStep!=='selected')input.focus();close();
     };
+    scopeButton.addEventListener('click',()=>{
+      scopeButton.setAttribute('aria-pressed',String(scopeButton.getAttribute('aria-pressed')!=='true'));
+      draw();
+    });
     input.addEventListener('focus',()=>{if(select.value)input.select();draw()});input.addEventListener('click',draw);
     input.addEventListener('input',()=>{editing=true;select.value='';typing=true;try{select.dispatchEvent(new Event('change',{bubbles:true}))}finally{typing=false}draw()});
     select.addEventListener('change',()=>{if(!typing)editing=false;refresh();if(!typing)close()});
@@ -368,7 +377,15 @@ function matchesItemSearch(text,number,query){
         fixed:isFixedItem,availability:itemAvailability,aliases:itemAliases,badge:stockBadge
       });
     }
-    const label=form.elements.itemId.closest('label'),select=form.elements.itemId,input=document.createElement('input'),menu=document.createElement('div'),isDelivery=form.id==='deliveryForm',isMovement=isDelivery||form.id==='incomeForm',balance=isMovement?document.createElement('small'):null,isRecent=/^(delivery|income)HistoryQueryForm$/.test(form.id);label.classList.add('itemSearchField');if(isDelivery)input.id='deliveryFormItemSearch';input.type='search';input.className='itemSearchInput';input.placeholder=isRecent?'Todos los elementos · escribe para buscar…':'Escribe para buscar un elemento…';input.autocomplete='off';input.setAttribute('aria-label',title);menu.className='itemSearchMenu';menu.hidden=true;select.hidden=true;select.required=false;label.insertBefore(input,select);label.append(menu);if(balance){balance.className='itemSearchBalance';balance.setAttribute('aria-live','polite');label.append(balance)}const refreshBalance=()=>{if(!balance)return;const item=findItem(select.value);balance.textContent=item?`Existencia disponible: ${itemAvailability(item)} ${isFixedItem(item)?'activos':item.unit||item.CI_UNIDAD_MEDIDA||'unidades'}`:'';balance.hidden=!item};select.addEventListener('change',refreshBalance);label._refreshItemAvailability=()=>{refreshBalance();if(!menu.hidden)draw()};const close=()=>{menu.hidden=true;label.classList.remove('isOpen')};const draw=()=>{const query=norm(input.value),rows=(isDelivery?deliveryPickerItems():deliveryItems()).filter(item=>matchesItemSearch([itemName(item),...itemAliases(item),item.spareItemName,item.spareItemNumber,item.spareEquipment,item.spareItemNumber?'item '+item.spareItemNumber:''].join(' '),item.spareItemNumber,query));
+    const label=form.elements.itemId.closest('label'),select=form.elements.itemId,input=document.createElement('input'),menu=document.createElement('div'),isDelivery=form.id==='deliveryForm',isMovement=isDelivery||form.id==='incomeForm',balance=isMovement?document.createElement('small'):null,isRecent=/^(delivery|income)HistoryQueryForm$/.test(form.id);label.classList.add('itemSearchField');if(isDelivery)input.id='deliveryFormItemSearch';input.type='search';input.className='itemSearchInput';input.placeholder=isRecent?'Todos los elementos · escribe para buscar…':'Escribe para buscar un elemento…';input.autocomplete='off';input.setAttribute('aria-label',title);menu.className='itemSearchMenu';menu.hidden=true;select.hidden=true;select.required=false;label.insertBefore(input,select);label.append(menu);if(balance){balance.className='itemSearchBalance';balance.setAttribute('aria-live','polite');label.append(balance)}
+    const refreshBalance=()=>{
+      if(!balance)return;
+      const item=findItem(select.value),quantity=item?itemAvailability(item):0;
+      const units=item?.unit||item?.CI_UNIDAD_MEDIDA||'unidades';
+      balance.textContent=item?'Existencia disponible: '+(isFixedItem(item)?window.SKAssetRules.assetCount(quantity):quantity+' '+units):'';
+      balance.hidden=!item;
+    };
+    select.addEventListener('change',refreshBalance);label._refreshItemAvailability=()=>{refreshBalance();if(!menu.hidden)draw()};const close=()=>{menu.hidden=true;label.classList.remove('isOpen')};const draw=()=>{const query=norm(input.value),rows=(isDelivery?deliveryPickerItems():deliveryItems()).filter(item=>matchesItemSearch([itemName(item),...itemAliases(item),item.spareItemName,item.spareItemNumber,item.spareEquipment,item.spareItemNumber?'item '+item.spareItemNumber:''].join(' '),item.spareItemNumber,query));
       const options=(showAllItems()?rows:rows.slice(0,80)).map(item=>{
         const info=itemInfo(item);
         const aliases=itemAliases(item),availability=info?0:/QueryForm$/.test(form.id)?queryStock(item):itemAvailability(item),fixed=isFixedItem(item);
@@ -399,7 +416,14 @@ function matchesItemSearch(text,number,query){
     field.append(select);
     return field;
   }
-  function setupDeliveryForm(){const form=$('#deliveryForm'),itemLabel=form.elements.itemId.closest('label'),quantityLabel=form.elements.quantity.closest('label'),recipientLabel=$('#recipientSearch').closest('label'),submit=form.querySelector('button[type="submit"],button:not([type])');itemLabel.id='deliveryItemField';quantityLabel.id='deliveryQuantityField';recipientLabel.id='deliveryRecipientField';const assetLabelElement=document.createElement('label');assetLabelElement.id='deliveryAssetField';assetLabelElement.hidden=true;assetLabelElement.innerHTML='SELECCIONE EL ACTIVO ESPECÍFICO<select name="assetId" id="deliveryAssetId"><option value="">Seleccionar…</option></select>';itemLabel.after(assetLabelElement);const destination=form.elements.destination.closest('label'),notes=form.elements.notes.closest('label'),editButton=$('#editRecipientBtn'),addButton=document.createElement('button'),draft=document.createElement('div');destination.id='deliveryDestinationField';destination.childNodes[0].textContent='¿DÓNDE VA A ESTAR EL ACTIVO?';form.elements.destination.add(new Option('Socavón','Socavón'));const levelField=document.createElement('label');levelField.id='deliveryLevelField';levelField.hidden=true;levelField.innerHTML='NIVEL (OPCIONAL)<select name="destinationLevel"><option value="">Sin especificar</option>'+Array.from({length:15},(_,i)=>'<option value="'+(i+1)+'">Nivel '+(i+1)+'</option>').join('')+'</select>';form.elements.destination.addEventListener('change',()=>{if(form.elements.destination.dataset.assignmentArea==='1')form.elements.destination.dataset.manualArea='1';updateDestinationLevel()});notes.id='deliveryNotesField';addButton.type='button';addButton.id='addDeliveryItem';addButton.disabled=true;addButton.textContent='+ AGREGAR ELEMENTO';draft.id='deliveryDraft';draft.className='deliveryDraft';editButton.textContent='Editar colaborador';submit.type='submit';submit.disabled=true;submit.textContent='REGISTRAR ENTREGA';const actions=document.createElement('div'),cancel=document.createElement('button');actions.className='deliveryFormActions';cancel.type='button';cancel.id='cancelDeliveryBtn';cancel.textContent='CANCELAR';cancel.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();goBackPlaza()});actions.append(submit,cancel);const replacementField=document.createElement('fieldset');replacementField.id='deliveryReplacementField';replacementField.className='recipientCompany';replacementField.hidden=true;replacementField.disabled=true;replacementField.innerHTML='<legend>TRAE REPOSICIÓN</legend><label><input type="radio" name="bringsReplacement" value="yes"><span>SÍ</span></label><label><input type="radio" name="bringsReplacement" value="no"><span>NO</span></label><label><input type="radio" name="bringsReplacement" value="first"><span>PRIMERA ENTREGA</span></label>';form.append(itemLabel,assetLabelElement,quantityLabel,replacementField,$('#deliveryWarehouseField'),$('#deliveryRecipientCard'),destination,levelField,deliveryAreaField(),notes,addButton,draft,actions);form.dataset.deliveryMode=deliveryMode;arrangeDeliveryFields(form);form.elements.itemId.addEventListener('change',selectDeliveryItem);
+  function setupDeliveryForm(){const form=$('#deliveryForm'),itemLabel=form.elements.itemId.closest('label'),quantityLabel=form.elements.quantity.closest('label'),recipientLabel=$('#recipientSearch').closest('label'),submit=form.querySelector('button[type="submit"],button:not([type])');itemLabel.id='deliveryItemField';quantityLabel.id='deliveryQuantityField';recipientLabel.id='deliveryRecipientField';
+    const assetField=document.createElement('div');
+    assetField.id='deliveryAssetField';assetField.hidden=true;
+    assetField.innerHTML='<div class="deliveryAssetHeading"><label for="deliveryAssetSearch">SELECCIONE EL ACTIVO ESPECÍFICO</label>'+
+      '<button type="button" id="deliveryAssetHere" class="assetWarehouseFilter" aria-pressed="true" aria-controls="deliveryAssetSearchMenu">Solo esta bodega</button></div>'+
+      '<select name="assetId" id="deliveryAssetId"><option value="">Seleccionar…</option></select>';
+    itemLabel.after(assetField);
+    const destination=form.elements.destination.closest('label'),notes=form.elements.notes.closest('label'),editButton=$('#editRecipientBtn'),addButton=document.createElement('button'),draft=document.createElement('div');destination.id='deliveryDestinationField';destination.childNodes[0].textContent='¿DÓNDE VA A ESTAR EL ACTIVO?';form.elements.destination.add(new Option('Socavón','Socavón'));const levelField=document.createElement('label');levelField.id='deliveryLevelField';levelField.hidden=true;levelField.innerHTML='NIVEL (OPCIONAL)<select name="destinationLevel"><option value="">Sin especificar</option>'+Array.from({length:15},(_,i)=>'<option value="'+(i+1)+'">Nivel '+(i+1)+'</option>').join('')+'</select>';form.elements.destination.addEventListener('change',()=>{if(form.elements.destination.dataset.assignmentArea==='1')form.elements.destination.dataset.manualArea='1';updateDestinationLevel()});notes.id='deliveryNotesField';addButton.type='button';addButton.id='addDeliveryItem';addButton.disabled=true;addButton.textContent='+ AGREGAR ELEMENTO';draft.id='deliveryDraft';draft.className='deliveryDraft';editButton.textContent='Editar colaborador';submit.type='submit';submit.disabled=true;submit.textContent='REGISTRAR ENTREGA';const actions=document.createElement('div'),cancel=document.createElement('button');actions.className='deliveryFormActions';cancel.type='button';cancel.id='cancelDeliveryBtn';cancel.textContent='CANCELAR';cancel.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();goBackPlaza()});actions.append(submit,cancel);const replacementField=document.createElement('fieldset');replacementField.id='deliveryReplacementField';replacementField.className='recipientCompany';replacementField.hidden=true;replacementField.disabled=true;replacementField.innerHTML='<legend>TRAE REPOSICIÓN</legend><label><input type="radio" name="bringsReplacement" value="yes"><span>SÍ</span></label><label><input type="radio" name="bringsReplacement" value="no"><span>NO</span></label><label><input type="radio" name="bringsReplacement" value="first"><span>PRIMERA ENTREGA</span></label>';form.append(itemLabel,assetField,quantityLabel,replacementField,$('#deliveryWarehouseField'),$('#deliveryRecipientCard'),destination,levelField,deliveryAreaField(),notes,addButton,draft,actions);form.dataset.deliveryMode=deliveryMode;arrangeDeliveryFields(form);form.elements.itemId.addEventListener('change',selectDeliveryItem);
     draft.addEventListener('change',event=>{
       const index=event.target.dataset.deliveryReplacement;
       if(index!==undefined&&deliveryDraft[index]&&Object.hasOwn(replacementAnswers,event.target.value)){
