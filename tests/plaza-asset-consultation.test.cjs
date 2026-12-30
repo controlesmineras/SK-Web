@@ -19,7 +19,7 @@ function harness(initial={},sessionUser={id:'operator',documento:'operator',role
   localStorage:{getItem:key=>storage.get(key)||null,setItem:(key,value)=>storage.set(key,value),removeItem:key=>storage.delete(key)}});
  for(const file of ['asset-history.js','asset-search.js','asset-record-rules.js','asset-sort.js','spare-groups.js','plaza/asset-returns.js'])vm.runInContext(read(file),ctx);
  const source=read('plaza/plaza.js').split('  injectItemSearchStyle();setupDeliveryForm();')[0];
- vm.runInContext(source+`\nrender=()=>{};downloadBlob=(blob,name)=>window.capture(blob,name);movementShift=()=>({shiftKeeperId:'keeper'});validateDeliveryRecipient=()=>true;
+ vm.runInContext(source+`\ntoken=sessionStorage.getItem("skPlazaToken");user=JSON.parse(sessionStorage.getItem("skPlazaUser"));render=()=>{};downloadBlob=(blob,name)=>window.capture(blob,name);movementShift=()=>({shiftKeeperId:'keeper'});validateDeliveryRecipient=()=>true;
  window.audit={rows:assetConsultationRows,renderDirectory:renderAssetConsultation,filtered:filteredAssetConsultation,days:assetRepairDays,excel:exportAssetConsultation,
   order:assetOrder,deliveryPickerRows,pickerRows:assetPickerRows,pickerHTML:assetPickerHTML,matcher:assetQueryMatcher,cells:assetDirectoryCells,heading:assetDirectoryHeading,
   blockReason:assetDeliveryBlockReason,available:assetAvailableForDelivery,options:availableAssets,saveDelivery:saveDeliveryBatch,summary:loanReturnSummary,sync,reconcile:reconcilePlazaSnapshot,

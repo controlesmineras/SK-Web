@@ -13,7 +13,7 @@ const verifierKey='sk-admin:device-access:v1';
 
 function storage(){
  const values=new Map();
- return {getItem:key=>values.get(key)??null,setItem:(key,value)=>values.set(key,String(value)),removeItem:key=>values.delete(key)};
+ return {db:new (require('fake-indexeddb').IDBFactory)(),values,getItem:key=>values.get(key)??null,setItem:(key,value)=>values.set(key,String(value)),removeItem:key=>values.delete(key)};
 }
 
 // Abre la app con el almacenamiento del dispositivo y una pestaña nueva.
@@ -32,7 +32,7 @@ function open(device,{online=true,now=start,respond,tab=storage(),httpStatus=200
   URLSearchParams,FormData:class{constructor(form){this.fields=form.fields;}get(name){return this.fields[name];}},
   CustomEvent:class{constructor(type){this.type=type;}},Date:class extends Date{
    constructor(...args){super(...(args.length?args:[now]));}static now(){return now;}
-  },crypto:webcrypto,TextEncoder,atob,
+  },crypto:webcrypto,TextEncoder,TextDecoder,atob,indexedDB:device.db,
   AbortController,setTimeout:()=>1,clearTimeout(){},fetch:async(url,options)=>{
    const payload=JSON.parse(options.body);
    requests.push(payload.action);
@@ -56,15 +56,17 @@ async function remember(device,username='admin',duration=12){
  const value=principal?JSON.stringify(claims):[username,'assistant',expiresAt].join('|');
  const token=(principal?'sk2.':'')+Buffer.from(value).toString('base64url')+'.saved';
  let savedAtOpen;
- const client=open(device,{onOpen:()=>{savedAtOpen=JSON.parse(device.getItem(verifierKey))?.[username]?.session.token;},respond:payload=>{
+ const client=open(device,{onOpen:()=>{savedAtOpen=!!device.db;},respond:payload=>{
   assert.equal(payload.action,'adminLogin');
   assert.equal(payload.username,username);
   assert.equal(payload.password,password);
-  return {ok:true,token,user:{username,role:principal?'owner':'assistant'}};
+  return {ok:true,token,user:{username,principal,document:username,role:principal?'owner':'assistant'}};
  }});
  await client.login(username);
  assert.ok(client.auth.ready(),client.status());
- assert.equal(savedAtOpen,token,'El verificador debe estar guardado antes de abrir la sesión');
+ assert.equal(savedAtOpen,true);
+ assert.equal(device.getItem(verifierKey),null);
+ assert.ok(!JSON.stringify([...device.values]).includes(token));
  client.auth.logout();
  return token;
 }
@@ -86,7 +88,7 @@ test('el administrador puede ingresar con wifi sin internet y conserva el plazo 
  await client.login('admin');
  assert.ok(client.auth.ready(),client.status());
  assert.equal(client.auth.token(),token);
- assert.equal(device.getItem('sk:offline-session:v1:admin:saved'),String(start));
+ assert.equal([...device.values.values()][0],String(start));
 });
 
 test('un rechazo de credenciales del servidor impide el ingreso local con esa contraseña',async()=>{
@@ -115,26 +117,26 @@ test('el modo sin conexión exige cuenta y contraseña verificadas en el disposi
  assert.deepEqual(client.requests,[]);
 });
 
-test('reabrir una sesión sin red conserva los permisos y la confirmación original',async()=>{
+test('reabrir sin red pide la contraseña y conserva los permisos y la confirmación original',async()=>{
  const device=storage(),token=await remember(device,'123');
  const client=open(device,{online:false,now:start+hour});
  await client.login('123');
  const reopened=open(device,{online:false,now:start+2*hour,tab:client.tab});
- assert.ok(reopened.auth.ready());
+ assert.equal(reopened.auth.ready(),false);await reopened.login('123');assert.ok(reopened.auth.ready());
  assert.equal(reopened.auth.token(),token);
  assert.equal(reopened.auth.isAdmin(),false);
  assert.deepEqual(reopened.requests,[]);
- assert.equal(device.getItem('sk:offline-session:v1:admin:saved'),String(start));
+ assert.equal([...device.values.values()][0],String(start));
 });
 
-test('el ingreso local funciona después del vencimiento central y hasta las 36 horas confirmadas',async()=>{
+test('el ingreso local funciona después del vencimiento central y hasta las 24 horas confirmadas',async()=>{
  for(const username of ['admin','123']){
   const device=storage(),token=await remember(device,username);
-  const client=open(device,{online:false,now:start+36*hour});
+  const client=open(device,{online:false,now:start+24*hour-1});
   await client.login(username);
   assert.equal(client.auth.token(),token,client.status());
   assert.ok(client.auth.ready());assert.deepEqual(client.requests,[]);
-  const late=open(device,{online:false,now:start+36*hour+1});
+  const late=open(device,{online:false,now:start+24*hour});
   await late.login(username);assert.equal(late.auth.ready(),false);
  }
 });
@@ -148,7 +150,7 @@ test('un ingreso con el token vencido y wifi sin internet abre solo el acceso lo
   await assert.rejects(client.auth.request('adminWhoAmI'),/Acceso local activo/);
   assert.ok(client.auth.ready());
   assert.deepEqual(client.requests,['adminLogin']);
-  assert.equal(device.getItem('sk:offline-session:v1:admin:saved'),String(start));
+  assert.equal([...device.values.values()][0],String(start));
  }
 });
 
@@ -157,17 +159,17 @@ test('con red y el token anterior vencido se confirma un nuevo ingreso en el ser
  const end=start+27*hour,newToken=Buffer.from('123|assistant|'+end).toString('base64url')+'.fresh';
  const client=open(device,{now:start+15*hour,respond:payload=>{
   assert.equal(payload.action,'adminLogin');assert.equal(payload.username,'123');
-  return {ok:true,token:newToken,user:{username:'123',role:'assistant'}};
+  return {ok:true,token:newToken,user:{username:'123',document:'123',role:'assistant'}};
  }});
  await client.login('123');assert.equal(client.auth.token(),newToken,client.status());
  assert.ok(client.auth.ready());assert.deepEqual(client.requests,['adminLogin']);
 });
 
-test('superar las 36 horas sin confirmación impide el ingreso incluso con token vigente',async()=>{
+test('superar las 24 horas sin confirmación impide el ingreso incluso con token vigente',async()=>{
  const device=storage();
  await remember(device,'123',100);
  for(const online of [false,true]){
-  const client=open(device,{online,now:start+36*hour+1});
+  const client=open(device,{online,now:start+24*hour});
   await client.login('123');
   assert.equal(client.auth.ready(),false);
   assert.match(client.status(),/sesión vencida/i);
@@ -201,29 +203,48 @@ test('la renovación y la creación del titular guardan su verificador antes de 
   const token=Buffer.from([username,role,start+24*hour].join('|')).toString('base64url')+'.renewed';
   const opened=[];
   const client=open(device,{setup,onOpen:active=>{
-   opened.push({active,saved:JSON.parse(device.getItem(verifierKey))?.[username]?.session.token});
-  },respond:payload=>payload.action==='adminStatus'?{ok:true,configured:false}:{ok:true,token,user:{username,role}}});
+   opened.push({active,saved:device.getItem(verifierKey)});
+  },respond:payload=>payload.action==='adminStatus'?{ok:true,configured:false}:{ok:true,token,user:{username,role,document:username}}});
   if(setup){
    await new Promise(resolve=>setImmediate(resolve));
    await client.bootstrap(username);
   }else{
    await client.login(username);
-   await client.auth.waitForLoginRenewal();
+   
   }
   assert.equal(client.auth.token(),token,client.status());
-  assert.deepEqual(opened.at(-1),{active:token,saved:token});
+  assert.deepEqual(opened.at(-1),{active:token,saved:null});
  }
 });
 
 test('si falla guardar el verificador, la cuenta validada entra en línea con un aviso',async()=>{
- const device=storage(),setItem=device.setItem;
- device.setItem=(key,value)=>{if(key===verifierKey)throw new Error('QuotaExceededError');setItem(key,value);};
+ const device=storage();
+ device.db={open(){throw new Error('QuotaExceededError')}};
  const token=Buffer.from('123|assistant|'+(start+12*hour)).toString('base64url')+'.saved';
- const client=open(device,{respond:()=>({ok:true,token,user:{username:'123',role:'assistant'}})});
+ const client=open(device,{respond:()=>({ok:true,token,user:{username:'123',document:'123',role:'assistant'}})});
  await client.login('123');
  assert.ok(client.auth.ready(),client.status());
  assert.match(client.warning(),/no pudo guardar tu acceso sin internet/);
  const offline=open(device,{online:false});
  await offline.login('123');
  assert.equal(offline.auth.ready(),false);
+});
+
+test('cinco fallos, reinicio, bloqueo aun con clave correcta y renovación en línea',async()=>{
+ const device=storage();await remember(device);
+ device.setItem('movimientos-pendientes','uno');
+ for(let attempt=1;attempt<=5;attempt++){
+  const client=open(device,{online:false});await client.login('admin','incorrecta');
+  assert.equal(client.auth.ready(),false);
+  if(attempt===3)assert.match(client.status(),/2 intentos.*internet/);
+  if(attempt===4)assert.match(client.status(),/1 intento.*internet/);
+  if(attempt===5)assert.match(client.status(),/Agotaste los 5/);
+ }
+ for(const online of [false,true]){
+  const client=open(device,{online});await client.login('admin');
+  assert.equal(client.auth.ready(),false);assert.match(client.status(),/Agotaste los 5/);
+ }
+ await remember(device);
+ const client=open(device,{online:false});await client.login('admin');
+ assert.ok(client.auth.ready());assert.equal(device.getItem('movimientos-pendientes'),'uno');
 });

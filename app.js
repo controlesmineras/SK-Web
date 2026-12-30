@@ -61,7 +61,7 @@ function countStore(s){return new Promise((ok,no)=>{const r=db.transaction(s).ob
  if(s==='personal'&&!String(o?.id??'').trim())o={...o,id:uuid(),createdAt:o?.createdAt||now(),updatedAt:now(),syncState:'pending'};if(o?.syncState==='pending')window.SKAdminAuth?.requireActive?.();return new Promise((ok,no)=>{
  const affectsProfile=isAssetRecordStore(s);
  const tables=s==='assets'?assetProfileTables:affectsProfile?[s,assetProfileStore]:[s];
- const tx=db.transaction(affectsProfile?[...tables,historyMetadataStore]:tables,'readwrite'),table=tx.objectStore(s);let failure=null;
+ const tx=db.transaction(affectsProfile?[...tables,historyMetadataStore]:tables,'readwrite',{durability:'strict'}),table=tx.objectStore(s);let failure=null;
  if(affectsProfile)checkClosedTestWrite(tx,s,o,error=>{failure=error;tx.abort()});
  // Los datos sincronizados o de semilla se leen íntegros. Solo se validan escrituras locales.
  function valid(previous){
@@ -113,7 +113,7 @@ function countStore(s){return new Promise((ok,no)=>{const r=db.transaction(s).ob
   };
  }else table.put(o);
  tx.oncomplete=()=>{ok(o);if(o?.syncState==='pending')window.dispatchEvent(new Event('skweb-local-change'))};tx.onerror=()=>no(failure||tx.error);tx.onabort=()=>no(failure||tx.error||new Error('La escritura local fue cancelada'));
-})}function clearStore(s){return new Promise((ok,no)=>{const related=s==='assets'||assetEventStores.includes(s),tx=db.transaction(related?[s,assetProfileStore]:s,'readwrite');if(related)tx.objectStore(assetProfileStore).clear();const r=tx.objectStore(s).clear();r.onsuccess=()=>ok();r.onerror=()=>no(r.error)})}function historyStateValid(value){return value?.version===1&&Number.isSafeInteger(value.epoch)&&value.epoch>=1&&Number.isFinite(Date.parse(value.compactedAt))&&Number.isFinite(Date.parse(value.cutoffAt))}
+})}function clearStore(s){return new Promise((ok,no)=>{const related=s==='assets'||assetEventStores.includes(s),tx=db.transaction(related?[s,assetProfileStore]:s,'readwrite',{durability:'strict'});if(related)tx.objectStore(assetProfileStore).clear();const r=tx.objectStore(s).clear();r.onsuccess=()=>ok();r.onerror=()=>no(r.error)})}function historyStateValid(value){return value?.version===1&&Number.isSafeInteger(value.epoch)&&value.epoch>=1&&Number.isFinite(Date.parse(value.compactedAt))&&Number.isFinite(Date.parse(value.cutoffAt))}
 function historySnapshotOlder(previous,state,snapshotAt){
  if(!previous?.historyState)return false;
  if(!historyStateValid(state))return true;
@@ -122,7 +122,7 @@ function historySnapshotOlder(previous,state,snapshotAt){
 }
 function saveHistoryMetadata(data){return new Promise((resolve,reject)=>{
  if(!historyStateValid(data?.historyState))return resolve();
- const tx=db.transaction(historyMetadataStore,'readwrite'),table=tx.objectStore(historyMetadataStore),read=table.get('global');
+ const tx=db.transaction(historyMetadataStore,'readwrite',{durability:'strict'}),table=tx.objectStore(historyMetadataStore),read=table.get('global');
  read.onsuccess=()=>{if(historySnapshotOlder(read.result,data.historyState,data.updatedAt))return;
   table.put({id:'global',historyState:data.historyState,snapshotAt:data.updatedAt||'',historyDocumentIndex:Array.isArray(data.historyDocumentIndex)?data.historyDocumentIndex:read.result?.historyDocumentIndex||[]});
  };
@@ -132,7 +132,7 @@ function putHistoricalChange(table,original,changed){
  window.SKAdminAuth?.requireActive?.();
  return new Promise((resolve,reject)=>{
   const related=isAssetRecordStore(table);
-  const tx=db.transaction(related?[table,historyMetadataStore]:table,'readwrite'),store=tx.objectStore(table);let failure;
+  const tx=db.transaction(related?[table,historyMetadataStore]:table,'readwrite',{durability:'strict'}),store=tx.objectStore(table);let failure;
   if(related)checkClosedTestWrite(tx,table,changed,error=>{failure=error;tx.abort()});
   const read=store.get(original.id);
   read.onsuccess=()=>{
@@ -145,7 +145,7 @@ function putHistoricalChange(table,original,changed){
 }
 function replaceStoreRows(s,rows,sentRows,options={}){return new Promise((ok,no)=>{
  const related=isAssetRecordStore(s),tables=[s,historyMetadataStore,...(related?[assetProfileStore]:[])];
- const tx=db.transaction(tables,'readwrite'),store=tx.objectStore(s),meta=tx.objectStore(historyMetadataStore);let accepted=true;
+ const tx=db.transaction(tables,'readwrite',{durability:'strict'}),store=tx.objectStore(s),meta=tx.objectStore(historyMetadataStore);let accepted=true;
  const write=values=>{store.clear();for(const row of values)if(row?.id)store.put(row)};
  const checked=meta.get(s);
  checked.onsuccess=()=>{
@@ -206,7 +206,7 @@ function replaceStoreRows(s,rows,sentRows,options={}){return new Promise((ok,no)
 // Recover only records still present in this device. Rename their key atomically,
 // retaining the actual personal data and queueing the repaired record for upload.
 function repairPersonalIds(){return new Promise((resolve,reject)=>{
- const tx=db.transaction('personal','readwrite'),table=tx.objectStore('personal'),request=table.getAll();let repaired=0;
+ const tx=db.transaction('personal','readwrite',{durability:'strict'}),table=tx.objectStore('personal'),request=table.getAll();let repaired=0;
  request.onsuccess=()=>{for(const row of request.result){
   if(String(row.id??'').trim())continue;
   const fixed={...row,id:uuid(),createdAt:row.createdAt||now(),updatedAt:now(),syncState:'pending'};

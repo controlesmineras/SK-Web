@@ -55,7 +55,7 @@ window.crearResumenSK=(navegarEquipos,consultarBodega)=>{
  const deVarias=g=>g.multiple&&g.identificado;
  const idEvento=r=>JSON.stringify([r.warehouse,r.eventId]);
  let datos=null,bodegas={},items=[],seleccion='',persona='',vista='resumen',sort='nombre',asc=true,estado=null;
- let minaElegida=null;
+ let minaElegida=null,disponibles=null;
  const minaRegistrada=mina=>mina||'Sin mina registrada';
  const areaRegistrada=area=>area||'Sin área registrada';
  const fechaInventario=new Intl.DateTimeFormat('es-CO',{dateStyle:'medium',timeStyle:'short',timeZone:'America/Bogota'});
@@ -299,7 +299,8 @@ function tiempoDesdeIngreso(fechaIngreso,ahora){
    celda.dataset.bodega=id;celda.title=desc;
    celda.setAttribute('aria-label',desc);
    celda.setAttribute('aria-pressed',String(datos.warehouse===id));
-   celda.disabled=valor===sinManejo;
+   celda.disabled=valor===sinManejo||Boolean(disponibles&&!disponibles.includes(id));
+   if(disponibles&&!disponibles.includes(id))celda.title=desc+' · Sin resumen descargado';
    celda.append(el('span',nombre,'nombreSede'),el('span',corto,'cortoSede'));
    if(porSede.has(id))celda.append(valor===sinManejo?prohibido(desc):el('b',it.fixed&&!Number.isFinite(valor)?'Pend.':n(valor)));
    if(porSede.get(id)?.saldoAnterior)celda.append(prohibido(desc));
@@ -1101,12 +1102,13 @@ function tiempoDesdeIngreso(fechaIngreso,ahora){
   for(const id of ['horaCorte','tablaEquipos','listaR','elementosR','indicadores','descR','pieR','notaR','ordenR','saldosR','alertaR'])$(id).replaceChildren();
   fechasMes();$('alertaR').hidden=true;$('vistaDatos').hidden=true;
  }
- function recibir(data,nombres){
+ function recibir(data,nombres,cortes){
+  disponibles=cortes||null;
   if(datos&&datos.warehouse!==data.warehouse)resetPanel();
   cerrarMeses();cerrarFichas();preparar(data);datos=data;bodegas=nombres||{};origenActivos(data);
   mostrarMinas();
   if(carpeta&&!items.some(t=>t.group===carpeta)){seleccion='';resetPanel();}
-  $('horaCorte').textContent='Consulta · '+stamp.format(new Date(data.asOf));
+  $('horaCorte').textContent=(disponibles?'Corte guardado · ':'Consulta · ')+stamp.format(new Date(data.asOf));
   $('vistaDatos').hidden=false;pintar();
  }
  $('buscarPor').onchange=()=>{cambiarBusqueda();$('elemento').focus();};

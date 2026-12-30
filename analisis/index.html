@@ -12,7 +12,7 @@
  <link rel="manifest" href="manifest.webmanifest?v=20261222-session-tools">
  <link rel="icon" type="image/svg+xml" sizes="any" href="icono-analisis.svg">
  <link rel="apple-touch-icon" sizes="180x180" href="icono-analisis-180.png">
- <link rel="stylesheet" href="styles.css?v=20261229-102250">
+ <link rel="stylesheet" href="styles.css?v=20261230-24h">
  <link rel="stylesheet" href="maquinas.css?v=d4155a7679">
  <link rel="stylesheet" href="consulta.css?v=8973dfdab6">
  <link rel="stylesheet" href="metricas.css?v=faf121d1f7">
@@ -24,15 +24,16 @@
  <script src="columnas.js?v=49d9d1cdb5" defer></script>
  <script src="../sync-config.js?v=9056f91c3b" defer></script>
  <script src="../asset-record-rules.js?v=20261229-105108" defer></script>
- <script src="datos.js?v=20261229-102250" defer></script>
- <script src="sesion.js?v=20261222-session-tools" defer></script>
+ <script src="../app-entry.js?v=20261230-24h" defer></script>
+ <script src="datos.js?v=20261230-24h" defer></script>
+ <script src="sesion.js?v=20261230-24h" defer></script>
  <script src="consulta.js?v=5513d3ad5e" defer></script>
  <script src="reposicion.js?v=040140894a" defer></script>
  <script src="metricas.js?v=dfbf1e2680" defer></script>
  <script src="maquinas.js?v=20261229-094926" defer></script>
- <script src="resumen.js?v=20261229-102250" defer></script>
+ <script src="resumen.js?v=20261230-24h" defer></script>
  <script src="install-ui.js?v=20261222-session-tools" defer></script>
- <script src="app.js?v=20261222-session-tools" defer></script>
+ <script src="app.js?v=20261230-24h" defer></script>
  <script src="../huy-sano-signature.js?v=20261222-global-menu-language" defer></script>
 </head>
 <body>
@@ -76,6 +77,7 @@
      <div class="recarga"><span id="horaCorte"></span><button class="principal" id="recargar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.4-6.2L3 8m0-6v6h6"/></svg>Actualizar</button></div>
     <button hidden id="exportar" disabled title="Guardar todas las páginas de la consulta en un archivo CSV"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>Exportar CSV</button>
    </div>
+   <p id="corteLocal" role="status" hidden></p>
    <div id="avisoPanel" hidden><p id="aviso" role="status" hidden></p><button hidden id="reintento">Reintentar</button></div>
    <section id="general">
     <div class="acciones">

@@ -157,7 +157,7 @@ test('un inicio de sesión explícito pide elegir incluso al repetir cuenta y la
   });
   const source=read('plaza/plaza.js');
   const shift=source.slice(source.indexOf('  const plazaShiftId='),source.indexOf('  function renderShiftStatus()'));
-  const login=source.slice(source.indexOf('  async function acceptLogin('),source.indexOf('  async function renewLogin('));
+  const login=source.slice(source.indexOf('  async function acceptLogin('),source.indexOf('  function logout(){'));
   vm.runInContext(`let user,token;const data={personal:[{documento:'222',nombre:'Relevo',cargo:'Mecánico'}]};`+shift+login,ctx);
   for(const role of ['admin','plaza_operator','plaza_assistant']){
     const session={user:{id:'operador',documento:'111',nombre:'Operador',role},token:'sesión'};

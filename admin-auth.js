@@ -3,57 +3,12 @@
 // Autenticación y permisos de SK Web Admin.
 (()=>{
 'use strict';
-function createDeviceAccess(namespace) {
-    const key = namespace + ':device-access:v1';
-    const id = (value) => String(value).trim().toLowerCase();
-    const read = () => { try {
-        return Object.assign(Object.create(null), JSON.parse(localStorage.getItem(key) || '{}'));
-    }
-    catch {
-        return Object.create(null);
-    } };
-    const write = (rows) => localStorage.setItem(key, JSON.stringify(rows));
-    const hex = (bytes) => Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
-    async function hash(password, salt) { const material = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']); return hex(new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: new TextEncoder().encode(salt), iterations: 150000, hash: 'SHA-256' }, material, 256))); }
-    return {
-        async remember(username, password, session, stillCurrent) {
-            const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
-            const derived = await hash(password, salt);
-            if (!stillCurrent()) return;
-            const rows = read();
-            rows[id(username)] = { salt, hash: derived, session, confirmedAt: new Date().toISOString() };
-            write(rows);
-        },
-        async verify(username, password) { const row = read()[id(username)]; if (!row || await hash(password, row.salt) !== row.hash)
-            return null; return row.session; },
-        matches(identity,token) { return !!identity&&read()[id(identity)]?.session?.token===token; },
-        byToken(token) { return Object.values(read()).find(row => row.session?.token === token)?.session || null; },
-        refresh(token, session) { const rows = read(); for (const row of Object.values(rows))
-            if (row.session?.token === token) {
-                row.session = session;
-                row.confirmedAt = new Date().toISOString();
-            } write(rows); },
-        revokeToken(token) { const rows = read(); for (const name of Object.keys(rows))
-            if (rows[name].session?.token === token)
-                delete rows[name]; write(rows); }
-    };
-}
-
-const deviceAccess=createDeviceAccess('sk-admin');
+const deviceAccess=window.SKEntry.createDeviceAccess('sk-admin');
 
 const $=s=>document.querySelector(s),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let token=sessionStorage.getItem('skAdminToken')||'',user=null,validated=false,users=[];
+for(const key of ['skAdminToken','skAdminUser','skAdminIdentity'])sessionStorage.removeItem(key);
+let token='',identity='',user=null,validated=false,users=[];
 const sessionPolicy=window.SKEntry.sessionPolicy('admin',()=>token,()=>logout());
-let backgroundRenewal=null;
-function startLoginRenewal(username,password,previousToken){
- const attempt=renewLogin(username,password,previousToken);backgroundRenewal=attempt;
- void attempt.finally(()=>{if(backgroundRenewal===attempt)backgroundRenewal=null});
-}
-async function waitForLoginRenewal(){
- if(!backgroundRenewal)return;
- let timeout;try{await Promise.race([backgroundRenewal,new Promise(resolve=>{timeout=setTimeout(resolve,18000)})])}finally{clearTimeout(timeout)}
-}
-try{user=JSON.parse(sessionStorage.getItem('skAdminUser')||'null')}catch(_){sessionStorage.removeItem('skAdminUser')}
 function validUser(value){return Boolean(value&&typeof value==='object'&&typeof value.username==='string'&&value.username.trim()&&['owner','admin','assistant'].includes(value.role))}
 
 const normalizeLogin=value=>String(value??'').trim().toLowerCase();
@@ -139,11 +94,10 @@ function checkInventoryRequest(payload){
  if(blocked)throw new Error('Solo el administrador maestro puede gestionar los criterios de inventario y los catálogos de opciones.');
 }
 function canView(view){if(view==='inventoryItems'||view==='inventoryQuantities'||view==='optionCatalog')return canManageCriteria();return view!=='consumption'&&view!=='inventoryStockAdmin'&&ready()&&(isAdmin()||assistantViews.has(view))}
-function openSession(result,identity){
+function openSession(result,loginId){
  const nextUser=checkSession(result,result.token);
  if(!sessionPolicy.allows(result.token))throw new Error(sessionPolicy.loginMessage);
- sessionStorage.setItem('skAdminIdentity',normalizeLogin(identity));
- sessionStorage.setItem('skAdminToken',result.token);sessionStorage.setItem('skAdminUser',JSON.stringify(nextUser));
+ identity=normalizeLogin(loginId);
  token=result.token;user=nextUser;validated=true;
  applyPermissions();hideGate();
  window.dispatchEvent(new CustomEvent('skadmin-authenticated',{detail:{user}}));
@@ -169,18 +123,7 @@ async function confirmOnlineLogin(username,password,result,previousToken=token){
  }
  warning.textContent='Ingresaste con conexión. El dispositivo no pudo guardar tu acceso sin internet. Revisa el espacio disponible y vuelve a ingresar con conexión.';
 }
-function revokeSavedLogin(rejectedToken){
- try{deviceAccess.revokeToken(rejectedToken)}finally{sessionPolicy.reject(rejectedToken,true)}
-}
-async function renewLogin(username,password,previousToken){
- try{
-  const result=await request('adminLogin',{username,password});
-  if(token===previousToken)await confirmOnlineLogin(username,password,result,previousToken);
- }catch(error){
-  if(rejectedCredentials(error))revokeSavedLogin(previousToken);
- }
-}
-function logout(){sessionStorage.removeItem('skAdminIdentity');sessionStorage.removeItem('skAdminToken');sessionStorage.removeItem('skAdminUser');token='';user=null;validated=false;location.reload()}
+function logout(){deviceAccess.forget();identity='';token='';user=null;validated=false;location.reload()}
 document.addEventListener('click',event=>{
  if(event.target.closest('#adminHomeLogout')){sessionPolicy.signedOut?.();logout()}
 });
@@ -243,30 +186,20 @@ function showAccessRetry(error){$('#adminAuthIntro').textContent='No fue posible
 async function login(username,password){
  username=username.trim();
  if(!username||!password)throw new Error('Ingresa tu documento o admin y tu contraseña.');
- const saved=await deviceAccess.verify(username,password);
- const cached=saved&&validEntry(username,saved.user)?saved:null;
- const available=cached&&sessionPolicy.allows(cached.token);
- if(!navigator.onLine){
-  if(available)return openSession(cached,username);
-  throw new Error(cached?sessionPolicy.loginMessage:'Acceso local no disponible. Verifica el documento o admin y la contraseña o ingresa primero con conexión en este dispositivo.');
- }
- if(available&&sessionPolicy.onlineSessionValid(cached.token)&&username.trim().toLowerCase()!=='admin'){
-  openSession(cached,username);
-  startLoginRenewal(username,password,cached.token);
-  return;
- }
- let result;
- try{
-  result=await request('adminLogin',{username,password});
- }catch(error){
-  if(error instanceof AccessConnectionError&&cached){
-   if(sessionPolicy.allows(cached.token))return openSession(cached,username);
-   throw new Error(sessionPolicy.loginMessage);
+ if(navigator.onLine){
+  let result;
+  try{result=await request('adminLogin',{username,password})}
+  catch(error){
+   if(!(error instanceof AccessConnectionError)){
+    if(rejectedCredentials(error))await deviceAccess.denied(username,password,error,sessionPolicy);
+    throw error;
+   }
   }
-  if(cached&&rejectedCredentials(error))revokeSavedLogin(cached.token);
-  throw error;
+  if(result)return confirmOnlineLogin(username,password,result);
  }
- await confirmOnlineLogin(username,password,result);
+ const saved=await deviceAccess.verify(username,password);
+ if(!saved||!validEntry(username,saved.user))throw new Error('Acceso local no disponible. Verifica tu documento y contraseña o ingresa primero con internet.');
+ openSession(saved,username);
 }
 function loginForm(){
  gate();
@@ -279,11 +212,11 @@ function loginForm(){
   button.disabled=true;$('#adminAuthStatus').textContent='Verificando…';
   try{await login(String(fields.get('username')),String(fields.get('password')||''))}
   catch(error){$('#adminAuthStatus').textContent=accessErrorMessage(error)}
-  finally{button.disabled=false}
+  finally{const input=$('#adminLoginForm')?.elements?.password;if(input)input.value='';button.disabled=false}
  });
 }
 function bootstrapForm(){const box=gate();$('#adminAuthIntro').textContent='Crea tu cuenta de Administrador principal. Este paso se realiza una sola vez.';$('#adminAuthBody').innerHTML='<form id="adminBootstrapForm"><label>NOMBRE<input name="name" autocomplete="name" required></label><label>USUARIO<input name="username" minlength="4" autocomplete="username" autocapitalize="none" required></label><label>CONTRASEÑA<input name="password" type="password" minlength="8" autocomplete="new-password" required></label><label>CONFIRMAR CONTRASEÑA<input name="confirmPassword" type="password" minlength="8" autocomplete="new-password" required></label><button>CREAR ADMINISTRADOR PRINCIPAL</button></form>';$('#adminBootstrapForm').addEventListener('submit',async event=>{event.preventDefault();const button=event.currentTarget.querySelector('button'),fields=new FormData(event.currentTarget),password=String(fields.get('password'));if(password!==String(fields.get('confirmPassword')))return $('#adminAuthStatus').textContent='Las contraseñas no coinciden.';button.disabled=true;$('#adminAuthStatus').textContent='Creando acceso seguro…';try{const result=await request('adminBootstrap',{name:fields.get('name'),username:fields.get('username'),password},true);try{await confirmOnlineLogin(String(fields.get('username')),password,result)}catch(error){loginForm();throw error}}catch(error){$('#adminAuthStatus').textContent=error.message}finally{button.disabled=false}})}
-function hideGate(){$('#adminAuthGate')?.setAttribute('hidden','')}
+function hideGate(){$('#adminBootstrapForm')?.reset?.();$('#adminAuthGate')?.setAttribute('hidden','')}
 function applyPermissions(){document.body.dataset.adminRole=ready()?user.role:'';const home=$('#home .homeAccess');if(home&&isAdmin()&&!$('#adminUsersBtn')){const button=document.createElement('button');button.id='adminUsersBtn';button.type='button';button.className='homeAccessBtn adminUsersBtn';button.innerHTML='<span class="adminAccessLock" aria-hidden="true">🔐</span><span>USUARIOS WEB ADMIN</span><img class="adminAccessLogo" src="icons/sk-admin-win-256.png" width="34" height="34" alt="">';button.addEventListener('click',openUsers);
  const row=home.querySelector('.adminAccessRow')||home;
  row.insertBefore(button,row.querySelector('.plazaAccessBtn'));
@@ -331,24 +264,14 @@ async function refreshAccess(){if(!token||!sessionPolicy.check()||!navigator.onL
   return;
  }
  const previousToken=token;try{const result=await request('adminWhoAmI');if(token!==previousToken)return;const current=checkSession(result,token);
- const identity=sessionStorage.getItem('skAdminIdentity')||(user?.role==='owner'?'admin':user?.document);
+
  if(current.username!==user.username||current.role!==user.role||!validEntry(identity,current,true)||
     (user.principal===true&&current.principal!==true)){
-  deviceAccess.revokeToken(token);logout();return;
+  await deviceAccess.revokeToken(token);sessionPolicy.reject(token);return;
  }
- user=current;validated=true;sessionStorage.setItem('skAdminUser',JSON.stringify(user));deviceAccess.refresh(token,{token,user});applyPermissions();}catch(error){if(token!==previousToken)return;if(/cuenta.*no tiene acceso|acceso no autorizado|desactiv/i.test(error.message)){deviceAccess.revokeToken(token);logout();}else if(/sesión.*venció|inicia sesión/i.test(error.message)){const status=$('#syncStatus');if(status)status.textContent='Acceso local · vuelve a ingresar para renovar la sincronización';}}}
+ user=current;validated=true;applyPermissions();await deviceAccess.refresh(token,{token,user});}catch(error){if(token!==previousToken)return;if(/cuenta.*no tiene acceso|acceso no autorizado|desactiv/i.test(error.message)){await deviceAccess.revokeToken(token);sessionPolicy.reject(token);}else if(/sesión.*venció|inicia sesión/i.test(error.message)){const status=$('#syncStatus');if(status)status.textContent='Acceso local · vuelve a ingresar para renovar la sincronización';}}}
 
-function restoreEntry(){
- if(!token)return;
- const identity=sessionStorage.getItem('skAdminIdentity');
- const saved=deviceAccess.byToken(token);
- const known=saved&&saved.user?.role==='owner'?'admin':saved?.user?.document;
- const matching=identity||deviceAccess.matches(known,token)&&known;
- if(validEntry(matching,user,!!identity))return;
- sessionStorage.removeItem('skAdminToken');sessionStorage.removeItem('skAdminUser');sessionStorage.removeItem('skAdminIdentity');
- token='';user=null;
-}
-async function init(){restoreEntry();gate().hidden=false;validated=false;applyPermissions();if(token&&!sessionPolicy.check())return;if(token&&validUser(user)){validated=true;applyPermissions();hideGate();window.dispatchEvent(new CustomEvent('skadmin-authenticated',{detail:{user}}));if(navigator.onLine)void refreshAccess();return;}if(token){try{const current=await request('adminWhoAmI');user=checkSession(current,token);validated=true;sessionStorage.setItem('skAdminUser',JSON.stringify(user));applyPermissions();hideGate();return;}catch{token='';user=null;sessionStorage.removeItem('skAdminToken');sessionStorage.removeItem('skAdminUser');}}
+async function init(){gate().hidden=false;validated=false;applyPermissions();
 loginForm();$('#adminAuthStatus').textContent=sessionPolicy.notice();if(new URLSearchParams(location.search).get('setupAdmin')==='1'){try{const status=await request('adminStatus');if(status.configured===false&&!ready())bootstrapForm()}catch(error){if(!ready())$('#adminAuthStatus').textContent=accessErrorMessage(error)}}}
 window.addEventListener('online',()=>void refreshAccess());window.addEventListener('skweb-synced',()=>void refreshAccess());
 
@@ -357,7 +280,8 @@ window.addEventListener('skadmin-permissions',polishAdminUsersButton);
 document.addEventListener('click',event=>{const button=event.target.closest?.('[data-view],[data-home-view],[data-open]');if(!button)return;const view=button.dataset.view||button.dataset.homeView||button.dataset.open;if(button.classList.contains('homeAccessRegister'))return;if(view&&!canView(view)){event.preventDefault();event.stopImmediatePropagation()}},true);
 document.addEventListener('submit',event=>{const view=event.target.closest?.('main .view');if(view&&!canView(view.id)){event.preventDefault();event.stopImmediatePropagation()}},true);
 
-window.SKAdminAuth={requireOnlineSession,waitForLoginRenewal,requireActive:()=>sessionPolicy.requireActive(token),sessionRejected:sessionPolicy.reject,synced:sessionPolicy.synced,token:()=>token,user:()=>user,ready,isOwner,isAdmin,retiredReadOnly,canCorrectRetirement,canChangeNovelty,requireAssetOperation,canManageAssets,canManageCriteria,canWriteInventory,canView,request,logout,openUsers};
+// El ingreso central se espera antes de mostrar la pantalla de inicio.
+window.SKAdminAuth={requireOnlineSession,waitForLoginRenewal:async()=>{},requireActive:()=>sessionPolicy.requireActive(token),sessionRejected:sessionPolicy.reject,synced:sessionPolicy.synced,token:()=>token,user:()=>user,ready,isOwner,isAdmin,retiredReadOnly,canCorrectRetirement,canChangeNovelty,requireAssetOperation,canManageAssets,canManageCriteria,canWriteInventory,canView,request,logout,openUsers};
  function mountSettings(){
   const auth=window.SKAdminAuth,host=document.querySelector('#adminUserManagement .adminAccessRow');
   if(!host||!auth)return;

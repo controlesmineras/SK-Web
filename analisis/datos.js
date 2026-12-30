@@ -836,9 +836,9 @@ function validar(q,warehouse,detalle){
  const {from='',to=''}=filtros({warehouse,from:q.from,to:q.to});
  return {warehouse,from,to};
 }
-function crear(resumen,datos,corte,token,consultar,activa){
+function crear(resumen,datos,corte,token,consultar,activa,local){
  if(!Number.isSafeInteger(corte?.at)||corte.at<1||corte.at>Date.now())corte=null;
- directorio(resumen,datos,corte,token);
+ if(!local)directorio(resumen,datos,corte,token);
  const cat=catalogo(resumen,datos,corte,token);
  const {warehouse}=resumen;
  const movimientos=Array.isArray(datos.movimientosAnalisis)?datos.movimientosAnalisis:null;
@@ -851,6 +851,25 @@ function crear(resumen,datos,corte,token,consultar,activa){
  async function obtener(k,articulo){
   const {from,to}=k;
   const q={warehouse,from,to};
+  if(local){
+   // El corte contiene solo filas ya validadas y proyectadas para las métricas.
+   if(!local.periodo)return noDisponible('Este corte no incluye movimientos. Consulta el resumen con internet.');
+   const filtrado={...local.periodo};
+   for(const campo of ['incomes','assetDeliveries','loans','transfers','replacements']){
+    const rows=filtrado[campo];
+    if(!Array.isArray(rows)||!from&&!to)continue;
+    filtrado[campo]=rows.filter(r=>{
+     const dia=r.date.slice(0,10);
+     if(!dia){
+      const aviso=campo==='incomes'?'incomeNotice':campo==='replacements'?'replacementNotice':'assetNotice';
+      if(!filtrado[aviso])filtrado[aviso]='Corte parcial. Hay movimientos sin fecha.';
+      return false;
+     }
+     return (!from||dia>=from)&&(!to||dia<=to);
+    });
+   }
+   return filtrado;
+  }
   const res=recolector(q,cat,token);
   const grupos=['blendingIncomes','incomes','warehouseMovements'];
   if(!articulo||articulo.epp)grupos.push('blendingDeliveries');
@@ -959,7 +978,7 @@ function descargar(nombre,partes){
   setTimeout(()=>URL.revokeObjectURL(url),30000);
  }
 }
-return function crear({token,lectura,vigente,avance,validar}){
+return function crear({token,lectura,vigente,avance,validar,copias,guardar}){
  let lector=null,ultima=null,ocupado=false;
  // Las lecturas de período y de detalle son independientes de la página del histórico.
  async function tarea(fn){
@@ -998,6 +1017,17 @@ return function crear({token,lectura,vigente,avance,validar}){
  }
  async function resumen(warehouse){
   if(typeof warehouse!=='string'||!Object.hasOwn(bodegas,warehouse))fallo('Selecciona una bodega válida.');
+  if(copias){
+   const local=copias[warehouse];
+   if(!local||local.resumen?.warehouse!==warehouse)fallo('No hay un resumen guardado de esta bodega.');
+   const resultado=local.resumen;
+   const sesion=estadisticas.crear(resultado,{},null,'',null,()=>{
+    vigente();
+    if(lector!==sesion)fallo('La selección cambió.');
+   },local);
+   lector=sesion;
+   return resultado;
+  }
   const campos={warehouse,detalle:true,fichas:true,personal:true};
   let datos=await pedir('skAnalisisV1',campos);
   const catalogo=datos===sinInventario;
@@ -1014,6 +1044,12 @@ return function crear({token,lectura,vigente,avance,validar}){
   };
   const sesion=estadisticas.crear(resultado,datos,null,token,historico,activa);
   lector=sesion;
+  if(guardar){
+   // Nunca almacenar el histórico crudo ni solicitar más datos para crear la copia.
+   const periodo=Array.isArray(datos.movimientosAnalisis)?await sesion.periodo({warehouse}):null;
+   vigente();
+   await guardar(warehouse,{resumen:resultado,periodo});
+  }
   return resultado;
  }
  async function estadistica(nombre,datos){

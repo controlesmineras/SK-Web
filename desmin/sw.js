@@ -1,4 +1,4 @@
-const CACHE='sk-desmin-shell-20261229-233451';
+const CACHE='sk-desmin-shell-20261230-101500';
 if(typeof importScripts==='function')importScripts('../update-worker.js');
 const files=['../plaza/icono-informacion.png','../asset-sort.js?v=20261218-002206','../asset-directory.css?v=20261229-101249','../produccion/history-query.js?v=20261213-170506',
  "../login.css?v=20261212-125457",
@@ -16,7 +16,7 @@ const files=['../plaza/icono-informacion.png','../asset-sort.js?v=20261218-00220
  "../produccion/warehouse.css?v=20261218-111230",
  "app.css?v=20261212-125457",
  "../sync-config.js",
- "../app-entry.js?v=20261222-113759",
+ "../app-entry.js?v=20261230-24h",
  "../huy-sano-signature.css?v=20261222-sync-menu-row",
  "../huy-sano-signature.js?v=20261222-global-menu-language",
  "../record-text-limits.js?v=desmin-20261211-094057","../quantity-input.js?v=20261218-191600",
@@ -29,9 +29,9 @@ const files=['../plaza/icono-informacion.png','../asset-sort.js?v=20261218-00220
  "../plaza/spare-picker.js?v=20261221-190204",
  "../date-calendar.js?v=20261217-234723",
  "../consumption-query-v2.js?v=desmin-20261211-094057",
- "app.js?v=20261221-190204",
- "../produccion/warehouse-store.js?v=20261220-142948",
- "../produccion/warehouse.js?v=20261229-233451",
+ "app.js?v=20261230-101500",
+ "../produccion/warehouse-store.js?v=20261230-101500",
+ "../produccion/warehouse.js?v=20261230-101500",
  "../produccion/install-ui.js?v=20261217-065314"
 ];
 self.addEventListener('install',event=>event.waitUntil((async()=>{

@@ -127,7 +127,7 @@ test('renovación, retiro y cierre individual invalidan sesiones y enlaces pendi
  for(const kind of ['activate','invite','disable'])assert(rows.some(x=>x.kind===kind&&x.actor.username==='cuentaadmin'));
  assert.doesNotMatch(JSON.stringify(report),/password|token|revision|clave-nueva/);
 });
-test('vigencia de 24 horas, sesiones de 12 horas y ficha vigente',()=>{
+test('invitaciones y sesiones de Análisis de 24 horas con ficha vigente',()=>{
  const r=local();
  const first=ok(r.invite());
  r.advance(24*3600000+1);fail(r.accept(first.token),/venció/);
@@ -143,7 +143,8 @@ test('vigencia de 24 horas, sesiones de 12 horas y ficha vigente',()=>{
  r.person.active=false;fail(r.who(s.token));fail(r.login());
  r.person.active=true;r.person.deleted=true;fail(r.who(s.token));
  r.person.deleted=false;
- r.advance(12*3600000);fail(r.who(s.token));
+ r.advance(24*3600000-1);ok(r.who(s.token));
+ r.advance(1);fail(r.who(s.token),/venció/);
  assert.equal(r.writes(),0);
 });
 test('login unificado de administradores, sin emitir un token administrativo y con validación continua',()=>{

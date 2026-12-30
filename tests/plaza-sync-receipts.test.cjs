@@ -17,7 +17,7 @@ function client(){
  vm.runInContext(read('spare-groups.js'),ctx);vm.runInContext(read('asset-history.js'),ctx);vm.runInContext(read('asset-record-rules.js'),ctx);
  ctx.window.SKPlazaLocal={write:async next=>{persisted=JSON.stringify(next)}};
  const start=read('plaza/plaza.js').split('  injectItemSearchStyle();setupDeliveryForm();')[0];
- vm.runInContext(start+'\nrender=()=>{};movementShift=()=>({});window.audit={sync,queryStock,availableAssets,mode:value=>{deliveryMode=value},get:()=>data,set:value=>{data=value;appReady=true;window.SKPlazaLocal.write(value)},post:fn=>{post=fn},periodicSync,refreshSharedData,refreshSyncedView,setView:view=>{currentView=view},expireAttempt:()=>{lastSyncAttempt=0},saveDeliveryBatch,prepareDelivery:rows=>{deliveryDraft=rows;validateDeliveryRecipient=()=>true;discardDeliveryForm=()=>{};renderRecentQueries=()=>{}}};})();',ctx);
+ vm.runInContext(start+'\ntoken=sessionStorage.getItem("skPlazaToken");user=JSON.parse(sessionStorage.getItem("skPlazaUser"));render=()=>{};movementShift=()=>({});window.audit={sync,queryStock,availableAssets,mode:value=>{deliveryMode=value},get:()=>data,set:value=>{data=value;appReady=true;window.SKPlazaLocal.write(value)},post:fn=>{post=fn},periodicSync,refreshSharedData,refreshSyncedView,setView:view=>{currentView=view},expireAttempt:()=>{lastSyncAttempt=0},saveDeliveryBatch,prepareDelivery:rows=>{deliveryDraft=rows;validateDeliveryRecipient=()=>true;discardDeliveryForm=()=>{};renderRecentQueries=()=>{}}};})();',ctx);
  return {api:ctx.window.audit,storage,persisted:()=>persisted,ctx,nodes};
 }
 const row=(id,extra={})=>({id,syncEventId:'event-'+id,itemId:'gloves',quantity:2,createdAt:'2026-10-14T07:00:00.000Z',updatedAt:'2026-10-14T07:00:00.000Z',syncState:'pending',...extra});

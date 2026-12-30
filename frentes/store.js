@@ -36,7 +36,7 @@ const FrontStore=(()=>{
   async function access(owner,change){
     const db=await open();
     return new Promise((resolve,reject)=>{
-      const tx=db.transaction('accounts',change?'readwrite':'readonly'),table=tx.objectStore('accounts'),read=table.get(owner);
+      const tx=db.transaction('accounts',change?'readwrite':'readonly',{durability:'strict'}),table=tx.objectStore('accounts'),read=table.get(owner);
       let next,failure;
       read.onsuccess=()=>{
         next=read.result||empty();

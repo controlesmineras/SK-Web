@@ -283,6 +283,8 @@ function entryConfigure_(q,auth){
  }finally{lock.releaseLock()}
 }
 // Control de sesiones
+// La vigencia de las sesiones se cuenta desde la emisión, sin modificar invitaciones ni bitácoras.
+const SK_SESSION_TTL_MS_=24*3600000;
 const PRESENCE_PREFIX_='SK_PRESENCE_1_', PRESENCE_TTL_=72*3600000, PRESENCE_LIVE_=5*60000;
 function presenceKey_(scope,token){
  return PRESENCE_PREFIX_+invitationKey_(scope+'|'+token).slice('SK_INVITE_'.length);
@@ -346,8 +348,8 @@ function presenceRestore_(scope,token,now){
   }
   expiry=scope==='admin'||scope==='plaza'?Number(payload.split('|')[2]):JSON.parse(payload)[3];
  }
- if(!Number.isFinite(expiry)||expiry<=now||expiry>now+12*3600000)return null;
- return presenceRow_(scope,user,expiry-12*3600000,expiry,now);
+ if(!Number.isFinite(expiry)||expiry<=now||expiry>now+SK_SESSION_TTL_MS_)return null;
+ return presenceRow_(scope,user,expiry-SK_SESSION_TTL_MS_,expiry,now);
 }
 function presenceSignal_(q){
  const token=String(q.token||''),scope=q.scope;
@@ -430,7 +432,7 @@ function entryLogin_(scope,password){
  if(!settings&&scope==='admin')return null;
  if(!settings||!password||!safeEqual_(settings.passwordHash,hashPin_('principal:admin',String(password))))throw new Error('Usuario o contraseña incorrectos.');
  const account=entryPrincipalAccount_(settings,readFile_(findFile_()));
- const expiresAt=Date.now()+12*60*60*1000,document=account.document;
+ const expiresAt=Date.now()+SK_SESSION_TTL_MS_,document=account.document;
  const token=entrySeal_({type:'session',kind:'principal',scope,document,binding:settings.revision,expiresAt});
  let user;
  if(scope==='admin')user={username:'admin',name:account.name,role:'owner',personId:account.personId,document};
@@ -643,7 +645,7 @@ function analisisLogin_(q){
  const token='ska1.'+[Utilities.getUuid(),Utilities.getUuid(),Utilities.getUuid()].join('').replace(/-/g,'');
  const lock=LockService.getUserLock();lock.waitLock(5000);
  try{
-  const now=Date.now(),expiresAt=now+12*3600000;
+  const now=Date.now(),expiresAt=now+SK_SESSION_TTL_MS_;
   if(source==='reader'&&analisisAccount_(identity)?.revision!==revision)throw new Error('El acceso cambió. Inicia sesión nuevamente.');
   const row={...presenceRow_('analisis',user,now,expiresAt,now),source,identity:session.identity,revision};
   activityRows_(now);
@@ -744,7 +746,7 @@ function laborLogin_(q){
  if(!account||!safeEqual_(account.passwordHash,hashPin_(document,String(q.password||''))))throw new Error('Documento o contraseña incorrectos para Labor.');
  const id=findFile_(),person=laborPerson_(account,id?readFile_(id):{});
  if(!person)throw new Error('Usuario no habilitado para Labor.');
- const expiresAt=Date.now()+12*60*60*1000;
+ const expiresAt=Date.now()+SK_SESSION_TTL_MS_;
  const payload=JSON.stringify(['labor',document,account.revision,expiresAt]);
  return presenceLogin_('labor',{ok:true,scope:'labor',expiresAt,token:Utilities.base64EncodeWebSafe(payload)+'.'+sign_(payload),
   user:{id:person.id,documento:document,nombre:person.nombre||document,role:laborRole_(account.role)}});
@@ -887,10 +889,10 @@ function requireAdminPerson_(user){
   (!user.personId||row.id===user.personId)&&(!user.document||String(row.documento||'').trim()===String(user.document).trim()));
  if(!person)throw new Error('La cuenta ya no tiene acceso a Web Admin. Revisa el estado del funcionario.');
 }
-function adminSession_(user){const expires=Date.now()+12*60*60*1000,payload=[user.username,['owner','admin'].includes(user.role)?user.role:'assistant',expires].join('|'),token=Utilities.base64EncodeWebSafe(payload)+'.'+sign_(payload);return presenceLogin_('admin',{ok:true,token:token,user:publicAdminUser_(user),expiresAt:new Date(expires).toISOString()})}
+function adminSession_(user){const expires=Date.now()+SK_SESSION_TTL_MS_,payload=[user.username,['owner','admin'].includes(user.role)?user.role:'assistant',expires].join('|'),token=Utilities.base64EncodeWebSafe(payload)+'.'+sign_(payload);return presenceLogin_('admin',{ok:true,token:token,user:publicAdminUser_(user),expiresAt:new Date(expires).toISOString()})}
 function verifyAdminToken_(token){
  if(String(token||'').startsWith('sk2.'))return entryVerifySession_(token,'admin');
-const bits=String(token||'').split('.');if(bits.length!==2)throw new Error('Inicia sesión en Web Admin');const payload=Utilities.newBlob(Utilities.base64DecodeWebSafe(bits[0])).getDataAsString(),parts=payload.split('|');if(parts.length!==3||!safeEqual_(bits[1],sign_(payload))||Number(parts[2])<Date.now())throw new Error('La sesión de Web Admin venció');const user=adminUsers_().find(x=>x.username===parts[0]&&x.enabled!==false);if(!user||!['owner','admin','assistant'].includes(parts[1])||parts[1]!==user.role)throw new Error('La cuenta ya no tiene acceso a Web Admin');requireAdminPerson_(user);return{username:user.username,name:user.name||user.username,role:user.role}}
+const bits=String(token||'').split('.');if(bits.length!==2)throw new Error('Inicia sesión en Web Admin');const payload=Utilities.newBlob(Utilities.base64DecodeWebSafe(bits[0])).getDataAsString(),parts=payload.split('|');if(parts.length!==3||!safeEqual_(bits[1],sign_(payload))||!(Number(parts[2])>Date.now()))throw new Error('La sesión de Web Admin venció');const user=adminUsers_().find(x=>x.username===parts[0]&&x.enabled!==false);if(!user||!['owner','admin','assistant'].includes(parts[1])||parts[1]!==user.role)throw new Error('La cuenta ya no tiene acceso a Web Admin');requireAdminPerson_(user);return{username:user.username,name:user.name||user.username,role:user.role}}
 const ASSET_OPERATION_RULES_=createAssetHistory();
 const RETIRED_OPERATION_ERROR_='Activo dado de baja. Las operaciones están bloqueadas. Solo el administrador maestro puede corregir una baja por error.';
 function requireAssetOperation_(asset){
@@ -2532,7 +2534,7 @@ function plazaAccount_(cloud,auth){
 }
 function plazaLogin_(q){
  if(String(q.document||'').trim().toLowerCase()==='admin')return entryLogin_('plaza',q.pin);
-const document=String(q.document||'').trim(),pin=String(q.pin||'');if(!document||!pin)throw new Error('Documento y contraseña son obligatorios');const id=findFile_(),cloud=id?readFile_(id):{},person=(cloud.personal||[]).find(x=>String(x.documento||'').trim()===document&&!x.deleted);if(!person||person.active===false||person.plazaEnabled!==true||!person.pinHash)throw new Error('Usuario no habilitado para Plaza Blending');if(!safeEqual_(String(person.pinHash),hashPin_(document,pin)))throw new Error('Contraseña incorrecta');const role=plazaSessionRole_(person),expires=Date.now()+12*60*60*1000,payload=[document,role,expires].join('|'),token=Utilities.base64EncodeWebSafe(payload)+'.'+sign_(payload);return presenceLogin_('plaza',{ok:true,token,user:{id:person.id,documento:document,nombre:person.nombre||'',role:role},expiresAt:new Date(expires).toISOString()})}
+const document=String(q.document||'').trim(),pin=String(q.pin||'');if(!document||!pin)throw new Error('Documento y contraseña son obligatorios');const id=findFile_(),cloud=id?readFile_(id):{},person=(cloud.personal||[]).find(x=>String(x.documento||'').trim()===document&&!x.deleted);if(!person||person.active===false||person.plazaEnabled!==true||!person.pinHash)throw new Error('Usuario no habilitado para Plaza Blending');if(!safeEqual_(String(person.pinHash),hashPin_(document,pin)))throw new Error('Contraseña incorrecta');const role=plazaSessionRole_(person),expires=Date.now()+SK_SESSION_TTL_MS_,payload=[document,role,expires].join('|'),token=Utilities.base64EncodeWebSafe(payload)+'.'+sign_(payload);return presenceLogin_('plaza',{ok:true,token,user:{id:person.id,documento:document,nombre:person.nombre||'',role:role},expiresAt:new Date(expires).toISOString()})}
 function applyPlazaLoanReturn_(row,asset,movements,cloud,auth){
   const valid=entry=>entry&&!entry.deleted&&!entry.reversed&&!entry.reversado;
   const loan=movements.find(entry=>valid(entry)&&entry.id===row.loanId&&entry.movementType!=='DEVOLUCIÓN');
@@ -2938,7 +2940,7 @@ function hashPin_(document,pin){const salt=PropertiesService.getScriptProperties
 function sign_(payload){const secret=PropertiesService.getScriptProperties().getProperty('SK_AUTH_SECRET');if(!secret)throw new Error('Falta configurar SK_AUTH_SECRET');return Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(payload,secret))}
 function verifyToken_(token,cloud){
  if(String(token||'').startsWith('sk2.'))return entryVerifySession_(token,'plaza',cloud);
-const bits=String(token||'').split('.');if(bits.length!==2)throw new Error('Sesión no válida');const payload=Utilities.newBlob(Utilities.base64DecodeWebSafe(bits[0])).getDataAsString(),parts=payload.split('|');if(parts.length!==3||!safeEqual_(bits[1],sign_(payload))||Number(parts[2])<Date.now())throw new Error('La sesión venció');if(!['plaza_operator','plaza_supervisor','plaza_assistant','plaza_admin'].includes(parts[1]))throw new Error('Permiso no válido');return plazaAccount_(cloud,{document:parts[0],role:parts[1]})}
+const bits=String(token||'').split('.');if(bits.length!==2)throw new Error('Sesión no válida');const payload=Utilities.newBlob(Utilities.base64DecodeWebSafe(bits[0])).getDataAsString(),parts=payload.split('|');if(parts.length!==3||!safeEqual_(bits[1],sign_(payload))||!(Number(parts[2])>Date.now()))throw new Error('La sesión venció');if(!['plaza_operator','plaza_supervisor','plaza_assistant','plaza_admin'].includes(parts[1]))throw new Error('Permiso no válido');return plazaAccount_(cloud,{document:parts[0],role:parts[1]})}
 function safeEqual_(a,b){a=String(a);b=String(b);if(a.length!==b.length)return false;let n=0;for(let i=0;i<a.length;i++)n|=a.charCodeAt(i)^b.charCodeAt(i);return n===0}
 function hex_(bytes){return bytes.map(x=>(x<0?x+256:x).toString(16).padStart(2,'0')).join('')}
 function enablePlazaUser(document,pin,role){document=String(document||'').trim();pin=String(pin||'');if(!document||!pin)throw new Error('Documento y contraseña son obligatorios');const lock=LockService.getScriptLock();lock.waitLock(30000);try{const id=findFile_(),cloud=id?readFile_(id,lock):{},matches=(cloud.personal||[]).filter(x=>String(x.documento||'').trim()===document&&!x.deleted),person=matches[0];if(!person)throw new Error('El documento no existe en Personal');const now=nextRevision_(cloud.updatedAt),pinHash=hashPin_(document,pin),plazaRole=plazaAccessRole_(role??person.plazaRole);matches.forEach(x=>{x.plazaEnabled=true;x.plazaRole=plazaRole;x.pinHash=pinHash;x.updatedAt=now});cloud.personal=dedupePersonal_(cloud.personal||[]);cloud.updatedAt=now;writeFile_(id,cloud);return 'Usuario de Plaza Blending habilitado: '+document}finally{lock.releaseLock()}}
@@ -3028,7 +3030,7 @@ function productionLogin_(q,scope='production'){
  if(!user||!safeEqual_(user.passwordHash,hashPin_(document,String(q.password||''))))throw new Error('Documento o contraseña incorrectos');
  const id=findFile_(),cloud=id?readFile_(id):{},person=(cloud.personal||[]).find(row=>row.id===user.personId&&!row.deleted&&String(row.documento).trim()===document);
  if(!person||person.active===false)throw new Error('Colaborador no disponible');
- const expires=Date.now()+12*60*60*1000,payload=JSON.stringify([scope,document,user.revision,expires]);
+ const expires=Date.now()+SK_SESSION_TTL_MS_,payload=JSON.stringify([scope,document,user.revision,expires]);
  return presenceLogin_(scope,{ok:true,token:Utilities.base64EncodeWebSafe(payload)+'.'+sign_(payload),expiresAt:expires,user:{document:document,name:person.nombre||document,personId:person.id,role:productionRole_(user.role),roles:productionRoles_(user)},warehouseV1:true});
 }
 function verifyProductionToken_(token,cloud,expected='production'){

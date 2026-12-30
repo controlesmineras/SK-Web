@@ -4,7 +4,7 @@ const {doc,norm,name:personName,today,shift,people,matches,access}=FrontStore;
 const labels={D:'Día',T:'Tarde',S:'Serena'},statuses={pending:'Pendiente',synced:'Sincronizado',review:'Por revisar'};
 const personKeys=['documento','primerNombre','segundoNombre','primerApellido','segundoApellido','empresa','area','cargo','telefono'];
 const stamp=()=>crypto.randomUUID();
-const sessionKey='sk-frentes:session';
+sessionStorage.removeItem('sk-frentes:session');
 const updateDraftKey='sk-frentes:update-draft';
 let session=null,state=FrontStore.empty(),editing=null,manualShift=false,running=null,generation=0;
 const sessionPolicy=window.SKEntry.sessionPolicy('labor',()=>session?.token,text=>{logout();message('loginMessage',text);});
@@ -212,19 +212,14 @@ async function post(body,signal){
   try{
     if(signal?.aborted)ctrl.abort();
     const response=await fetch(window.SK_SYNC_CONFIG.apiUrl,{method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify(body),redirect:'follow',credentials:'omit',cache:'no-store',signal:ctrl.signal});
-    if(!response.ok)throw new Error('El servicio central respondió '+response.status+'.');
+    if(!response.ok)throw Object.assign(new Error('El servicio central respondió '+response.status+'.'),{central:![502,503,504].includes(response.status)});
     const data=await response.json();
     if(!data?.ok){const error=new Error(data?.error||'Solicitud rechazada.');error.central=true;if(window.SKEntry.rejected(error.message))sessionPolicy.reject(body.token);throw error;}
     return data;
   }catch(error){if(error.central)throw error;throw new Error('No se pudo conectar con la base central. Los pendientes se conservan.');}
   finally{clearTimeout(timer);signal?.removeEventListener('abort',abort);}
 }
-const offlineKey=id=>'sk-frentes:acceso:labor:'+id.trim().toLowerCase();
-async function verifier(password,salt){
-  const bytes=new TextEncoder(),key=await crypto.subtle.importKey('raw',bytes.encode(password),'PBKDF2',false,['deriveBits']);
-  const hash=await crypto.subtle.deriveBits({name:'PBKDF2',salt:bytes.encode(salt),iterations:150000,hash:'SHA-256'},key,256);
-  return Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');
-}
+const deviceAccess=window.SKEntry.createDeviceAccess('sk-labor');
 function offlineStatus(){
   const stamp=state.lastSync?new Date(state.lastSync).toLocaleString('es-CO',{timeZone:'America/Bogota'}):'sin descarga previa';
   return 'Sin conexión · Personal en este dispositivo: '+stamp+'.';
@@ -250,13 +245,13 @@ $('laborRoles').ontoggle=async()=>{
   }catch(error){if(session===s&&panel.open)list.textContent=error.message;}
 };
 async function enter(s){
-  const data=await access(owner(s));if(!sessionPolicy.allows(s.token))throw new Error(sessionPolicy.loginMessage);session=s;sessionPolicy.check();generation++;state=data;sessionStorage.setItem(sessionKey,JSON.stringify(s));
+  const data=await access(owner(s));if(!sessionPolicy.allows(s.token))throw new Error(sessionPolicy.loginMessage);session=s;sessionPolicy.check();generation++;state=data;
   $('login').hidden=true;$('workspace').hidden=false;$('sessionActions').hidden=false;showAccount(s);
   $('sync').disabled=false;message('loginMessage','');message('syncMessage',navigator.onLine?'':offlineStatus());message('notice','');reset();tab(false);restoreUpdateDraft(s);render();void sync();
 }
 login.onsubmit=async event=>{
   event.preventDefault();const b=login.querySelector('button');if(b.disabled)return;b.disabled=true;
-  const id=login.elements.identity.value.trim(),key=offlineKey(id);
+  const id=login.elements.identity.value.trim();
   message('loginMessage','Verificando acceso…');
   try{
     const pw=login.elements.password.value;
@@ -267,20 +262,22 @@ login.onsubmit=async event=>{
         if(!result.user?.documento||!result.token||result.scope!=='labor')throw new Error('Respuesta de acceso incompleta.');
         s={access:'labor',user:result.user,token:result.token,expiresAt:result.expiresAt,loginId:id};
         sessionPolicy.signedIn(s.token);
-        const salt=stamp();localStorage.setItem(key,JSON.stringify({salt,hash:await verifier(pw,salt),session:s}));
-      }catch(error){if(error.central){if(/incorrect|no habilitad|no tiene acceso|desactiv|revocad/i.test(error.message))localStorage.removeItem(key);throw error;}}
+        await deviceAccess.remember(id,pw,s);
+      }catch(error){
+        if(error.central){await deviceAccess.denied(id,pw,error,sessionPolicy);throw error;}
+        if(s)throw error;
+      }
     }
     if(!s){
-      const cached=JSON.parse(localStorage.getItem(key)||'null');
-      if(!cached||cached.session.access!=='labor'||await verifier(pw,cached.salt)!==cached.hash)throw new Error('No se pudo validar el acceso local. El primer ingreso en este dispositivo requiere conexión y una cuenta habilitada.');
-      if(!sessionPolicy.allows(cached.session.token))throw new Error(sessionPolicy.loginMessage);
-      s=cached.session;
+      s=await deviceAccess.verify(id,pw);
+      if(!s||s.access!=='labor')throw new Error('No se pudo validar el acceso local. El primer ingreso en este dispositivo requiere internet.');
+      if(!sessionPolicy.allows(s.token))throw new Error(sessionPolicy.loginMessage);
     }
     login.elements.password.value='';await enter(s);
-  }catch(error){message('loginMessage',error.message);}finally{b.disabled=false;}
+  }catch(error){message('loginMessage',error.message);}finally{login.elements.password.value='';b.disabled=false;}
 };
 function logout(){
-  activeRequest?.abort();generation++;session=null;running=null;sessionStorage.removeItem(sessionKey);sessionStorage.removeItem(updateDraftKey);
+  activeRequest?.abort();generation++;session=null;running=null;deviceAccess.forget();sessionStorage.removeItem(updateDraftKey);
   state=FrontStore.empty();reset();$('rows').replaceChildren();message('account','');$('laborRoles').open=false;$('laborRoles').hidden=true;$('laborRoleList').replaceChildren();
   $('sessionActions').hidden=$('workspace').hidden=true;$('login').hidden=false;login.elements.password.value='';message('loginMessage','');
 }
@@ -296,9 +293,8 @@ async function synchronize(s,signal){
     if(session!==s)return;
     const role=result.sessionRole??'reporter';
     if(['admin','reporter'].includes(role)&&s.user.role!==role){
-      s.user.role=role;sessionStorage.setItem(sessionKey,JSON.stringify(s));showAccount(s);
-      const key=offlineKey(s.loginId),cached=JSON.parse(localStorage.getItem(key)||'null');
-      if(cached?.session?.token===s.token)localStorage.setItem(key,JSON.stringify({...cached,session:s}));
+      s.user.role=role;showAccount(s);
+      await deviceAccess.refresh(s.token,s);
     }
     state=current;catalogs();render();
     if(!current.reports.some(r=>r.status==='pending'))break;
@@ -316,10 +312,10 @@ function sync(){
   const s=session,gen=generation,ctrl=new AbortController();activeRequest=ctrl;
   $('sync').disabled=true;message('syncMessage','Consultando la base central…');
   const task=navigator.locks?navigator.locks.request('sk-frentes-sync:'+owner(s),{signal:ctrl.signal},()=>synchronize(s,ctrl.signal)):synchronize(s,ctrl.signal);
-  running=task.catch(error=>{
+  running=task.catch(async error=>{
     if(session!==s)return;
     if(/no tiene acceso|usuario no habilitado/i.test(error.message)){
-      localStorage.removeItem(offlineKey(s.loginId));logout();message('loginMessage','Esta cuenta ya no tiene acceso.');return;
+      await deviceAccess.revokeToken(s.token);logout();message('loginMessage','Esta cuenta ya no tiene acceso.');return;
     }
     message('syncMessage',/sesión.*(venció|válida)|inicia sesión/i.test(error.message)?'Vuelve a ingresar para renovar la sesión. Los pendientes se conservan.':error.message);
   }).finally(()=>{if(gen===generation){running=null;activeRequest=null;$('sync').disabled=false;}});
@@ -423,4 +419,4 @@ $('updateLabor').onclick=async event=>{
     button.disabled=false;button.removeAttribute('aria-busy');
   }
 };
-try{const s=JSON.parse(sessionStorage.getItem(sessionKey)||'null');if(s?.access==='labor'&&s.user?.documento&&s.token)enter(s).catch(error=>{sessionStorage.removeItem(sessionKey);message('loginMessage',error.message);});else {sessionStorage.removeItem(sessionKey);message('loginMessage',sessionPolicy.notice());}}catch{sessionStorage.removeItem(sessionKey);}
+message('loginMessage',sessionPolicy.notice());

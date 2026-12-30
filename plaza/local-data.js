@@ -23,7 +23,7 @@
     const db=await open();
     return new Promise((resolve,reject)=>{
       let tx,result,failure;
-      try{tx=db.transaction([storeName,changesStore],mode)}catch(error){reject(error);return}
+      try{tx=db.transaction([storeName,changesStore],mode,{durability:'strict'})}catch(error){reject(error);return}
       const timer=setTimeout(()=>{failure=new Error('El guardado local tardó demasiado. No se confirmó ningún cambio.');try{tx.abort()}catch(_){}},20000);
       tx.oncomplete=()=>{clearTimeout(timer);resolve(result)};
       tx.onabort=()=>{clearTimeout(timer);reject(failure||tx.error||new Error('No se pudo guardar en la base local. La copia anterior se conservó.'))};

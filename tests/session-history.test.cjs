@@ -35,7 +35,7 @@ function service(){
  const sessions=(token=root)=>post('sessionReport',token,{details:true});
  const grants=(params={})=>post('delegatedAccessReport',root,params);
  return {root,admin,assistant,post,login,invite,activate,sessions,grants,values,props,ctx,
-  tick:duration=>now+=duration,cloud:()=>clone(cloud)};
+  now:()=>now,tick:duration=>now+=duration,cloud:()=>clone(cloud)};
 }
 test('sesiones del servidor, última señal, cierre idempotente y vencimiento',()=>{
  const s=service();
@@ -60,6 +60,7 @@ test('sesiones del servidor, última señal, cierre idempotente y vencimiento',(
  const row=s.sessions().sessions.find(r=>r.name==='Auxiliar');
  assert.equal(row.closed,row.last);assert(!row.live);
  assert(!/token|password|4002|prueba|person/i.test(JSON.stringify(s.sessions().sessions)));
+ s.tick(12*hour);assert(pulse(s.admin).tracked);
  s.tick(12*hour);assert(!pulse(s.admin).tracked);
  assert(!s.sessions().ok);
 });
@@ -70,12 +71,34 @@ test('las siete apps registran la cuenta maestra una sola vez por persona y sepa
  for(const scope of ['admin','labor','plaza','production','desmin','obras','selectivos']){
   const result=s.post(scope+'Login',null,{username:'admin',document:'admin',password:'nueva-central',pin:'nueva-central'});
   assert(result.ok,result.error);
+  assert.equal(result.expiresAt,s.now()+24*hour,scope);
   assert(s.post('sessionLogout',result.token,{scope}).tracked);
  }
  s.tick(4);s.login('4002');
  assert.equal(s.sessions().sessions.length,11);assert.equal(s.sessions().count,3);
  assert.equal(s.sessions().sessions.filter(r=>r.closed).length,7);
  assert.equal(s.post('sessionReport',s.root,{details:true,currentOnly:true}).sessions.length,3);
+});
+test('cada aplicación acepta el token del funcionario hasta el instante anterior a las 24 horas',()=>{
+ const s=service(),checks=[];
+ for(const scope of ['admin','labor','plaza','production','desmin','obras','selectivos']){
+  const link=s.invite(scope,['desmin','obras','selectivos'].includes(scope)?{[scope+'Role']:'warehouse'}:{});
+  assert(link.ok,link.error);
+  const activation=s.activate(link.token);
+  assert(activation.ok,activation.error);
+  const session=s.post(scope+'Login',null,{username:'4003',document:'4003',pin:'prueba-nueva',password:'prueba-nueva'});
+  assert(session.ok,session.error);
+  const {token,expiresAt}=session;
+  assert.equal(typeof expiresAt==='number'?expiresAt:Date.parse(expiresAt),s.now()+24*hour,scope);
+  checks.push(scope==='admin'?()=>s.ctx.verifyAdminToken_(token):
+   scope==='labor'?()=>s.ctx.verifyLaborToken_(token,s.cloud()):
+   scope==='plaza'?()=>s.ctx.verifyToken_(token,s.cloud()):
+   ()=>s.ctx.verifyProductionToken_(token,s.cloud(),scope));
+ }
+ s.tick(24*hour-1);
+ for(const verify of checks)assert.doesNotThrow(verify);
+ s.tick(1);
+ for(const verify of checks)assert.throws(verify,/venció/);
 });
 test('purga a las 72 h sin tocar permisos, inventarios ni el historial reservado',()=>{
  const s=service(),original=s.cloud(),invite=s.invite('labor');
@@ -177,6 +200,8 @@ test('las sesiones abiertas antes de la publicación recuperan su hora original 
  const history=s.sessions();
  assert.equal(history.count,2);
  for(const row of history.sessions)assert.equal(row.start,start);
+ s.tick(11*hour);remove();assert(s.post('sessionPulse',token,{scope:'plaza'}).tracked);
+ assert.equal(s.sessions().sessions[0].start,start);
  s.tick(11*hour);remove();assert(!s.post('sessionPulse',token,{scope:'plaza'}).tracked);
 });
 test('el cliente informa presencia sólo visible y con red, sin adelantar la última sincronización',()=>{
@@ -187,7 +212,7 @@ test('el cliente informa presencia sólo visible y con red, sin adelantar la úl
  const window={addEventListener:(id,fn)=>events[id]=fn,SK_SYNC_CONFIG:{apiUrl:'prueba'},
   setInterval:(fn,ms)=>{assert.equal(ms,120000);timer=fn}};
  const document={hidden:false,addEventListener:window.addEventListener},navigator={onLine:true};
- const context={window,document,navigator,Date:{now:()=>now},sessionStorage:storage,localStorage:storage,
+ const context={crypto:require("node:crypto").webcrypto,window,document,navigator,Date:{now:()=>now},sessionStorage:storage,localStorage:storage,
   setTimeout:()=>1,clearTimeout(){},atob,fetch:async(url,options)=>{calls.push({url,...options,body:JSON.parse(options.body)})}};
  vm.runInNewContext(fs.readFileSync('app-entry.js','utf8'),context);
  const token=Buffer.from('4000|owner|'+(now+12*hour)).toString('base64url')+'.sig';

@@ -88,7 +88,7 @@ function client(){
   Object.assign(c.ctx.window,{alert:msg=>alerts.push(msg),addEventListener(){},dispatchEvent(){},SK_SYNC_CONFIG:{apiUrl:'test'}});
   vm.runInContext(read('spare-groups.js'),c.ctx);
   const source=read('plaza/plaza.js').split('  injectItemSearchStyle();setupDeliveryForm();')[0];
-  vm.runInContext(source+'\nrender=()=>{};window.audit={sync,get:()=>data,set:value=>{data=value;appReady=true},post:fn=>{post=fn},saveDeliveryBatch,saveIncomeBatch,prepareDelivery:rows=>{deliveryDraft=rows;validateDeliveryRecipient=()=>true;movementShift=()=>({});discardDeliveryForm=()=>{};renderRecentQueries=()=>{}},incomeSupplier,validateIncomeCollaborator,prepareIncome:rows=>{incomeDraft=rows;movementShift=()=>({});discardIncomeForm=()=>{};renderRecentQueries=()=>{}}};})();',c.ctx);
+  vm.runInContext(source+'\ntoken=sessionStorage.getItem("skPlazaToken");user=JSON.parse(sessionStorage.getItem("skPlazaUser"));render=()=>{};window.audit={sync,get:()=>data,set:value=>{data=value;appReady=true},post:fn=>{post=fn},saveDeliveryBatch,saveIncomeBatch,prepareDelivery:rows=>{deliveryDraft=rows;validateDeliveryRecipient=()=>true;movementShift=()=>({});discardDeliveryForm=()=>{};renderRecentQueries=()=>{}},incomeSupplier,validateIncomeCollaborator,prepareIncome:rows=>{incomeDraft=rows;movementShift=()=>({});discardIncomeForm=()=>{};renderRecentQueries=()=>{}}};})();',c.ctx);
   return{...c,nodes,alerts,audit:c.ctx.window.audit};
 }
 const snapshot=()=>({personal:[],inventoryCriteria:[],inventoryStock:[],assets:[],blendingIncomes:[],blendingDeliveries:[]});

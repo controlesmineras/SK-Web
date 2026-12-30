@@ -6,9 +6,12 @@ const {webcrypto}=require('node:crypto');
 const app=fs.readFileSync('produccion/app.js','utf8');
 function context(){
  const storage=new Map();
- const ctx=vm.createContext({crypto:webcrypto,TextEncoder,localStorage:{getItem:key=>storage.get(key)??null,setItem:(key,value)=>storage.set(key,value)},navigator:{onLine:false}});
- vm.runInContext(app.slice(app.indexOf('function createDeviceAccess('),app.indexOf('const deviceAccess=')),ctx);
- ctx.deviceAccess=ctx.createDeviceAccess('test-production');
+ const ctx=vm.createContext({crypto:webcrypto,TextEncoder,TextDecoder,atob,indexedDB:new (require('fake-indexeddb').IDBFactory)(),
+  localStorage:{removeItem:key=>storage.delete(key),getItem:key=>storage.get(key)??null,setItem:(key,value)=>storage.set(key,value)},
+  sessionStorage:{getItem(){},removeItem(){},setItem(){}},navigator:{onLine:false},addEventListener(){},document:{addEventListener(){}}});
+ ctx.window=ctx;
+ vm.runInContext(fs.readFileSync('app-entry.js','utf8'),ctx);
+ ctx.deviceAccess=ctx.SKEntry.createDeviceAccess('test-production');
  return ctx;
 }
 const productionSession=expires=>Buffer.from(JSON.stringify(['production','123','revision',expires])).toString('base64url')+'.signature';
@@ -17,13 +20,13 @@ const savedSession={token:productionSession(expires),expiresAt:expires,user:{doc
 function loginContext(){
  const c=context();
  let handler;
- Object.assign(c,{session:null,sessionKey:'session',submitAccess:(id,callback)=>{handler=callback},byId:()=>({reset(){}}),openWorkspace:async options=>{c.opened=options},api:async()=>{throw new Error('Sin conexión')}});
+ Object.assign(c,{session:null,sessionKey:'session',submitAccess:(id,callback)=>{handler=callback},byId:()=>({reset(){}}),openWorkspace:async options=>{c.opened=options},api:async()=>{throw Object.assign(new Error('Sin conexión'),{connectionFailure:true})}});
  vm.runInContext(app.slice(app.indexOf("submitAccess('login',"),app.indexOf("byId('login').querySelector('button').disabled=false")),c);
  c.window=c;c.addEventListener=()=>{};c.document={addEventListener(){}};c.atob=atob;
  c.sessionStorage={removeItem(){},getItem(){return null},setItem(){}};
- vm.runInContext(fs.readFileSync('app-entry.js','utf8'),c);
+
  c.sessionPolicy=c.SKEntry.sessionPolicy('production',()=>c.session?.token,()=>{c.session=null;});
- c.login=handler;return c;
+ c.sessionPolicy.signedIn(savedSession.token);c.login=handler;return c;
 }
 test('offline login requires a previous successful login on the same device',async()=>{
  const c=loginContext();

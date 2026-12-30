@@ -12,7 +12,7 @@ function harness(){
  ctx.window.SKPlazaLocal={write:async next=>{persisted=JSON.stringify(next)}};
  const source=read('plaza/plaza.js').split('  injectItemSearchStyle();setupDeliveryForm();')[0];
  vm.runInContext(read('spare-groups.js'),ctx);vm.runInContext(read('asset-history.js'),ctx);
- vm.runInContext(source+`\nrender=()=>{};window.testing={sync,deliveryCatalog,currentDeliveryItem,mode:value=>{deliveryMode=value},get:()=>data,set:value=>{data=value;appReady=true;window.SKPlazaLocal.write(value)},post:fn=>{post=fn},storage:next=>{data=next;appReady=true;window.SKPlazaLocal.write(next)}};})();`,ctx);
+ vm.runInContext(source+`\ntoken=sessionStorage.getItem("skPlazaToken");user=JSON.parse(sessionStorage.getItem("skPlazaUser"));render=()=>{};window.testing={sync,deliveryCatalog,currentDeliveryItem,mode:value=>{deliveryMode=value},get:()=>data,set:value=>{data=value;appReady=true;window.SKPlazaLocal.write(value)},post:fn=>{post=fn},storage:next=>{data=next;appReady=true;window.SKPlazaLocal.write(next)}};})();`,ctx);
  return {api:ctx.window.testing,storage,persisted:()=>persisted,alerts,errors,ctx,nodes};
 }
 const pending=()=>({personal:[],assets:[{id:'asset',ubicacion:'Bodega de Superficie',syncState:'pending'}],blendingIncomes:[],blendingDeliveries:[{id:'return',syncEventId:'return',movementType:'DEVOLUCIÓN',loanId:'loan',assetId:'asset',syncState:'pending'}]});

@@ -18,7 +18,7 @@ function runtime(){
  const backend=vm.createContext({...backendStubs});
  vm.runInContext(server,backend);Object.assign(backend,backendStubs);
  let local=structuredClone({...central,stockAdjustment:true,parts:[part],pending:[]});
- const c=vm.createContext({sessionPolicy,state:structuredClone(local),session:{token:'online',expiresAt:Date.now()+60000,user:{document:'doc',role:'admin'}},saving:false,syncing:false,syncRequested:false,syncFailed:false,syncConnectionFailed:false,countSelection:'',countDirty:false,countSaving:false,
+ const c=vm.createContext({sessionPolicy,deviceAccess:{async refresh(){}},state:structuredClone(local),session:{token:'online',expiresAt:Date.now()+60000,user:{document:'doc',role:'admin'}},saving:false,syncing:false,syncRequested:false,syncFailed:false,syncConnectionFailed:false,countSelection:'',countDirty:false,countSaving:false,
   window:{addEventListener(){}},document:{addEventListener(){},hidden:false},setTimeout:()=>1,clearTimeout(){},setInterval(){},navigator:{onLine:true},crypto:{randomUUID},today:()=>date,readDate:()=>date,
   status:message=>{c.message=message},stockStatus:(form,message)=>{c.formMessage=message},paintSync(){c.paintProductionSyncHeader()},paint(){},console:{error(){}},
   changeState:async(document,update)=>{if(update)local=structuredClone(update(structuredClone(local)));return structuredClone(local)},

@@ -2,37 +2,9 @@
   'use strict';
   let localSaveTask=null,activeSyncDone=null,updatePreparation=null,appReady=false,collaboratorRevisionApi='',lastSyncAttempt=Date.now(),syncRenderPending=false;
   const $=selector=>document.querySelector(selector),api=()=>window.SK_SYNC_CONFIG?.apiUrl||'',uuid=()=>crypto.randomUUID?.()||`${Date.now()}-${Math.random()}`,nativeAlert=window.alert.bind(window);
-  function createDeviceAccess(namespace) {
-    const key = namespace + ':device-access:v1';
-    const id = (value) => String(value).trim().toLowerCase();
-    const read = () => { try {
-        return Object.assign(Object.create(null), JSON.parse(localStorage.getItem(key) || '{}'));
-    }
-    catch {
-        return Object.create(null);
-    } };
-    const write = (rows) => localStorage.setItem(key, JSON.stringify(rows));
-    const hex = (bytes) => Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
-    async function hash(password, salt) { const material = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']); return hex(new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: new TextEncoder().encode(salt), iterations: 150000, hash: 'SHA-256' }, material, 256))); }
-    return {
-        async remember(username, password, session) { const salt = hex(crypto.getRandomValues(new Uint8Array(16))), derived = await hash(password, salt), rows = read(); rows[id(username)] = { salt, hash: derived, session, confirmedAt: new Date().toISOString() }; write(rows); },
-        async verify(username, password) { const row = read()[id(username)]; if (!row || await hash(password, row.salt) !== row.hash)
-            return null; return row.session; },
-        byToken(token) { return Object.values(read()).find(row => row.session?.token === token)?.session || null; },
-        refresh(token, session) { const rows = read(); for (const row of Object.values(rows))
-            if (row.session?.token === token) {
-                row.session = session;
-                row.confirmedAt = new Date().toISOString();
-            } write(rows); },
-        remove(username) { const rows = read(); delete rows[id(username)]; write(rows); },
-        revokeToken(token) { const rows = read(); for (const name of Object.keys(rows))
-            if (rows[name].session?.token === token)
-                delete rows[name]; write(rows); }
-    };
-}
-
-const deviceAccess=createDeviceAccess('sk-plaza');
-  let token=sessionStorage.getItem('skPlazaToken')||'',user=JSON.parse(sessionStorage.getItem('skPlazaUser')||'null'),data={},deliveryMode='assignment',warehouseId='production',deliveryDraft=[],incomeDraft=[],incomeAssetItemId='',currentView='home',navigationRoute='home',syncRunning=false,syncQueued=false,retryTimer=0,retryAttempts=0,deliverySaving=false,incomeSaving=false,pendingDeliveryAfterCollaborator=false;
+  const deviceAccess=window.SKEntry.createDeviceAccess('sk-plaza');
+  try{sessionStorage.removeItem('skPlazaToken');sessionStorage.removeItem('skPlazaUser')}catch{}
+  let token='',user=null,data={},deliveryMode='assignment',warehouseId='production',deliveryDraft=[],incomeDraft=[],incomeAssetItemId='',currentView='home',navigationRoute='home',syncRunning=false,syncQueued=false,retryTimer=0,retryAttempts=0,deliverySaving=false,incomeSaving=false,pendingDeliveryAfterCollaborator=false;
   const sessionPolicy=window.SKEntry.sessionPolicy('plaza',()=>token,()=>logout());
   if(token)sessionPolicy.check();else if(sessionPolicy.notice())$('#loginStatus').textContent=sessionPolicy.notice();
   async function post(body){
@@ -42,10 +14,11 @@ const deviceAccess=createDeviceAccess('sk-plaza');
     try{
       const exchange=(async()=>{
         const response=await fetch(api(),{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body),redirect:'follow',signal:controller.signal,cache:'no-store',credentials:'omit'});
+        if([401,403].includes(response.status))throw Object.assign(new Error('Acceso rechazado.'),{centralResponse:true});
         const text=await response.text();let result;
         try{result=JSON.parse(text)}catch{throw new Error('El servicio central devolvió una respuesta incompleta. Se reintentará automáticamente.')}
-        if(!response.ok)throw new Error(result.error||`El servicio respondió ${response.status}`);
-        if(!result.ok){if(window.SKEntry.rejected(result.error))sessionPolicy.reject(body.token);throw new Error(result.error||'Solicitud rechazada');}return result;
+        if(!response.ok)throw Object.assign(new Error(result.error||`El servicio respondió ${response.status}`),{centralResponse:![502,503,504].includes(response.status)});
+        if(!result.ok){if(window.SKEntry.rejected(result.error))sessionPolicy.reject(body.token);throw Object.assign(new Error(result.error||'Solicitud rechazada'),{centralResponse:true});}return result;
       })();
       return await Promise.race([exchange,expired]);
     }finally{clearTimeout(timeout)}
@@ -1133,7 +1106,7 @@ function matchesItemSearch(text,number,query){
         data.personal=data.personal.filter(row=>row.id!==confirmed.id||row===confirmed);
         if(localId!==confirmed.id){for(const delivery of data.blendingDeliveries||[]){if(delivery.recipientId===localId)delivery.recipientId=confirmed.id;if(delivery.returnedById===localId)delivery.returnedById=confirmed.id}for(const income of data.blendingIncomes||[])if(income.broughtById===localId)income.broughtById=confirmed.id}
       }catch(error){
-        if(/no tiene acceso (?:a Plaza Blending|operativo)|(?:cuenta|equipo) ya no tiene acceso/i.test(error.message)){deviceAccess.revokeToken(token);logout();return false}
+        if(/no tiene acceso (?:a Plaza Blending|operativo)|(?:cuenta|equipo) ya no tiene acceso/i.test(error.message)){await deviceAccess.revokeToken(token);logout();return false}
       if(/sesión venció|sesión no válida/i.test(error.message))throw error;
         const current=(data.personal||[]).find(row=>row.id===localId);if(current)current.syncError=String(error.message||error);
       }
@@ -1183,9 +1156,9 @@ function matchesItemSearch(text,number,query){
       const principalChanged=typeof result.sessionPrincipal==='boolean' && result.sessionPrincipal!==(user?.principal===true);
       if(syncToken===token && ['plaza_operator','plaza_assistant','plaza_supervisor','plaza_admin'].includes(result.sessionRole) && (result.sessionRole!==user?.role||principalChanged)){
         user={...user,role:result.sessionRole,...(principalChanged?{principal:result.sessionPrincipal}:{})};
-        sessionStorage.setItem('skPlazaUser',JSON.stringify(user));
+
         const cached=deviceAccess.byToken(token);
-        if(cached)deviceAccess.refresh(token,{...cached,user});
+        if(cached)await deviceAccess.refresh(token,{...cached,user});
         refreshMovementTimeAccess();
       }
       if(result.notModified){
@@ -1220,7 +1193,7 @@ function matchesItemSearch(text,number,query){
       updatePendingBadge();showLastSync(syncedAt);$('#syncStatus').textContent=`Sincronizado${result.notModified?' · sin cambios':''} · ${new Date().toLocaleString('es-CO')}`;
       return true;
     }catch(error){
-      if(/no tiene acceso (?:a Plaza Blending|operativo)|(?:cuenta|equipo) ya no tiene acceso/i.test(error.message)){deviceAccess.revokeToken(token);logout();return false}
+      if(/no tiene acceso (?:a Plaza Blending|operativo)|(?:cuenta|equipo) ya no tiene acceso/i.test(error.message)){await deviceAccess.revokeToken(token);logout();return false}
       if(window.SKEntry.rejected(error.message))return false;
       scheduleRetry();$('#syncStatus').textContent='Sincronización pendiente · '+String(error.message||error);
       const hasReturns=(data.blendingDeliveries||[]).some(row=>row.syncState==='pending'&&(row.movementType==='DEVOLUCIÓN'||norm(row.deliveryType)==='prestamo'));
@@ -1375,10 +1348,9 @@ function matchesItemSearch(text,number,query){
   function setupRecordConfirmation(){if($('#recordConfirmation'))return;const overlay=document.createElement('section');overlay.id='recordConfirmation';overlay.className='recordConfirmation';overlay.hidden=true;overlay.setAttribute('role','status');overlay.setAttribute('aria-live','assertive');overlay.innerHTML='<div class="recordConfirmationCard"><div class="recordConfirmationCheck" aria-hidden="true">✓</div><h2>REGISTRO GUARDADO</h2><p>Ya tenemos tu registro.<br>No necesitas volver a ingresarlo.</p><strong id="recordConfirmationCount"></strong></div>';const close=()=>{clearTimeout(recordConfirmationTimer);overlay.classList.remove('visible');setTimeout(()=>{overlay.hidden=true;document.documentElement.classList.remove('recordConfirmationActive')},180)};overlay._show=count=>{clearTimeout(recordConfirmationTimer);$('#recordConfirmationCount').textContent=`${count} ${count===1?'elemento guardado correctamente':'elementos guardados correctamente'}`;document.documentElement.classList.add('recordConfirmationActive');overlay.hidden=false;requestAnimationFrame(()=>overlay.classList.add('visible'));recordConfirmationTimer=setTimeout(close,3500)};document.body.append(overlay)}
   function showRecordConfirmation(count){setupRecordConfirmation();$('#recordConfirmation')._show(Math.max(1,Number(count)||1))}
   window.alert=message=>{const text=String(message||''),success=/^(INGRESO|ENTREGA) REGISTRAD[AO]/.test(text);if(!success)return nativeAlert(message);const match=text.match(/\n\n(\d+)\s/);showRecordConfirmation(match?Number(match[1]):1)};
-  async function acceptLogin(result,greet=false,online=true){if(online)sessionPolicy.signedIn(result.token);else if(!sessionPolicy.allows(result.token))throw new Error(sessionPolicy.loginMessage);token=result.token;user=result.user;if(greet)sessionStorage.removeItem(shiftStorageKey());sessionStorage.setItem('skPlazaToken',token);sessionStorage.setItem('skPlazaUser',JSON.stringify(user));await openApp(greet)}
-  async function renewLogin(document,pin,previousToken){try{const result=await loginWithRetry({action:'plazaLogin',document,pin});if(token!==previousToken)return;await acceptLogin(result);await deviceAccess.remember(document,pin,result)}catch(error){if(/contraseña|credenciales|desactiv|no tiene acceso|no habilitado|no autorizado|documento.*incorrect/i.test(error.message)&&token===previousToken){deviceAccess.remove(document);logout()}}}
+  async function acceptLogin(result,greet=false,online=true){if(online)sessionPolicy.signedIn(result.token);else if(!sessionPolicy.allows(result.token))throw new Error(sessionPolicy.loginMessage);token=result.token;user=result.user;if(greet)sessionStorage.removeItem(shiftStorageKey());await openApp(greet)}
   function logout(){
-    appReady=false;
+    appReady=false;deviceAccess.forget();
     token='';
     user=null;
     sessionStorage.removeItem('skPlazaToken');
@@ -1393,7 +1365,31 @@ function matchesItemSearch(text,number,query){
   }
   const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
   async function loginWithRetry(body){const delays=[0,1500,4000];let lastError;for(let attempt=0;attempt<delays.length;attempt++){if(delays[attempt]){const status=$('#loginStatus');status.classList.remove('status');status.textContent='Conexión inestable. Reintentando automáticamente…';await wait(delays[attempt])}try{return await post(body)}catch(error){lastError=error;if(!/servicio central no está disponible|no fue posible conectar/i.test(error.message))throw error}}throw lastError}
-  $('#loginForm').addEventListener('submit',async event=>{event.preventDefault();const form=event.currentTarget,button=form.querySelector('button');button.disabled=true;const fields=new FormData(form);try{$('#loginStatus').classList.remove('status');$('#loginStatus').textContent='Verificando…';const document=String(fields.get('document')),pin=String(fields.get('pin')||''),cached=await deviceAccess.verify(document,pin);if(cached&&sessionPolicy.allows(cached.token)&&!(navigator.onLine&&document.trim().toLowerCase()==='admin')){await acceptLogin(cached,true,false);if(navigator.onLine)void renewLogin(document,pin,cached.token);}else{if(cached&&!navigator.onLine)throw new Error(sessionPolicy.loginMessage);if(!navigator.onLine)throw new Error('El primer acceso de esta cuenta en este dispositivo requiere conexión.');const result=await loginWithRetry({action:'plazaLogin',document,pin});await acceptLogin(result,true);await deviceAccess.remember(document,pin,result)}}catch(error){$('#loginStatus').classList.add('status');$('#loginStatus').textContent=authMessage(error.message)}finally{button.disabled=false}});
+  $('#loginForm').addEventListener('submit',async event=>{
+    event.preventDefault();
+    const form=event.currentTarget,button=form.querySelector('button');
+    if(button.disabled)return;
+    button.disabled=true;
+    const fields=new FormData(form),document=String(fields.get('document')).trim(),pin=String(fields.get('pin')||'');
+    try{
+      $('#loginStatus').classList.remove('status');$('#loginStatus').textContent='Verificando…';
+      let result;
+      if(navigator.onLine)try{result=await loginWithRetry({action:'plazaLogin',document,pin})}
+      catch(error){
+        if(error.centralResponse){await deviceAccess.denied(document,pin,error,sessionPolicy);throw error;}
+      }
+      if(result){
+        sessionPolicy.signedIn(result.token);
+        await deviceAccess.remember(document,pin,result);
+        await acceptLogin(result,true,false);
+      }else{
+        const cached=await deviceAccess.verify(document,pin);
+        if(!cached)throw new Error('El primer acceso de esta cuenta en este dispositivo requiere internet.');
+        await acceptLogin(cached,true,false);
+      }
+    }catch(error){$('#loginStatus').classList.add('status');$('#loginStatus').textContent=authMessage(error.message)}
+    finally{form.elements.pin.value='';button.disabled=false}
+  });
   function requireShiftAtHome(){
     if(selectedShiftPerson())return true;
     showView('home');

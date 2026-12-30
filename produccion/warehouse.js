@@ -1244,7 +1244,7 @@
      if(session!==active)return {ok:false};
      snapshot=fresh;session.user.roles=result.roles;
      if(typeof result.sessionPrincipal==='boolean')session.user.principal=result.sessionPrincipal;
-     try{localStorage.setItem(sessionKey,JSON.stringify(session))}catch{}
+     try{await deviceAccess.refresh(session.token,session)}catch{status('No se pudo actualizar el acceso sin conexión. Vuelve a ingresar con internet.')}
      again=(fresh.pending||[]).some(row=>!row.syncRejected);
     }while(again&&navigator.onLine);
     if(!pending().length)sessionPolicy.synced(active.token);

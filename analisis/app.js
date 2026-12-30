@@ -17,10 +17,21 @@
   if(m==='comparacion'){if(corteComparar&&corteComparar.warehouse===bodega)comparacion.mostrar(corteComparar);}
   else {comparacion.ocultar();if(m!=='historico')panel.modo(m,tipo);}
  }
+ const fechaCorte=new Intl.DateTimeFormat('es-CO',{timeZone:'America/Bogota',dateStyle:'medium',timeStyle:'short',hourCycle:'h23'});
+ const disponible=id=>!perfil?.local||perfil.disponibles.includes(id);
+ const primeraBodega=()=>perfil.local?perfil.disponibles[0]:'all';
+ function mostrarCorte(datos){
+  const aviso=$('corteLocal');
+  aviso.textContent=perfil.local?
+   'Sin conexión · Corte del '+fechaCorte.format(new Date(datos.asOf))+'. Para actualizar o consultar el histórico, vuelve a ingresar con internet.':
+   api.sinCopia()?'Este dispositivo no pudo guardar el resumen sin conexión. Revisa el espacio disponible.':'';
+  aviso.hidden=!aviso.textContent;
+ }
  function cargar(){consultarBodega(bodega);}
  function consultarBodega(elegida,inicio=false){
   if(ocupado||!perfil||!Object.hasOwn(perfil.bodegas,elegida))return;
-  void ejecutar(elegida==='all'?'Consultando saldos, entregas y consumos de todas las bodegas…':'Consultando saldos y movimientos de '+perfil.bodegas[elegida]+'…',async()=>{
+  if(!disponible(elegida))return;
+  void ejecutar(perfil.local?'Abriendo el resumen guardado…':elegida==='all'?'Consultando saldos, entregas y consumos de todas las bodegas…':'Consultando saldos y movimientos de '+perfil.bodegas[elegida]+'…',async()=>{
    const datos=await api.resumen(elegida);
    if(datos.warehouse!==elegida)throw Error('La respuesta no corresponde a la bodega elegida. Vuelve a consultar.');
    return ()=>{
@@ -28,7 +39,7 @@
     const cambio=elegida!==bodega;
     if(inicio)restablecer();
     corteComparar=datos;
-    panel.recibir(datos,perfil.bodegas);
+    panel.recibir(datos,perfil.bodegas,perfil.disponibles);mostrarCorte(datos);
     if(cambio)activarBodega(elegida);
     if(inicio)modoVista('resumen');else if(modo==='comparacion')modoVista(modo);
     aviso();
@@ -46,9 +57,9 @@
  }
  $('verResumen').onclick=()=>{
   if(!perfil||ocupado)return;
-  const inicial=perfil.bodegas.all?'all':'central';
+  const inicial=primeraBodega();
   if(!corteComparar||corteComparar.warehouse!==inicial||bodega!==inicial)return consultarBodega(inicial,true);
-  restablecer();aviso();retry=null;modoVista('resumen');panel.recibir(corteComparar,perfil.bodegas);estado();
+  restablecer();aviso();retry=null;modoVista('resumen');panel.recibir(corteComparar,perfil.bodegas,perfil.disponibles);mostrarCorte(corteComparar);estado();
  };
  $('verComparacion').onclick=()=>cambiar('comparacion');
  $('verHistorico').onclick=()=>cambiar('historico');
@@ -100,6 +111,7 @@
   comparacion.limpiar();corteComparar=null;
   version++;perfil=null;panel.limpiar();retry=null;bodega='';ocupado=false;
   $('panel').hidden=true;$('acceso').hidden=false;
+  $('corteLocal').textContent='';$('corteLocal').hidden=true;
   $('nombre').textContent='';$('rol').textContent='';$('titulo').textContent='';
   $('bodegas').replaceChildren();$('tipo').replaceChildren();$('filtros').reset();$('limite').value='50';
   limpiarResultados();aviso();
@@ -183,12 +195,14 @@
  }
  function iniciar(datos){
   perfil={...datos,bodegas:{...datos.bodegas,all:'Mina Sandra K.'}};$('nombre').textContent=perfil.nombre;$('rol').textContent=perfil.rol;
-  $('bodegas').replaceChildren(...Object.entries(perfil.bodegas).map(([key,titulo])=>{
+  $('panel').toggleAttribute('data-local',Boolean(perfil.local));
+  for(const id of ['verHistorico','verComparacion','recargar','actualizarApp'])$(id).hidden=Boolean(perfil.local);
+  $('bodegas').replaceChildren(...Object.entries(perfil.bodegas).filter(([id])=>disponible(id)).map(([key,titulo])=>{
    const btn=nodo('button');btn.dataset.bodega=key;btn.append($('icono').content.cloneNode(true),nodo('span',titulo));
    btn.addEventListener('click',()=>elegir(key));return btn;
   }));
   $('usuario').value='';$('acceso').hidden=true;$('panel').hidden=false;
-  modo='resumen';elegir(perfil.bodegas.all?'all':'central');
+  modo='resumen';elegir(primeraBodega());
  }
  $('login').addEventListener('submit',async e=>{
   e.preventDefault();if(ocupado||perfil)return;

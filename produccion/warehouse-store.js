@@ -36,14 +36,14 @@
   globalThis.SKRecordLimits?.check(row);
   const db=await database;authorize?.();
   return new Promise((resolve,reject)=>{
-   const tx=db.transaction('pending','readwrite');tx.objectStore('pending').add({...row,account});
+   const tx=db.transaction('pending','readwrite',{durability:'strict'});tx.objectStore('pending').add({...row,account});
    tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);tx.onerror=()=>{};
   });
  }
  async function discard(account,reviewed){
   const db=await database;
   return new Promise((resolve,reject)=>{
-   const tx=db.transaction('pending','readwrite'),table=tx.objectStore('pending'),request=table.get([account,reviewed.id]);
+   const tx=db.transaction('pending','readwrite',{durability:'strict'}),table=tx.objectStore('pending'),request=table.get([account,reviewed.id]);
    request.onsuccess=()=>{if(request.result?.syncRejected&&JSON.stringify(clean(request.result))===JSON.stringify(clean(reviewed)))table.delete([account,reviewed.id]);};
    tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);tx.onerror=()=>{};
   });
@@ -88,7 +88,7 @@
  async function reconcile(account,result,sent){
   const db=await database;
   return new Promise((resolve,reject)=>{
-   const tx=db.transaction(['meta','records','pending'],'readwrite');let failure;
+   const tx=db.transaction(['meta','records','pending'],'readwrite',{durability:'strict'});let failure;
    const fail=error=>{failure=error;tx.abort()};
    const current={records:[]};let ready=0;
    const apply=()=>{if(++ready!==2)return;try{

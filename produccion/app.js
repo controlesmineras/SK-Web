@@ -8,37 +8,14 @@ const status=(message,fromSync=false)=>{
 };
 const inventoryOrigin='29';
 byId('inventoryOrigin').value=inventoryOrigin;
-function createDeviceAccess(namespace) {
-    const key = namespace + ':device-access:v1';
-    const id = (value) => String(value).trim().toLowerCase();
-    const read = () => { try {
-        return Object.assign(Object.create(null), JSON.parse(localStorage.getItem(key) || '{}'));
-    }
-    catch {
-        return Object.create(null);
-    } };
-    const write = (rows) => localStorage.setItem(key, JSON.stringify(rows));
-    const hex = (bytes) => Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
-    async function hash(password, salt) { const material = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']); return hex(new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: new TextEncoder().encode(salt), iterations: 150000, hash: 'SHA-256' }, material, 256))); }
-    return {
-        async remember(username, password, session) { const salt = hex(crypto.getRandomValues(new Uint8Array(16))), derived = await hash(password, salt), rows = read(); rows[id(username)] = { salt, hash: derived, session, confirmedAt: new Date().toISOString() }; write(rows); },
-        async verify(username, password) { const row = read()[id(username)]; if (!row || await hash(password, row.salt) !== row.hash)
-            return null; return row.session; },
-        byToken(token) { return Object.values(read()).find(row => row.session?.token === token)?.session || null; },
-        remove(username) { const rows = read(); delete rows[id(username)]; write(rows); },
-        revokeToken(token) { const rows = read(); for (const name of Object.keys(rows))
-            if (rows[name].session?.token === token)
-                delete rows[name]; write(rows); }
-    };
-}
-const deviceAccess=createDeviceAccess('sk-production');
-const sessionKey='sk-production-session';
+const deviceAccess=window.SKEntry.createDeviceAccess('sk-production');
+try{localStorage.removeItem('sk-production-session')}catch{}
 const db=true;
 async function all(name){return name==='consumptions'?productionConsumptionQuery():state[name]||[]}
 let syncFailed=false,syncConnectionFailed=false;
 let session=null,state={},draft=[],syncing=false,saving=false;
 const sessionPolicy=window.SKEntry.sessionPolicy('production',()=>session?.token,message=>closeSession(true,message));
-try{session=JSON.parse(localStorage.getItem(sessionKey)||'null');}catch{}
+
 
 const displayDate=value=>value?value.split('-').reverse().join('/'):'';
 function parseDate(value){
@@ -86,7 +63,7 @@ async function changeState(document,update){
  const writer=session?.token;
  const db=await database;
  return new Promise((resolve,reject)=>{
-  const tx=db.transaction('accounts',update?'readwrite':'readonly'),store=tx.objectStore('accounts'),read=store.get(document);
+  const tx=db.transaction('accounts',update?'readwrite':'readonly',{durability:'strict'}),store=tx.objectStore('accounts'),read=store.get(document);
   let next;
   read.onsuccess=()=>{
    next=read.result||{};
@@ -110,7 +87,7 @@ async function api(action,data={}){
     response=await fetch(window.SK_SYNC_CONFIG.apiUrl,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action,...data}),signal:controller.signal,redirect:'follow',cache:'no-store',credentials:'omit'});
     if(response.ok)result=await response.json();
    }catch(cause){const error=new Error('No se pudo conectar con el servidor de Producción. Los registros pendientes se conservan.');error.connectionFailure=true;throw error;}
-   if(!response.ok)throw new Error('Error de conexión ('+response.status+')');
+   if(!response.ok)throw Object.assign(new Error('Error de conexión ('+response.status+')'),{connectionFailure:[502,503,504].includes(response.status)});
    if(result?.ok!==true){const error=new Error(result?.error||'No se pudo completar la solicitud');error.centralResponse=true;if(data.token&&window.SKEntry.rejected(error.message))sessionPolicy.reject(data.token);throw error;}
    return result;
   })();
@@ -871,7 +848,7 @@ async function performSync(mechanicsOnly=false){
     state=fresh;
     if(Array.isArray(result.productionRoles))session.user.roles=result.productionRoles;
     if(typeof result.sessionPrincipal==='boolean')session.user.principal=result.sessionPrincipal;
-    try{localStorage.setItem(sessionKey,JSON.stringify(session));}catch{}
+    try{await deviceAccess.refresh(session.token,session)}catch{status('No se pudo actualizar el acceso sin conexión. Vuelve a ingresar con internet.')}
     syncFailed=Boolean(fresh.pending.length||fresh.countQueue.length||fresh.incomeChanges.length);
     if(!syncFailed)sessionPolicy.synced(active.token);
     syncError=fresh.pending.find(row=>row.syncError)?.syncError||fresh.incomeChanges.find(row=>row.syncError)?.syncError||fresh.countSyncError||'';
@@ -888,7 +865,7 @@ async function performSync(mechanicsOnly=false){
  }catch(error){
   syncError=error.message;
   if(error.centralResponse&&/revocada|sesión no válida|inicia sesión|no tiene acceso operativo|(?:cuenta|equipo) ya no tiene acceso/i.test(error.message)){
-   deviceAccess.revokeToken(active.token);
+   await deviceAccess.revokeToken(active.token);
    if(session===active){byId('logout').click();byId('accessStatus').textContent=error.message+'. Los registros pendientes siguen guardados.';}
   }
   if(session===active){syncFailed=true;syncConnectionFailed=error.connectionFailure===true;status(error.message,true);}
@@ -1290,7 +1267,7 @@ function submitAccess(id,handler){
   event.preventDefault();const button=event.currentTarget.querySelector('button'),values=Object.fromEntries(new FormData(event.currentTarget));
   if(button.disabled)return;
   button.disabled=true;feedback.textContent=id==='login'?'Verificando acceso…':'Activando acceso…';
-  try{await handler(values);feedback.textContent=''}catch(error){feedback.textContent=error.message}finally{button.disabled=false}
+  try{await handler(values);feedback.textContent=''}catch(error){feedback.textContent=error.message}finally{const field=byId(id).elements?.password;if(field)field.value='';button.disabled=false}
  };
 }
 submitAccess('login',async values=>{
@@ -1303,16 +1280,17 @@ submitAccess('login',async values=>{
   await deviceAccess.remember(document,password,nextSession);
  }catch(error){
   if(error.centralResponse){
-   if(/documento o contraseña incorrectos|usuario o contraseña incorrectos|colaborador no disponible|no tiene acceso/i.test(error.message))deviceAccess.remove(document);
+   await deviceAccess.denied(document,password,error,sessionPolicy);
    throw error;
   }
+  if(!error.connectionFailure)throw error;
   nextSession=await deviceAccess.verify(document,password);
   offlineAccess=true;
   if(nextSession&&!sessionPolicy.allows(nextSession.token))throw new Error(sessionPolicy.loginMessage);
   if(!nextSession)throw new Error(navigator.onLine?error.message:'Acceso local no disponible. Verifica la contraseña o inicia sesión con internet en este dispositivo.');
  }
  session=nextSession;
- localStorage.setItem(sessionKey,JSON.stringify(session));
+
  await openWorkspace({offlineAccess});byId('login').reset();
 });
 byId('login').querySelector('button').disabled=false;
@@ -1326,7 +1304,7 @@ function closeSession(forced,message=''){
  countAccount='';countReport=null;
  fields.responsableId.value='';personSearch.value='';responsibleOptions.hidden=true;
  placeInstallControls(byId('installBeforeLogin'));
- try{if(JSON.parse(localStorage.getItem(sessionKey)||'null')?.token===session?.token)localStorage.removeItem(sessionKey);}catch{localStorage.removeItem(sessionKey);}
+ deviceAccess.forget();
  session=null;state={};draft=[];fields.assetId.value='';closeParts();closeMachine();
  byId('offlineEntry').hidden=true;byId('workspace').hidden=true;byId('productionHeader').hidden=true;byId('productionSync').hidden=true;byId('access').hidden=false;status('Sesión cerrada.');byId('accessStatus').textContent=message;
 }
