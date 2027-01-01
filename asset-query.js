@@ -294,9 +294,10 @@
     field('Ubicación',locationSummary(custody.mine,custody.detail),true),custody.area?field('Área actual',custody.area):'',field('Estado',stateText),field('Disponible para operación',a.disponibleEntrega),
     field('Fecha de novedad',date(latest?.date)),field('Hora de novedad',latest?.time),
     field('Descripción de la novedad',latest?.title,true),
-    latest?.registration?field('Registrado por',latest.by||'Sin autor registrado',true):'',
-    field('Responsable',a.nombreResponsable),field('Documento responsable',a.documentoResponsable),
-    field('Bodeguero/a',a.nombreBodeguero),field('Documento bodeguero/a',a.documentoBodeguero)
+    latest?.source?field('Origen',latest.source):'',
+    latest?.by||latest?.registration?field('Registrado por',latest.by||'Sin autor registrado',true):'',
+    field('Responsable',latest?.responsible?.name??a.nombreResponsable),field('Documento responsable',latest?.responsible?.document??a.documentoResponsable),
+    field('Bodeguero/a',latest?.warehouse?.name??a.nombreBodeguero),field('Documento bodeguero/a',latest?.warehouse?.document??a.documentoBodeguero)
    ].join(''))}
    ${group('Asignación',[
     field('Funcionario asignado',assigned.name||(a.asignadaId?'Colaborador no encontrado':'Sin asignar')),
@@ -362,7 +363,7 @@
     const {clase,label}=classModel(asset);
     const values=window.SKAssetOwnership.pickerValues(asset,projection.profileEvents??projection.events);
     if(window.SKAssetHistory.isRetired(asset)&&!window.SKAssetHistory.isRetiredState(asset.estado))values.state='Dado de baja';
-    const latest=window.SKAssetHistoryUI.latestNovelty(projection);
+    const latest=window.SKAssetHistoryUI.latestDetails(projection);
     projection.noveltySummary=latest;
     values.noveltyTitle=latest?.title||'';
     values.noveltyStamp=latest?[date(latest.date),latest.time].filter(Boolean).join(' '):'';

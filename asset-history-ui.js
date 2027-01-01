@@ -25,12 +25,16 @@
   const assigned=asset.asignadaId?{id:asset.asignadaId,name:person?.nombre||asset.nombreResponsable||'',document:person?.documento||asset.documentoResponsable||'',area:person?.area||'',cargo:person?.cargo||''}:null;
   return {asset,events,assigned,latest:events.find(entry=>entry.raw.id===asset.currentNoveltyId)||events.find(entry=>!entry.reversed&&!entry.raw.historyOnly)};
  }
- function latestNovelty({asset,events}){
+ function movementWarning({raw}){
+  if(raw.syncRejected||raw.syncError||[raw.status,raw.syncState].some(value=>value==='rejected'||value==='conflict'))return 'Requiere revisión';
+  if(raw.bridgePending||raw._historyConfirmed===false)return 'Sin confirmar';
+  return '';
+ }
+ // La tarjeta, el formulario y la consulta deben identificar el mismo hecho, incluso tras el corte del historial.
+ function latestSelection({asset,events}){
   const date=String(asset.fechaNovedad||'').trim(),time=String(asset.horaNovedad||'').trim().slice(0,5);
   const title=String(asset.descripcionNovedad||'').trim();
-  const rejected=value=>value==='rejected'||value==='conflict';
-  const valid=({reversed,raw})=>!reversed&&!raw.deleted&&!raw.reversalOf&&raw.movementType!=='REVERSIÓN'&&
-   !raw.syncRejected&&!raw.syncError&&!rejected(raw.status)&&!rejected(raw.syncState);
+  const valid=entry=>!entry.reversed&&!entry.raw.deleted&&!entry.raw.reversalOf&&entry.raw.movementType!=='REVERSIÓN'&&!movementWarning(entry);
   const knownTime=entry=>entry.kind==='novelty'&&entry.raw.fechaNovedad&&!entry.raw.horaNovedad&&!entry.raw.occurredAt?'':entry.time;
   const linked=asset.currentNoveltyId?events.find(entry=>entry.raw.id===asset.currentNoveltyId):
    events.find(entry=>date&&entry.date===date&&entry.time===time&&entry.title===title);
@@ -46,9 +50,26 @@
   const auto=initial&&(!latest||latest.key===initial.linkedKey)&&sameStamp&&
    (!stored||(!asset.currentNoveltyId||asset.currentNoveltyId===initial.raw.id)&&
     /^(?:Llegada a mina|Ingreso a bodega|Registro|Ingresa)$/i.test(stored.title));
-  if(auto&&!initial.reversed)return {date:initial.date,time:initial.time,title:initial.title,by:initial.by,registration:true};
-  if(stored&&(!recent||stored.date+' '+stored.time>=recent.date+' '+recent.time))return stored;
-  return latest?{date:latest.date,time:knownTime(latest),title:latest.title}:null;
+  if(auto&&valid(initial))return {entry:initial,summary:{date:initial.date,time:initial.time,title:initial.title,by:initial.by,registration:true}};
+  if(stored&&(!recent||stored.date+' '+stored.time>=recent.date+' '+recent.time))return {entry:linked,summary:stored};
+  return {entry:latest,summary:latest?{date:latest.date,time:knownTime(latest),title:latest.title}:null};
+ }
+ function latestNovelty(projection){return latestSelection(projection).summary;}
+ function movementSource(entry){
+  if(entry?.kind==='registration')return entry.origin;
+  if(!['blendingIncomes','blendingDeliveries'].includes(entry?.source))return '';
+  const from=entry.raw.sourceWarehouseLabel||({production:'Producción',desmin:'DESMIN',obras:'Sostenimiento',selectivos:'Selectivos'})[entry.raw.sourceWarehouseId];
+  return from&&from!=='Plaza Blending'?from+' → Plaza Blending':'Plaza Blending';
+ }
+ function eventTitle(entry){
+  return entry.kind==='income'&&entry.raw.loanId?entry.title+' · Devolución de préstamo':entry.title;
+ }
+ function latestDetails(projection){
+  const {summary,entry}=latestSelection(projection);
+  const source=movementSource(entry);
+  if(!summary||!source)return summary;
+  return {...summary,title:eventTitle(entry),source,by:registeredByLines(entry).join(' · '),
+   responsible:entry.responsible,warehouse:entry.warehouse};
  }
  function historyButton(host,asset){window.SKHistoryClient?.attach?.(host,{warehouse:'plaza',series:['novelties','blendingIncomes','blendingDeliveries'],assetId:asset.id,title:'Historial del activo'});}
  function registeredByLines(entry,documentPrefix=''){
@@ -75,7 +96,7 @@
   if(entry.kind==='registration'){
    const row=entry.raw;
    const fecha=entry.date?entry.date.split('-').reverse().join('/')+' · '+entry.time+' (Colombia)':'Fecha y hora de registro desconocidas';
-   const origen=[entry.origin,entry.pending&&'Pendiente de sincronización'].filter(Boolean);
+   const origen=[entry.origin,movementWarning(entry),entry.pending&&'Pendiente de sincronización'].filter(Boolean);
    const movimiento=entry.linkedKey&&row.createdAt&&entry.at&&Date.parse(row.createdAt)!==entry.epoch?window.SKAssetHistory.localTime(row.createdAt):null;
    const linea=(titulo,valor)=>valor?'<small>'+escape(titulo)+': <strong>'+escape(valor)+'</strong></small>':'';
    return '<article class="assetHistoryEntry assetRegistration"><b>'+escape(entry.title)+'</b>'+
@@ -94,8 +115,9 @@
   const row=entry.raw,stamp=entry.date?entry.date.split('-').reverse().join('/')+' · '+entry.time+' (Colombia)':'Fecha no registrada';
   const recorder=registeredByLines(entry,'Doc. ');
   const state=entry.state?'Estado: '+entry.state:'';
+  const warning=movementWarning(entry);
   const recordedLine=recorder.length?'<small>Registrado por: <strong>'+escape(recorder.join(' · '))+'</strong></small>':'';
-  return `<article class="assetHistoryEntry${entry.reversed?' isReversed':''}"><b>${escape(entry.title)}${entry.reversed?' · REVERTIDO':''}</b><small>${escape(stamp)} · ${['chainsawConsumption','warehouseAssetMovement'].includes(row.kind)?escape(row.sourceWarehouseLabel):entry.source==='novelties'?'SK Web':'Plaza Blending'}${row.historyOnly?' · Solo historial':''}${entry.pending?' · Pendiente de sincronización':''}</small>${asset?`<small>${escape(label(asset))}</small>`:''}${mineDestination}<small>${escape(responsibleLabel)}: <strong>${escape(identity(entry.responsible))}</strong></small><small>${escape(warehouseLabel)}: <strong>${escape(identity(entry.warehouse))}</strong></small>${recordedLine}${row.editedAt?`<small>Última edición: <strong>${escape(row.editedByName||row.editedBy)} · ${escape(window.SKDateCalendar.displayDate(window.SKAssetHistory.localTime(row.editedAt).date))} · ${escape(window.SKAssetHistory.localTime(row.editedAt).time)}</strong></small>`:''}<small>${escape([window.SKAssetRules?.custody?.({...row,ubicacion:entry.location}).location||entry.location,state].filter(Boolean).join(' · '))}</small>${row.areaAsignada?`<small>Área registrada: ${escape(row.areaAsignada)}</small>`:''}${row.notes||row.observaciones?`<small>${escape(row.notes||row.observaciones)}</small>`:''}${window.SKNoveltyForm?.actaHTML?.(row,acta)||''}${row.estadoVisor?`<small>Color del visor: ${row.estadoVisorAnterior?escape(row.estadoVisorAnterior)+' → ':''}${escape(row.estadoVisor)}</small>`:''}${editable?actionButtons(entry,permissionAsset):''}</article>`;
+  return `<article class="assetHistoryEntry${entry.reversed?' isReversed':''}"><b>${escape(eventTitle(entry))}${entry.reversed?' · REVERTIDO':''}</b><small>${escape(stamp)} · ${['chainsawConsumption','warehouseAssetMovement'].includes(row.kind)?escape(row.sourceWarehouseLabel):escape(movementSource(entry)||'SK Web')}${warning?' · '+warning:''}${row.historyOnly?' · Solo historial':''}${entry.pending?' · Pendiente de sincronización':''}</small>${asset?`<small>${escape(label(asset))}</small>`:''}${mineDestination}<small>${escape(responsibleLabel)}: <strong>${escape(identity(entry.responsible))}</strong></small><small>${escape(warehouseLabel)}: <strong>${escape(identity(entry.warehouse))}</strong></small>${recordedLine}${row.editedAt?`<small>Última edición: <strong>${escape(row.editedByName||row.editedBy)} · ${escape(window.SKDateCalendar.displayDate(window.SKAssetHistory.localTime(row.editedAt).date))} · ${escape(window.SKAssetHistory.localTime(row.editedAt).time)}</strong></small>`:''}<small>${escape([window.SKAssetRules?.custody?.({...row,ubicacion:entry.location}).location||entry.location,state].filter(Boolean).join(' · '))}</small>${row.areaAsignada?`<small>Área registrada: ${escape(row.areaAsignada)}</small>`:''}${row.notes||row.observaciones?`<small>${escape(row.notes||row.observaciones)}</small>`:''}${window.SKNoveltyForm?.actaHTML?.(row,acta)||''}${row.estadoVisor?`<small>Color del visor: ${row.estadoVisorAnterior?escape(row.estadoVisorAnterior)+' → ':''}${escape(row.estadoVisor)}</small>`:''}${editable?actionButtons(entry,permissionAsset):''}</article>`;
  }
  function panel(target){
   const id=target==='asset'?'assetHistory':'noveltyAssetHistory';let box=document.getElementById(id);if(box)return box;
@@ -109,30 +131,42 @@
   box.hidden=false;
   const original=events;
   events=window.SKAssetHistory.conRegistro?.([asset],original)??original;
-  const summary=!original.length&&latestNovelty({asset,events:original});
-  const stored=summary&&!summary.registration?'<article class="assetHistoryEntry"><b>'+escape(summary.title)+'</b><small>'+
+  const {summary,entry}=latestSelection({asset,events:original});
+  const stored=summary&&!entry?'<article class="assetHistoryEntry"><b>'+escape(summary.title)+'</b><small>'+
    escape([summary.date?.split('-').reverse().join('/'),summary.time].filter(Boolean).join(' · '))+'</small></article>':'';
   if(target==='asset'){
    const initial=events.find(e=>e.kind==='registration');
-   const current=original.find(entry=>!entry.reversed&&!entry.raw.historyOnly)||original[0];
-   const latest=stored?null:!current||initial?.linkedKey===current.key?initial:current;
+   const latest=entry&&(entry.kind==='registration'||initial?.linkedKey===entry.key?initial:entry);
    const notice=window.SKAssetHistory.isLost(asset)
     ?'<p role="status" style="padding:10px 12px;border-left:4px solid #b43e22;background:#fff1e7;color:#802910;border-radius:5px"><strong>Entrega bloqueada por extravío.</strong> Si recuperan el activo, regístralo en Plaza Blending → Ingresos → Activo registrado.</p>':'';
    box.setAttribute('aria-label','Última novedad del activo');
    box.innerHTML='<h3>Última novedad del activo</h3>'+notice+(stored||(latest
     ?eventHTML(latest,null,actas.find(row=>row.id===latest.raw.actaId))
-    :'<p class="hint">Este activo aún no tiene novedades registradas.</p>'));
+    :events.length?'<p class="hint">Sin novedad vigente.</p>':'<p class="hint">Este activo aún no tiene novedades registradas.</p>'));
+   const previous=events.filter(event=>event!==latest&&event!==initial);
+   if(previous.length){
+    const earlier=document.createElement('details');
+    earlier.className='assetEarlier';
+    earlier.innerHTML='<summary>Novedades anteriores ('+previous.length+')</summary>';
+    earlier.addEventListener('toggle',()=>{
+     if(!earlier.open||earlier.childElementCount>1)return;
+     const documents=new Map(actas.map(row=>[row.id,row]));
+     earlier.insertAdjacentHTML('beforeend',previous.map(event=>eventHTML(event,null,documents.get(event.raw.actaId))).join(''));
+    });
+    box.append(earlier);
+   }
    if(initial&&initial!==latest)box.insertAdjacentHTML('beforeend','<h3>Alta del activo</h3>'+eventHTML(initial));
    historyButton(box,asset);return;
   }
-  if(stored){
+  if(stored&&!original.length){
    box.innerHTML='<h3>Última novedad del activo</h3>'+stored+
     events.map(entry=>'<h3>Alta del activo</h3>'+eventHTML(entry)).join('')+
     (window.SKHistoryClient?.state?.()&&!navigator.onLine?'<p class="hint">El historial completo está disponible con conexión.</p>':'');
    historyButton(box,asset);return;
   }
   const actaMap=new Map(actas.map(row=>[row.id,row]));
-  const draw=expanded=>{const shown=expanded?events:events.slice(0,10);box.innerHTML=`<h3>Últimas novedades del activo</h3><p class="hint">${escape(label(asset))}</p><p class="hint">${shown.length} de ${events.length} novedades · Más recientes primero.</p>${shown.map(entry=>eventHTML(entry,null,actaMap.get(entry.raw.actaId),target==='novelty',asset)).join('')||'<p class="hint">Este activo aún no tiene novedades registradas.</p>'}${events.length>10?`<button type="button" class="historyMore">${expanded?'Mostrar últimas 10':'Ver las '+events.length+' novedades'}</button>`:''}`;box.querySelector('.historyMore')?.addEventListener('click',()=>draw(!expanded));historyButton(box,asset);};draw(false);
+  const archived=stored?'<h3>Última novedad del activo</h3>'+stored:'';
+  const draw=expanded=>{const shown=expanded?events:events.slice(0,10);box.innerHTML=archived+`<h3>${stored?'Registros recientes':'Últimas novedades del activo'}</h3><p class="hint">${escape(label(asset))}</p><p class="hint">${shown.length} de ${events.length} novedades · Más recientes primero.</p>${shown.map(entry=>eventHTML(entry,null,actaMap.get(entry.raw.actaId),target==='novelty',asset)).join('')||'<p class="hint">Este activo aún no tiene novedades registradas.</p>'}${events.length>10?`<button type="button" class="historyMore">${expanded?'Mostrar últimas 10':'Ver las '+events.length+' novedades'}</button>`:''}`;box.querySelector('.historyMore')?.addEventListener('click',()=>draw(!expanded));historyButton(box,asset);};draw(false);
  }
  async function select(target,id){
   if(target==='novelty')return renderList(null,await all('assets'));
@@ -208,10 +242,11 @@
   }
   const entryHTML=entry=>{
    const asset=assetMap.get(entry.assetId),date=entry.date?entry.date.split('-').reverse().join('/')+' · '+entry.time:'Sin fecha';
-   const status=entry.reversed?'Revertida':entry.pending?'Pendiente de sincronización':'';
+   const status=entry.reversed?'Revertida':movementWarning(entry)||(entry.pending?'Pendiente de sincronización':'');
    const id=entry.kind==='novelty'?' id="saved-novelty-'+escape(entry.raw.id)+'"':'';
+   const source=movementSource(entry);
    return `<details class="novRecentRow"${id}${entry===saved?' open':''}><summary>
-    <span>${escape(date)}</span><strong>${escape(entry.title)}</strong><span>${escape(asset?label(asset):'Activo sin ficha')}</span>
+    <span>${escape(date)}</span><strong>${escape(eventTitle(entry))}${source?'<small>'+escape(source)+'</small>':''}</strong><span>${escape(asset?label(asset):'Activo sin ficha')}</span>
     ${status?`<small>${escape(status)}</small>`:''}</summary>
     ${eventHTML(entry,asset,actaMap.get(entry.raw.actaId),true)}</details>`;
   };
@@ -287,7 +322,7 @@
   const task=button.dataset.noveltyAction==='edit'?window.SKNoveltyEdit.open(button.dataset.noveltyId):changeNovelty(button.dataset.noveltyId,button.dataset.noveltyAction);
   task.catch(error=>alert(error.message)).finally(()=>button.disabled=false);
  });
- window.SKAssetHistoryUI={pickerReport:asset=>pickerReport(asset),read,project,latestNovelty,show,select,renderList,showSaved,changeNovelty,registeredByLines};
+ window.SKAssetHistoryUI={pickerReport:asset=>pickerReport(asset),read,project,latestNovelty,latestDetails,movementSource,movementWarning,eventTitle,show,select,renderList,showSaved,changeNovelty,registeredByLines};
  window.addEventListener('load',()=>{
   const style=document.createElement('style');style.textContent='.assetHistory{margin:0 0 20px;padding:16px;border:1px solid #ccd8e0;border-radius:12px;background:#f8fafc}.assetHistory[hidden]{display:none}.assetHistory h3{margin:0 0 8px}.assetHistoryEntry{padding:12px 0;border-bottom:1px solid #dce4ea;overflow-wrap:anywhere}.assetHistoryEntry>b,.assetHistoryEntry>small{display:block;margin-bottom:5px}.assetHistoryEntry>small{line-height:1.45;color:#3c4b59}.assetHistoryEntry.isReversed{border-left:3px solid #ab6a21;padding-left:10px}.assetHistoryResult{padding:10px 0;border-bottom:1px solid #dce4ea}.assetHistoryResult button,.assetHistory .historyMore{margin-top:10px;width:auto}.assetHistoryEntry strong{font-weight:600}.noveltyActions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.noveltyActions button{width:auto;font-size:.85rem;padding:8px 12px}';document.head.append(style);
   document.querySelector('#assetForm')?.addEventListener('reset',()=>{versions.set('asset',(versions.get('asset')||0)+1);show('asset',null,[]);});

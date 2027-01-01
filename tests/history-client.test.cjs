@@ -156,3 +156,47 @@ test('una transferencia del 13 importada el 15 muestra su fecha original sin cam
  const ordinary={series:'incomes',confirmed:true,row:{id:'income',kind:'income',sourceCreatedAt:'2026-12-13T12:00:00Z',fechaISO:'2026-12-15',quantity:4}};
  assert.equal(c.api.describe(ordinary).date,'2026-12-15');
 });
+
+function assetClient(local={}){
+ const c=client(()=>{throw new Error('Solo lectura local')},local);
+ c.ctx.document.addEventListener=()=>{};
+ c.window.SKAssetHistory=require('../asset-history.js');
+ vm.runInContext(fs.readFileSync(path.join(__dirname,'../asset-history-ui.js'),'utf8'),c.ctx);
+ return c;
+}
+test('la ficha compactada identifica el movimiento de Plaza posterior y respeta una novedad posterior de Admin',()=>{
+ const c=assetClient(),ui=c.window.SKAssetHistoryUI;
+ c.api.applyState({version:1,epoch:1,compactedAt:at,cutoffAt:'2026-12-06T12:00:00Z'});
+ const asset={id:'a',currentNoveltyId:'guardada',descripcionNovedad:'Revista',fechaNovedad:'2026-12-11',horaNovedad:'15:00'};
+ const movement={id:'salida',assetId:'a',createdAt:at,deliveryType:'PRÉSTAMO',operatorName:'Auxiliar',shiftKeeperName:'Bodeguera',recipientName:'Receptor'};
+ const read=(extra={},changes={})=>ui.latestDetails(ui.project({...asset,...changes},{blendingDeliveries:[{...movement,...extra}]}));
+ const info=read();
+ assert.deepEqual([info.source,info.title,info.responsible.name,info.warehouse.name,info.by],['Plaza Blending','Préstamo','Receptor','Bodeguera','Auxiliar']);
+ for(const flags of [{bridgePending:true},{_historyConfirmed:false},{syncRejected:true},{reversed:true},{status:'conflict'}])assert.equal(read(flags).title,'Revista');
+ assert.equal(read({},{fechaNovedad:'2026-12-14'}).title,'Revista');
+ assert.equal(asset.descripcionNovedad,'Revista');
+});
+test('Historial distingue la devolución por ingreso y la directa, con hora efectiva y responsables de Plaza',async()=>{
+ const row={id:'dev',assetId:'a',loanId:'p',broughtByName:'Quien trae',operatorName:'Auxiliar',shiftKeeperName:'Turno A',
+  createdAt:at,recordedAt:'2026-12-16T20:00:00Z',syncState:'synced'};
+ const back={...row,id:'otro',movementType:'DEVOLUCIÓN',returnedAt:'2026-12-14T02:52:00Z',returnedByName:'Quien devuelve'};
+ const c=assetClient({blendingIncomes:[row],blendingDeliveries:[back]});
+ const input={warehouse:'plaza',assetId:'a',series:['blendingIncomes','blendingDeliveries'],from:'2026-12-13',to:'2026-12-13',search:'plaza devolucion'};
+ const found=await c.api.localPage(input);
+ assert.equal(found.total,2);
+ const [direct,income]=found.rows.map(c.api.describe);
+ assert.deepEqual([direct.type,direct.person,direct.date,direct.time],['Devolución de préstamo · Plaza Blending','Quien devuelve','2026-12-13','21:52']);
+ assert.deepEqual([income.type,income.person,income.keeper,income.operator],['Ingreso a bodega · Devolución de préstamo · Plaza Blending','Quien trae','Turno A','Auxiliar']);
+ assert.equal(c.api.actions(found.rows[0],'plaza').length,0);
+ assert.equal(c.calls.length,0);
+});
+test('el ingreso inicial de Plaza figura como Ingresa y muestra sus responsables una sola vez',()=>{
+ const c=assetClient(),ui=c.window.SKAssetHistoryUI;
+ const asset={id:'a',registeredFrom:'plaza-income',createdAt:at,initialRegistration:{source:'plaza',at,by:'Auxiliar'}};
+ const income={id:'inicial',assetId:asset.id,createdAt:at,recordedAt:at,broughtByName:'Transportador',shiftKeeperName:'Bodeguera'};
+ const projection=ui.project(asset,{blendingIncomes:[income,{...income}]});
+ const visible=c.window.SKAssetHistory.conRegistro([asset],projection.events),latest=ui.latestDetails(projection);
+ assert.equal(visible.length,1);
+ assert.deepEqual([latest.title,latest.source,latest.by,latest.responsible.name,latest.warehouse.name],
+  ['Ingresa','Plaza Blending','Auxiliar','Transportador','Bodeguera']);
+});

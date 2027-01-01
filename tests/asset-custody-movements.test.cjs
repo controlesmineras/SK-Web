@@ -309,3 +309,29 @@ test('el ingreso y la entrega nativos registran tres responsables distintos, res
  s.ctx.historyReceipt_=(book,series,id)=>id===audit.id?{v:1}:null;
  assert.equal(s.ctx.recordWarehouseAssetMovement_(oldBook,source,target),false);assert.equal(oldBook.novelties.length,0);
 });
+
+test('Plaza → central → Novedades muestra cada movimiento del activo una sola vez y sin edición manual',async()=>{
+  const s=service();
+  s.income(receipt(1,{broughtById:'p'}));
+  const loan=delivery(2,{deliveryType:'PRÉSTAMO',destination:'Inventario de Producción'});
+  s.exit(loan);
+  s.exit(loan);
+  s.exit(move(3,{movementType:'DEVOLUCIÓN',loanId:loan.id,returnedAt:at(3),returnedById:'p'}));
+  s.exit(mine(4,'Providencia','TRASLADO'));
+  const data=s.ctx.adminSyncAuthorized_({},'',{role:'owner',username:'test'}).data;
+  assert.equal(data.novelties?.length||0,0);
+  data.blendingDeliveries.push({...loan,id:'otro',assetId:'otro-activo'},{id:'consumible',itemId:'otro'});
+  const before=clone(data),list={},counter={},window={SKAssetHistory:require('../asset-history.js'),SKAdminAuth:{isAdmin:()=>true},addEventListener(){}};
+  const nodes={'#novAsset':{value:base.id},'#noveltyList':list,'#nCount':counter};
+  const document={querySelector:key=>nodes[key],getElementById:()=>null,addEventListener(){}};
+  const local=vm.createContext({window,document,all:async name=>data[name]||[]});
+  vm.runInContext(readFileSync(join(__dirname,'../asset-history-ui.js'),'utf8'),local);
+  const ui=window.SKAssetHistoryUI;
+  await ui.renderList(null,data.assets);
+  const titles=Array.from(list.innerHTML.matchAll(/<summary>\s*<span>[^<]*<\/span><strong>([^<]+)<small>Plaza Blending<\/small>/g),m=>m[1]);
+  assert.deepEqual(titles,['TRASLADO · Providencia','Devolución de préstamo','Préstamo','Ingreso a bodega']);
+  assert.doesNotMatch(list.innerHTML,/data-novelty-action/);
+  const details=ui.latestDetails(ui.project(data.assets[0],data));
+  assert.deepEqual([details.title,details.source,details.date,details.time],['TRASLADO · Providencia','Plaza Blending','2025-10-15','09:04']);
+  assert.deepEqual(data,before);
+});

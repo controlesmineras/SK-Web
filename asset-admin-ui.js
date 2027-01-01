@@ -368,10 +368,10 @@ function showLatestSummary(asset,latest){
  const panel=document.querySelector('#assetLatestSummary');if(!panel)return;
  panel.hidden=!asset;
  if(!asset)return;
- const initial=latest?.registration?latest:null;
  const custody=window.SKAssetRules.custody(asset);
- const fields=[['Fecha',[(initial?initial.date:asset.fechaNovedad)?.split('-').reverse().join('/'),initial?initial.time:asset.horaNovedad].filter(Boolean).join(' · ')],
-  ['Novedad',initial?.title||asset.descripcionNovedad],['Registrado por',initial?(initial.by||'Sin autor registrado'):''],['Responsable',asset.nombreResponsable],['Bodeguero/a',asset.nombreBodeguero],
+ const fields=[['Fecha',[latest?.date?.split('-').reverse().join('/'),latest?.time].filter(Boolean).join(' · ')],
+  ['Novedad',latest?.title],['Origen',latest?.source],['Registrado por',latest?.by||(latest?.registration?'Sin autor registrado':'')],
+  ['Responsable',latest?.responsible?.name??asset.nombreResponsable],['Bodeguero/a',latest?.warehouse?.name??asset.nombreBodeguero],
   ['Estado',asset.estado],['Mina actual',custody.mine||'Sin registrar'],['Mina propietaria',custody.differentMine&&custody.owner],['Ubicación',custody.detail||'Sin registrar'],
   ['Disponible para operación',window.SKAssetHistory.operationStatus(asset)]];
  const details=panel.querySelector('dl');details.replaceChildren();
@@ -403,7 +403,7 @@ async function hydrateEdit(){
  for(const name of ['modelo','fabricante','ubicacion','estado'])restoreAssetValue(f.elements[name],a[name]);
  syncModelChoices(f);
  f.elements.disponibleEntrega.value=window.SKAssetHistory.operationStatus(a);
- setAssetMode(true);showLatestSummary(a,window.SKAssetHistoryUI.latestNovelty(projection));
+ setAssetMode(true);showLatestSummary(a,window.SKAssetHistoryUI.latestDetails(projection));
  window.SKAssetHistoryUI.show('asset',a,projection.events,actas);
  return a;
 }
